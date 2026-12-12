@@ -26,6 +26,7 @@ struct ChargeRefreshTests {
         precondition(runs == 4, "new VIN must proceed")
         precondition(PolarisChargeRefreshCoordinator.interval(charging: true) == 10_000_000_000)
         precondition(PolarisChargeRefreshCoordinator.interval(charging: false) == 60_000_000_000)
+        precondition(PolarisChargeRefreshCoordinator.backgroundChargingInterval == 20_000_000_000)
         print("Charge refresh single-flight and VIN cancellation passed")
     }
 }

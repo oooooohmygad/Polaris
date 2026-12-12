@@ -18,6 +18,7 @@ struct BatterySheet: View {
     @State private var refreshing = false
     @State private var fetchedAt: Date?
     @State private var todayKm: Double?
+    @State private var backgroundChargeLive = PolarisChargeBackgroundKeepAlive.enabled
     @ObservedObject private var rangeLearning = RangeLearningService.shared
 
     var body: some View {
@@ -458,6 +459,33 @@ struct BatterySheet: View {
                 chargeStat(etaText.isEmpty ? "—" : etaText, "预计充满")
             }
             .padding(.top, 13)
+
+            Rectangle()
+                .fill(Theme.separator)
+                .frame(height: 0.5)
+                .padding(.top, 12)
+
+            Toggle(isOn: Binding(
+                get: { backgroundChargeLive },
+                set: { value in
+                    backgroundChargeLive = value
+                    PolarisChargeBackgroundKeepAlive.enabled = value
+                    if value && charging && soc < 100 {
+                        PolarisChargeBackgroundKeepAlive.shared.setChargingActive(true)
+                    }
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("锁屏实时刷新至 100%")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.label)
+                    Text("锁屏/切后台时持续更新灵动岛，充满 100% 自动停止")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.tertiary)
+                }
+            }
+            .tint(Theme.green)
+            .padding(.top, 10)
         }
         .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
         .appleProCardSurface(radius: Theme.cardRadius)

@@ -35,4 +35,7 @@ final class PolarisChargeRefreshCoordinator {
     static func interval(charging: Bool) -> UInt64 {
         charging ? 10_000_000_000 : 60_000_000_000
     }
+
+    /// 锁屏/后台充电期间的轮询节拍（20s）：既保证灵动岛与锁屏实时跳电，又避免后台高频耗电
+    static let backgroundChargingInterval: UInt64 = 20_000_000_000
 }
