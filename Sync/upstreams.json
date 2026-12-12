@@ -325,16 +325,16 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.0.2",
-      "build": 3,
-      "tag": "v1.0.2",
-      "name": "Polaris v1.0.2",
-      "ipa": "Polaris-1.0.2.ipa",
+      "version": "1.0.3",
+      "build": 4,
+      "tag": "v1.0.3",
+      "name": "Polaris v1.0.3",
+      "ipa": "Polaris-1.0.3.ipa",
       "state": "Polaris 1.0.1: smooth 3D ride replay, clean pickers, and real MapKit route preview",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 3\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 4\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "Upgrade dual-track Wh/km and SOC battery range self-learning with live telemetry and cloud prior",
-        "Display learned range automatically on vehicle home, battery details, and CarPlay HUD"
+        "Enable native CoreBluetooth proximity auto-reconnect for all saved Connection Memory devices with live waiting status",
+        "Fallback HUD and CarPlay range to official home range while samples are insufficient, and add full range learning progress and speed-bucket breakdown UI"
       ]
     }
   },

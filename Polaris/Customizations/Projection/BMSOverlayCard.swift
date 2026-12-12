@@ -20,8 +20,10 @@ struct BMSOverlayCard: View {
 
     var batterySample: DashboardBatterySample? = nil
     var controllerSample: DashboardControllerProjectionSample? = nil
-    /// 自学习续航：预计可行驶里程（km）。为 nil 时不显示该行。
+    /// 有效剩余续航（km）：样本充足为自学习实测续航，不足时回落为车辆首页官方续航。
     var rangeKm: Double? = nil
+    /// `rangeKm` 是否来自自学习实测模型（false 表示当前暂用官方续航）
+    var rangeIsLearned: Bool = false
 
     private var soc: Int? {
         if let batterySample { return batterySample.socPercent.map { Int($0.rounded()) } }
@@ -63,20 +65,26 @@ struct BMSOverlayCard: View {
         connected ? flow : (controllerSample?.hasAnyValue == true ? "控制器在线" : "未连接")
     }
 
+    private var showRange: Bool {
+        fields.contains(.range) && rangeKm != nil
+    }
+
     /// Same formatted strings and SOC used by body; hidden fields cannot invalidate the bitmap.
     var contentIdentity: DashboardOverlayContentIdentity {
         DashboardOverlayContentIdentity(connected: connected, status: statusText,
             accent: connected && realtime != nil ? flow : "secondary",
             showsSOC: showSOC, soc: connected && showSOC ? soc : nil,
             metrics: metricsLineVisible ? metricsLine : nil,
+            range: showRange ? rangeKm.map { rangeLine($0) } : nil,
             controller: fields.contains(.controllerSpeed) || fields.contains(.controllerPower) ? controllerLine : nil,
             footer: footerVisible ? footerLine : nil)
     }
 
-    /// 续航行文案：整数公里，异常值给占位。
+    /// 续航行文案：整数公里，区分「实测续航」与「官方续航」兜底。
     private func rangeLine(_ km: Double) -> String {
-        guard km.isFinite, km > 0 else { return "预估续航 --" }
-        return String(format: "预估续航 %.0f km", min(km, 999))
+        let prefix = rangeIsLearned ? "实测续航" : "官方续航"
+        guard km.isFinite, km > 0 else { return "\(prefix) --" }
+        return String(format: "%@ %.0f km", prefix, min(km, 999))
     }
 
     var body: some View {
@@ -131,14 +139,14 @@ struct BMSOverlayCard: View {
                     .foregroundStyle(.white.opacity(0.82))
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
-            if let rangeKm {
+            }
+            if showRange, let rangeKm {
                 Text(rangeLine(rangeKm))
                     .font(.system(size: metricSize, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.82))
+                    .foregroundStyle(rangeIsLearned ? Color(hex: 0x38BDF8).opacity(0.95) : .white.opacity(0.82))
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
-            }
             }
             if fields.contains(.controllerSpeed) || fields.contains(.controllerPower) {
                 Text(controllerLine)
@@ -254,6 +262,7 @@ struct BMSDraggableOverlay: View {
     /// 松手写入自定义位置后回调（设置页据此把四角预设切成「自定义」态）
     var onCustomPlace: (() -> Void)? = nil
 
+    @ObservedObject private var rangeLearning = RangeLearningService.shared
     @State private var dragOffset: CGSize = .zero
     @State private var dragging = false
 
@@ -277,7 +286,8 @@ struct BMSDraggableOverlay: View {
             backgroundOpacity: backgroundOpacity,
             batterySample: batterySample,
             controllerSample: controllerSample,
-            rangeKm: RangeLearningService.shared.remainingRangeKm
+            rangeKm: rangeLearning.displayRangeKm,
+            rangeIsLearned: rangeLearning.isDisplayRangeLearned
         )
         .frame(width: cardWidth)
         .scaleEffect(dragging ? 1.04 : 1)

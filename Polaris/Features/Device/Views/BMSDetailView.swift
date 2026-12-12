@@ -669,6 +669,11 @@ struct BMSDetailView: View {
                         }
                     }
 
+                    settingsGroup("续航自学习") {
+                        RangeLearningSummaryRow()
+                            .padding(12)
+                    }
+
                     if debugMode.isEnabled {
                         settingsGroup("通信日志") {
                             VStack(alignment: .leading, spacing: 10) {

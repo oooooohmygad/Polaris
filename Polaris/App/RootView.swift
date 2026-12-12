@@ -97,6 +97,8 @@ struct RootView: View {
                     Task { await model.bootstrap() }
                 }
                 Task { await messages.refresh() }
+                // 回到前台时恢复全部「连接记忆」设备的靠近自动回连守候，并在需要时补一次静默短扫兜底
+                ble.handleAppBecameActive()
             }
         }
         // 蓝牙恢复可用后回连。用 task(id:) 而不是 onChange：
@@ -111,9 +113,18 @@ struct RootView: View {
             guard model.isLoggedIn else { return }
             ble.autoConnectSavedDevice()
         }
-        // 续航自学习按车辆分档：VIN 变化时切换到该车的学习档案
-        .task(id: model.selectedVehicle?.vinNo) {
-            RangeLearningService.shared.bind(vin: model.selectedVehicle?.vinNo ?? "")
+        // 续航自学习按车辆分档：VIN / 官方续航 / 电量变化时同步档案与官方续航兜底基线
+        .task(id: "\(model.selectedVehicle?.vinNo ?? "")|\(model.selectedVehicle?.rangeKm ?? 0)|\(model.selectedVehicle?.soc ?? 0)") {
+            guard let vehicle = model.selectedVehicle else {
+                RangeLearningService.shared.bind(vin: "")
+                return
+            }
+            RangeLearningService.shared.bind(vin: vehicle.vinNo)
+            RangeLearningService.shared.updateOfficialVehicle(
+                vin: vehicle.vinNo,
+                rangeKm: vehicle.rangeKm,
+                socPercent: vehicle.soc
+            )
         }
         .animation(nil, value: scenePhase)
     }

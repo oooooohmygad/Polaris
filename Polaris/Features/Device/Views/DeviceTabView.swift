@@ -97,7 +97,15 @@ struct DeviceTabView: View {
         .preference(key: DeviceDetailActiveKey.self, value: !path.isEmpty)
         #if POLARIS_FULL_RUNTIME
         .sheet(isPresented: $showInstrumentBatterySettings) {
-            if let session = instrumentRuntime.session { PolarisBatteryDeviceSettings(session: session) }
+            if let session = instrumentRuntime.session {
+                VStack(spacing: 0) {
+                    PolarisBatteryDeviceSettings(session: session)
+                    RangeLearningSummaryRow()
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(Theme.groupedBackground)
+                }
+            }
         }
         .sheet(isPresented: $showInstrumentControllerSettings) {
             if let session = instrumentRuntime.session {
@@ -678,14 +686,20 @@ struct DeviceTabView: View {
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Theme.label)
                 if saved.isEmpty && controllerName == nil {
-                    Text("暂无记忆。连接过设备后会按类型记住，下次启动自动回连。")
+                    Text("暂无记忆。连接过设备后会按类型记住，后续靠近车机自动回连。")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.secondary)
                 }
                 ForEach(DeviceKind.allCases) { kind in
                     if let entry = saved[kind] {
+                        let status: (String, Color)? = {
+                            if ble.isConnected(kind) { return ("使用中", Theme.green) }
+                            if ble.isWatching(kind) { return ("等待靠近", Theme.brand) }
+                            if ble.isManuallyPaused(kind) { return ("已暂停", Theme.secondary) }
+                            return nil
+                        }()
                         memoryRow(title: kind.title, name: entry.name, icon: kind.icon,
-                                  color: kind.accent, connected: ble.isConnected(kind)) {
+                                  color: kind.accent, status: status) {
                             ble.removeSavedConnection(kind: kind)
                         }
                     }
@@ -693,8 +707,12 @@ struct DeviceTabView: View {
                 #if POLARIS_FULL_RUNTIME
                 if let controllerName {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        let connected = instrumentRuntime.session?.controllerConnected == true
+                        let status: (String, Color)? = connected
+                            ? ("使用中", Theme.green)
+                            : (DeviceBLEManager.autoReconnectEnabled ? ("等待靠近", Theme.brand) : nil)
                         memoryRow(title: "控制器", name: controllerName, icon: DeviceKind.controllerIcon,
-                                  color: Theme.brand, connected: instrumentRuntime.session?.controllerConnected == true) {
+                                  color: Theme.brand, status: status) {
                             instrumentRuntime.forgetControllerConnection()
                         }
                     }
@@ -705,7 +723,7 @@ struct DeviceTabView: View {
     }
 
     private func memoryRow(title: String, name: String, icon: String, color: Color,
-                           connected: Bool, onForget: @escaping () -> Void) -> some View {
+                           status: (String, Color)?, onForget: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 14, weight: .semibold))
@@ -721,7 +739,7 @@ struct DeviceTabView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            if connected { StatusPill(text: "使用中", color: Theme.green, pulsing: false) }
+            if let status { StatusPill(text: status.0, color: status.1, pulsing: false) }
             Button(action: onForget) {
                 Text("忘记")
                     .font(.system(size: 12, weight: .bold))
@@ -746,17 +764,17 @@ struct DeviceTabView: View {
                     AppleCard(padding: 14) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("启动时自动回连")
+                                Text("靠近自动回连")
                                     .font(.system(size: 14, weight: .bold))
                                     .foregroundStyle(Theme.label)
-                                Text("打开 App 后自动连接各类上次的设备（蓝牙开启且在范围内时）")
+                                Text("自动守候连接记忆里的全部设备，离开后再靠近车机即可秒连（省电无后台轮询）")
                                     .font(.system(size: 11))
                                     .foregroundStyle(Theme.secondary)
                             }
                             Spacer()
                             Toggle("", isOn: Binding(
                                 get: { DeviceBLEManager.autoReconnectEnabled },
-                                set: { DeviceBLEManager.autoReconnectEnabled = $0 }
+                                set: { ble.setAutoReconnectEnabled($0) }
                             ))
                             .labelsHidden()
                             .tint(BentoTokens.accentFill)

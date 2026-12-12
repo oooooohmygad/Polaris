@@ -15,6 +15,13 @@ final class RangeLearningService: ObservableObject {
 
     /// 骑行中实时预估剩余续航（km）；为 nil 表示当前无有效电量或样本不足
     @Published private(set) var remainingRangeKm: Double?
+    /// 供仪表 / CarPlay / BMS 叠画统一展示的有效剩余续航（km）：
+    /// 样本充足时使用自学习实测续航；样本不足时自动回落为车辆首页官方续航（按实时 SOC 等比修正）。
+    @Published private(set) var displayRangeKm: Double?
+    /// `displayRangeKm` 是否来自自学习实测模型（false 表示当前回落使用官方续航）
+    @Published private(set) var isDisplayRangeLearned: Bool = false
+    /// 当前车辆首页官方表显续航（km），样本不足时作为仪表/CarPlay 叠画兜底值
+    @Published private(set) var officialRangeKm: Int = 0
     /// 满电综合预估总续航（km）
     @Published private(set) var totalRangeKm: Double?
     /// 当前综合电耗（Wh/km）
@@ -23,6 +30,8 @@ final class RangeLearningService: ObservableObject {
     @Published private(set) var sampleCount: Int = 0
     /// 是否已具备可用于上屏的自学习模型
     @Published private(set) var hasLearnedModel: Bool = false
+    /// 完整学习进度快照（进度%、样本数、已学里程、分速度桶状态），供 UI 直接展示
+    @Published private(set) var progress: RangeLearner.LearningProgress
 
     private static let movingThresholdKmh = 1.5
     private static let maximumFrameGapSec: TimeInterval = 3.5
@@ -34,6 +43,7 @@ final class RangeLearningService: ObservableObject {
     private var learner: RangeLearner
     private var vin: String = ""
     private var lastKnownPackWh: Double?
+    private var officialRangeSOC: Int = 0
 
     // 实时帧状态
     private var lastFrameAt: TimeInterval?
@@ -55,7 +65,9 @@ final class RangeLearningService: ObservableObject {
     private var lastObservedSOC: Double?
 
     private init() {
-        learner = RangeLearner(vin: "")
+        let initial = RangeLearner(vin: "")
+        self.learner = initial
+        self.progress = initial.learningProgress()
     }
 
     /// 绑定当前车辆。换车后立即加载该车的学习档案并刷新发布态。
@@ -64,8 +76,34 @@ final class RangeLearningService: ObservableObject {
         self.vin = vin
         learner = RangeLearner(vin: vin)
         lastKnownPackWh = learner.profile.estimatedPackWh
+        officialRangeKm = 0
+        officialRangeSOC = 0
+        lastObservedSOC = nil
         resetActiveSegments()
         refreshPublished(socPercent: nil)
+    }
+
+    /// 同步当前车辆的官方首页续航与对应电量，作为样本不足时仪表 / CarPlay 叠画的兜底值。
+    func updateOfficialVehicle(vin: String, rangeKm: Int, socPercent: Int) {
+        guard !vin.isEmpty else { return }
+        if vin != self.vin { bind(vin: vin) }
+        if rangeKm > 0 {
+            officialRangeKm = rangeKm
+        }
+        if socPercent > 0 {
+            officialRangeSOC = socPercent
+            if lastObservedSOC == nil {
+                lastObservedSOC = Double(socPercent)
+            }
+        }
+        refreshPublished(socPercent: lastObservedSOC)
+    }
+
+    /// 清空当前车辆的自学习数据（换电池或重新校准时使用）
+    func resetCurrentVehicleLearning() {
+        learner.reset()
+        resetActiveSegments()
+        refreshPublished(socPercent: lastObservedSOC)
     }
 
     // MARK: - 实时遥测采集（由仪表 / 控制器 / GPS 链路调用，不另起定时器）
@@ -332,18 +370,43 @@ final class RangeLearningService: ObservableObject {
     }
 
     private func refreshPublished(socPercent: Double?) {
-        hasLearnedModel = learner.hasLearnedModel
-        totalRangeKm = learner.totalRangeKm
-        effectiveWhPerKm = learner.effectiveWhPerKm
+        let snap = learner.learningProgress(packNominalWh: lastKnownPackWh)
+        progress = snap
+        hasLearnedModel = snap.isReady
+        totalRangeKm = snap.totalRangeKm
+        effectiveWhPerKm = snap.effectiveWhPerKm
         sampleCount = Int(learner.totalLearnedKm.rounded())
-        if let socPercent, socPercent > 0 {
-            remainingRangeKm = learner.remainingRangeKm(
-                socPercent: socPercent,
-                speedKmh: rollingCruiseSpeedKmh,
-                packNominalWh: lastKnownPackWh
-            )
+
+        let effectiveSOC: Double? = {
+            if let socPercent, socPercent.isFinite, socPercent > 0 { return socPercent }
+            if officialRangeSOC > 0 { return Double(officialRangeSOC) }
+            return nil
+        }()
+
+        if let soc = effectiveSOC,
+           let learned = learner.remainingRangeKm(
+               socPercent: soc,
+               speedKmh: rollingCruiseSpeedKmh,
+               packNominalWh: lastKnownPackWh
+           ) {
+            remainingRangeKm = learned
+            displayRangeKm = learned
+            isDisplayRangeLearned = true
         } else {
             remainingRangeKm = nil
+            // 样本不足时回落为车辆首页官方续航；若实时 BMS 电量已变化，按比例平滑修正
+            if officialRangeKm > 0 {
+                if let liveSOC = socPercent, liveSOC.isFinite, liveSOC > 0,
+                   officialRangeSOC > 0, abs(liveSOC - Double(officialRangeSOC)) >= 2 {
+                    let scaled = Double(officialRangeKm) * (liveSOC / Double(officialRangeSOC))
+                    displayRangeKm = min(300, max(1, scaled))
+                } else {
+                    displayRangeKm = Double(officialRangeKm)
+                }
+            } else {
+                displayRangeKm = nil
+            }
+            isDisplayRangeLearned = false
         }
     }
 

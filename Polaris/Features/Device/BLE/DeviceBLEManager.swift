@@ -171,6 +171,10 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     @Published private(set) var connectedDevices: [DeviceKind: BLEDevice] = [:]
     /// 每类连接状态
     @Published private(set) var connectionStates: [DeviceKind: ConnectionState] = [:]
+    /// 正在原生挂起等待靠近的记忆设备类型（零扫描、零耗电）
+    @Published private(set) var watchingKinds: Set<DeviceKind> = []
+    /// 用户本次手动断开、暂不自动靠近回连的设备类型
+    @Published private(set) var manuallyPausedKinds: Set<DeviceKind> = []
     @Published private(set) var lastError: String?
     @Published private(set) var logs: [String] = []
     @Published var bmsChannel: BMSChannel = {
@@ -206,15 +210,27 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     private let suniuProtocol = DashboardSuniuReadSession()
     #endif
 
+    /// 靠近自动回连守候项（CoreBluetooth 原生无超时 pending connect）
+    private struct ProximityWatch {
+        let device: BLEDevice
+        let peripheral: CBPeripheral
+    }
+
     private var central: CBCentralManager!
     private var cbPeripherals: [UUID: CBPeripheral] = [:]
     private var sessionsByID: [UUID: Session] = [:]
     private var sessionByKind: [DeviceKind: Session] = [:]
+    private var proximityWatches: [DeviceKind: ProximityWatch] = [:]
+    /// 黄金锂电若首次握手失败则暂停本次靠近守候，待用户手动重试后恢复
+    private var huangjinWatchHalted: Set<UUID> = []
     private var scanTimeout: DispatchWorkItem?
+    /// 回前台静默短扫兜底（仅用于系统清缓存/地址变化场景，不污染扫描页 UI）
+    private var isSilentReconnectScan = false
+    private var silentScanDelayWork: DispatchWorkItem?
+    private var silentScanTimeoutWork: DispatchWorkItem?
+    private var lastSilentFallbackAt: Date = .distantPast
     /// handlerKey → (kind, handler)；通知按外设所属 kind 精确分发
     private var dataHandlers: [String: (kind: DeviceKind, handler: (Data) -> Void)] = [:]
-    /// 自动连接防重入：一次开机只尝试一次存档
-    private var autoConnectAttempted = false
     private var scanKinds: Set<DeviceKind> = Set(DeviceKind.primaryKinds)
     /// 收包诊断日志限速：每 kind 最近一次落日志时间
     private var lastRXLogAt: [DeviceKind: Date] = [:]
@@ -239,6 +255,16 @@ final class DeviceBLEManager: NSObject, ObservableObject {
 
     func isConnected(_ kind: DeviceKind) -> Bool {
         connectionStates[kind] == .connected
+    }
+
+    /// 该类型设备是否正在原生等待靠近自动回连
+    func isWatching(_ kind: DeviceKind) -> Bool {
+        watchingKinds.contains(kind)
+    }
+
+    /// 该类型设备是否因用户手动断开而暂停了靠近回连
+    func isManuallyPaused(_ kind: DeviceKind) -> Bool {
+        manuallyPausedKinds.contains(kind)
     }
 
     /// Identity of the actual connected BMS session, including reconnects to the same UUID.
@@ -459,10 +485,27 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         }
     }
 
-    /// 自动回连总开关（设备设置页可关）
+    /// 自动回连总开关（设备设置页可关，切换立即生效无需重启）
     static var autoReconnectEnabled: Bool {
         get { UserDefaults.standard.object(forKey: "device.autoReconnect.enabled") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "device.autoReconnect.enabled") }
+    }
+
+    /// 切换「靠近自动回连」总开关并立即联动所有记忆设备守候态
+    func setAutoReconnectEnabled(_ enabled: Bool) {
+        Self.autoReconnectEnabled = enabled
+        if enabled {
+            mutatePublished { self.manuallyPausedKinds.removeAll() }
+            huangjinWatchHalted.removeAll()
+            syncProximityAutoReconnect(triggerForegroundFallbackScan: true)
+        } else {
+            stopAllProximityWatching()
+        }
+    }
+
+    /// App 切回前台时调用：确保所有「连接记忆」设备保持靠近守候，并按需触发一次静默短扫兜底
+    func handleAppBecameActive() {
+        syncProximityAutoReconnect(triggerForegroundFallbackScan: true)
     }
 
     /// 已保存的连接记忆（设备设置页用）：kind → (id, name)
@@ -487,8 +530,10 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         return result
     }
 
-    /// 忘记某类的记忆（已连接则同时断开），下次启动不再自动回连该类
+    /// 忘记某类的记忆（已连接则同时断开，并撤销靠近守候），下次不再自动回连该类
     func removeSavedConnection(kind: DeviceKind) {
+        cancelProximityWatch(kind: kind, cancelPeripheral: true)
+        mutatePublished { self.manuallyPausedKinds.remove(kind) }
         if let session = sessionByKind[kind] {
             disconnectSession(session, keepArchive: false, announce: true)
         } else {
@@ -497,6 +542,7 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             // 表现为「点忘记没反应」，这里补一次状态发布让记忆列表立刻消失
             publishState()
         }
+        syncProximityAutoReconnect(triggerForegroundFallbackScan: false)
     }
 
     static func savedConnectionName() -> String? {
@@ -509,83 +555,269 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         return archive?["name"].flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// 启动时回连上次各类设备
-    func autoConnectSavedDevice() {
-        guard Self.autoReconnectEnabled else { return }   // 设备设置里关了自动回连
-        ensureCentral()
-        guard central?.state == .poweredOn, !autoConnectAttempted else { return }
-        autoConnectAttempted = true
-
+    /// 读取「连接记忆」中所有开启自动回连的设备档案
+    private func savedAutoReconnectDevices() -> [DeviceKind: BLEDevice] {
         var archives: [[String: String]] = []
         if let all = UserDefaults.standard.dictionary(forKey: Self.archiveKey) as? [String: [String: String]] {
             archives = Array(all.values)
         } else if let one = UserDefaults.standard.dictionary(forKey: "device.last.connection") as? [String: String] {
             archives = [one]
         }
-        guard !archives.isEmpty else { return }
-
+        var result: [DeviceKind: BLEDevice] = [:]
         for archive in archives {
             guard let idString = archive["id"],
                   let id = UUID(uuidString: idString),
                   let kindRaw = archive["kind"],
                   let kind = DeviceKind(rawValue: kindRaw) else { continue }
-            // 灯具/点睛不回连（2026-12-02 用户指令），历史残留档案也不认
-            guard !Self.memoryExcludedKinds.contains(kind) else { continue }
-            guard kind.autoReconnectByDefault else {
-                log("\(kind.shortTitle) 默认不自动回连（记忆已保留）")
-                continue
-            }
-            if isConnected(kind) { continue }
-            // 保护板与计量模块互斥：记忆里两个都存时只回连先到的一条，
-            // 不让后到的把先到的顶掉（connectCore 里的互斥只兜手动连接路径）
-            if kind == .bms, DeviceKind.meterKinds.contains(where: { isConnected($0) }) { continue }
-            if DeviceKind.meterKinds.contains(kind), isConnected(.bms) { continue }
+            guard !Self.memoryExcludedKinds.contains(kind), kind.autoReconnectByDefault else { continue }
             let name = archive["name"] ?? ""
-            // 旧档可能 brand 为空（落档竞态 bug）：按名字再识别一次，避免彦阳被当成蚂蚁
             let namedBrand = kind == .bms ? BMSBrand.detect(name: name) : nil
-            // Upgrade a previously misclassified JBD archive only when the known
-            // Huangjin name signature is present; keep all other remembered brands.
             let brand = namedBrand == .huangjin ? namedBrand :
                 (archive["brand"].flatMap { BMSBrand(rawValue: $0) } ?? namedBrand)
             let lampTransport = archive["lampTransport"].flatMap { LampTransport(rawValue: $0) }
                 ?? (kind == .lamp ? LampTransport.detect(name: name) : nil)
-            let device = BLEDevice(id: id, name: name, rssi: 0, kind: kind, bmsBrand: brand, lampTransport: lampTransport)
-            log("自动连接上次\(kind.shortTitle)：\(device.displayName)")
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                // 每次启动每台设备最多尝试 2 次；已退后台就不再试，
-                // 否则进程冻结期间计时停走，回前台后会突然补跑蓝牙连接
-                let attempts = device.bmsBrand == .huangjin ? 1 : 2
-                for attempt in 1...attempts {
-                    if device.bmsBrand == .huangjin,
-                       Self.savedConnections()[kind]?.id != device.id { return }
-                    guard UIApplication.shared.applicationState == .active else {
-                        self.log("App 已退后台，停止自动回连\(kind.shortTitle)")
-                        return
-                    }
-                    if attempt > 1 {
-                        // 上一轮超时刚 cancelPeripheralConnection，CB 栈还在收尾；
-                        // 立刻重连会在「取消中」的外设上再发 connect，主线程有卡死记录
-                        try? await Task.sleep(nanoseconds: 2_000_000_000)
-                        guard UIApplication.shared.applicationState == .active else {
-                            self.log("App 已退后台，停止自动回连\(kind.shortTitle)")
-                            return
-                        }
-                    }
-                    do {
-                        try await self.connect(device)
-                        self.log("自动连接\(kind.shortTitle)成功")
-                        return
-                    } catch {
-                        self.log("自动连接\(kind.shortTitle)失败 \(attempt)/\(attempts)：\(error.localizedDescription)")
-                        if device.bmsBrand == .huangjin {
-                            self.log("黄金锂电首读未确认，停止本次自动回连，保留设备记忆")
-                            return
-                        }
-                    }
+            result[kind] = BLEDevice(
+                id: id,
+                name: name,
+                rssi: 0,
+                kind: kind,
+                bmsBrand: brand,
+                lampTransport: lampTransport
+            )
+        }
+        return result
+    }
+
+    /// 供连接记忆统一使用：对所有开启自动回连的记忆设备挂起 iOS 原生无超时 pending connect。
+    /// 离开车机期间零轮询、零报错、零耗电；再次靠近车机收到广播时由 iOS 蓝牙栈直接触发 didConnect 秒连。
+    func autoConnectSavedDevice() {
+        syncProximityAutoReconnect(triggerForegroundFallbackScan: true)
+    }
+
+    func syncProximityAutoReconnect(triggerForegroundFallbackScan: Bool = false) {
+        guard Self.autoReconnectEnabled else {
+            stopAllProximityWatching()
+            return
+        }
+        ensureCentral()
+        guard central?.state == .poweredOn else { return }
+
+        let saved = savedAutoReconnectDevices()
+        let activeBatteryKinds = Set(sessionByKind.compactMap { kind, session -> DeviceKind? in
+            switch session.connectionState {
+            case .connected, .connecting, .discovering: return kind
+            default: return nil
+            }
+        })
+        let hasActiveMeter = DeviceKind.meterKinds.contains { activeBatteryKinds.contains($0) }
+        let hasActiveBMS = activeBatteryKinds.contains(.bms)
+        #if POLARIS_FULL_RUNTIME
+        let foreignBattery = InstrumentPeripheralOwnership.shared.hasForeignBattery(owner: InstrumentPeripheralOwnership.hostOwner)
+        #else
+        let foreignBattery = false
+        #endif
+
+        // 筛选当前应当进入靠近守候的设备集合（遵守互斥、手动暂停与黄金锂电首读保护）
+        var desired: [DeviceKind: BLEDevice] = [:]
+        var chosenMeterKind: DeviceKind?
+        for kind in DeviceKind.allCases {
+            guard let device = saved[kind] else { continue }
+            if activeBatteryKinds.contains(kind) { continue }
+            if manuallyPausedKinds.contains(kind) { continue }
+            if device.bmsBrand == .huangjin, huangjinWatchHalted.contains(device.id) { continue }
+            let isBatteryKind = (kind == .bms || DeviceKind.meterKinds.contains(kind))
+            if isBatteryKind && foreignBattery { continue }
+            if kind == .bms && hasActiveMeter { continue }
+            if DeviceKind.meterKinds.contains(kind) {
+                if hasActiveBMS { continue }
+                // 保护板与计量模块互斥：若记忆里同时存了保护板与计量模块且均未连接，优先守候保护板
+                if saved[.bms] != nil && !manuallyPausedKinds.contains(.bms) { continue }
+                if chosenMeterKind != nil { continue }
+                chosenMeterKind = kind
+            }
+            desired[kind] = device
+        }
+
+        // 撤销不再需要守候的类型
+        for (kind, watch) in Array(proximityWatches) {
+            if desired[kind]?.id != watch.device.id {
+                cancelProximityWatch(kind: kind, cancelPeripheral: true)
+            }
+        }
+
+        var missingHandle = false
+        for (kind, device) in desired {
+            if let existing = proximityWatches[kind],
+               existing.device.id == device.id,
+               existing.peripheral.state == .connecting {
+                continue
+            }
+            let cb = cbPeripherals[device.id] ?? central.retrievePeripherals(withIdentifiers: [device.id]).first
+            guard let cb else {
+                missingHandle = true
+                continue
+            }
+            cb.delegate = self
+            cbPeripherals[device.id] = cb
+            proximityWatches[kind] = ProximityWatch(device: device, peripheral: cb)
+            if cb.state == .connected {
+                let promoted = takeProximityWatch(for: cb)
+                if let promoted {
+                    promoteProximityWatch(promoted)
+                }
+            } else {
+                central.connect(cb, options: nil)
+                log("靠近自动回连守候中（\(kind.shortTitle)）：\(device.displayName)")
+            }
+        }
+
+        publishWatchingKinds()
+
+        if desired.isEmpty {
+            stopSilentFallbackScan()
+        } else if triggerForegroundFallbackScan || missingHandle {
+            scheduleSilentForegroundFallbackScan()
+        }
+    }
+
+    /// 停止全部靠近自动回连守候（关闭自动回连开关或清空缓存时调用）
+    func stopAllProximityWatching() {
+        stopSilentFallbackScan()
+        for kind in Array(proximityWatches.keys) {
+            cancelProximityWatch(kind: kind, cancelPeripheral: true)
+        }
+        publishWatchingKinds()
+    }
+
+    private func cancelProximityWatch(kind: DeviceKind, cancelPeripheral: Bool) {
+        guard let watch = proximityWatches.removeValue(forKey: kind) else { return }
+        if cancelPeripheral {
+            let usedByActive = sessionByKind[kind]?.peripheral === watch.peripheral
+            if !usedByActive, watch.peripheral.state != .disconnected {
+                central?.cancelPeripheralConnection(watch.peripheral)
+            }
+        }
+        publishWatchingKinds()
+    }
+
+    private func takeProximityWatch(for peripheral: CBPeripheral) -> ProximityWatch? {
+        guard let pair = proximityWatches.first(where: { $0.value.peripheral === peripheral || $0.value.device.id == peripheral.identifier }) else {
+            return nil
+        }
+        proximityWatches.removeValue(forKey: pair.key)
+        publishWatchingKinds()
+        return pair.value
+    }
+
+    private func publishWatchingKinds() {
+        let next = Set(proximityWatches.keys)
+        mutatePublished {
+            if self.watchingKinds != next { self.watchingKinds = next }
+        }
+    }
+
+    /// 靠近守候命中 didConnect：切入完整的服务发现与订阅握手（带 10s/15s 握手超时保护）
+    private func promoteProximityWatch(_ watch: ProximityWatch) {
+        let device = watch.device
+        let kind = device.kind
+        let peripheral = watch.peripheral
+        guard Self.autoReconnectEnabled, !manuallyPausedKinds.contains(kind) else {
+            central?.cancelPeripheralConnection(peripheral)
+            return
+        }
+        if kind == .bms, DeviceKind.meterKinds.contains(where: { isConnected($0) }) {
+            central?.cancelPeripheralConnection(peripheral)
+            return
+        }
+        if DeviceKind.meterKinds.contains(kind), isConnected(.bms) {
+            central?.cancelPeripheralConnection(peripheral)
+            return
+        }
+        cbPeripherals[device.id] = peripheral
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await self.connectCore(device, enableReconnect: true)
+                self.log("靠近自动回连\(kind.shortTitle)成功：\(device.displayName)")
+            } catch {
+                self.log("靠近自动回连\(kind.shortTitle)握手失败：\(error.localizedDescription)")
+                if device.bmsBrand == .huangjin {
+                    self.huangjinWatchHalted.insert(device.id)
+                    self.log("黄金锂电首读未确认，已暂停本次靠近守候（保留记忆）")
+                } else if Self.autoReconnectEnabled, !self.manuallyPausedKinds.contains(kind) {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    guard !Task.isCancelled else { return }
+                    self.syncProximityAutoReconnect(triggerForegroundFallbackScan: false)
                 }
             }
         }
+    }
+
+    /// 回前台 4 秒后若仍有记忆设备未连上，做一次 5 秒静默短扫兜底（防系统清缓存或地址变更）
+    private func scheduleSilentForegroundFallbackScan() {
+        guard UIApplication.shared.applicationState == .active else { return }
+        guard !isScanning, !isSilentReconnectScan else { return }
+        #if canImport(NinebotDashCore)
+        guard !suniuScanning else { return }
+        #endif
+        guard Date().timeIntervalSince(lastSilentFallbackAt) >= 15 else { return }
+
+        silentScanDelayWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.silentScanDelayWork = nil
+            guard Self.autoReconnectEnabled,
+                  self.central?.state == .poweredOn,
+                  UIApplication.shared.applicationState == .active,
+                  !self.isScanning, !self.isSilentReconnectScan else { return }
+            #if canImport(NinebotDashCore)
+            guard !self.suniuScanning else { return }
+            #endif
+            guard !self.unconnectedAutoReconnectTargets().isEmpty else { return }
+            self.lastSilentFallbackAt = Date()
+            self.isSilentReconnectScan = true
+            self.central.scanForPeripherals(withServices: nil, options: nil)
+            self.log("前台静默短扫兜底（5s）以匹配连接记忆设备")
+            let stopWork = DispatchWorkItem { [weak self] in
+                self?.stopSilentFallbackScan()
+            }
+            self.silentScanTimeoutWork = stopWork
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: stopWork)
+        }
+        silentScanDelayWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+    }
+
+    private func stopSilentFallbackScan() {
+        silentScanDelayWork?.cancel()
+        silentScanDelayWork = nil
+        silentScanTimeoutWork?.cancel()
+        silentScanTimeoutWork = nil
+        if isSilentReconnectScan {
+            isSilentReconnectScan = false
+            if !isScanning, central?.state == .poweredOn {
+                central?.stopScan()
+            }
+        }
+    }
+
+    /// 当前尚未连接且允许自动回连的记忆设备（供静默短扫匹配使用）
+    private func unconnectedAutoReconnectTargets() -> [DeviceKind: BLEDevice] {
+        guard Self.autoReconnectEnabled else { return [:] }
+        let saved = savedAutoReconnectDevices()
+        let hasActiveMeter = DeviceKind.meterKinds.contains { isConnected($0) }
+        let hasActiveBMS = isConnected(.bms)
+        var out: [DeviceKind: BLEDevice] = [:]
+        for (kind, device) in saved {
+            if isConnected(kind) { continue }
+            if let s = sessionByKind[kind], s.connectionState == .connecting || s.connectionState == .discovering { continue }
+            if manuallyPausedKinds.contains(kind) { continue }
+            if device.bmsBrand == .huangjin, huangjinWatchHalted.contains(device.id) { continue }
+            if kind == .bms && hasActiveMeter { continue }
+            if DeviceKind.meterKinds.contains(kind) && (hasActiveBMS || (saved[.bms] != nil && !manuallyPausedKinds.contains(.bms))) { continue }
+            out[kind] = device
+        }
+        return out
     }
 
     // MARK: - 扫描
@@ -599,6 +831,7 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             return
         }
         stopScan()
+        stopSilentFallbackScan()
         discovery.reset()
         setLastError(nil)
         scanKinds = kinds ?? Set(DeviceKind.primaryKinds)
@@ -645,6 +878,19 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         #if canImport(NinebotDashCore)
         guard suniuPeripheral?.identifier != device.id else { throw DeviceBLEError.cancelled }
         #endif
+
+        // 手动发起连接或守候提升时：解除该类型的手动暂停与黄金锂电熔断标记
+        mutatePublished { self.manuallyPausedKinds.remove(device.kind) }
+        huangjinWatchHalted.remove(device.id)
+        if let watch = proximityWatches[device.kind] {
+            cancelProximityWatch(kind: device.kind, cancelPeripheral: watch.device.id != device.id)
+        }
+        // 保护板与计量模块互斥：先撤掉另一方的靠近守候，防止回连打架
+        if device.kind == .bms {
+            for meter in DeviceKind.meterKinds { cancelProximityWatch(kind: meter, cancelPeripheral: true) }
+        } else if DeviceKind.meterKinds.contains(device.kind) {
+            cancelProximityWatch(kind: .bms, cancelPeripheral: true)
+        }
 
         // 同类已连同一台 → 直接返回
         if let existing = sessionByKind[device.kind],
@@ -734,7 +980,7 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 session.connectContinuation = continuation
-                if device.bmsBrand == .huangjin && cb.state == .connected {
+                if cb.state == .connected {
                     self.centralManager(central, didConnect: cb)
                 } else {
                     central.connect(cb, options: nil)
@@ -767,9 +1013,14 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     }
 
     func disconnect(_ kind: DeviceKind) {
-        guard let session = sessionByKind[kind] else { return }
+        mutatePublished { self.manuallyPausedKinds.insert(kind) }
+        cancelProximityWatch(kind: kind, cancelPeripheral: true)
+        guard let session = sessionByKind[kind] else {
+            log("已暂停\(kind.shortTitle)靠近自动回连（保留记忆）")
+            return
+        }
         disconnectSession(session, keepArchive: true, announce: true)
-        log("已断开\(kind.shortTitle)（保留记忆，下次启动自动回连）")
+        log("已断开\(kind.shortTitle)（保留记忆，已暂停本次自动回连）")
     }
 
     func disconnectAndClearAll() {
@@ -778,6 +1029,7 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         stopSuniu()
         suniuCandidates = []
         #endif
+        stopAllProximityWatching()
         let sessions = Array(sessionByKind.values)
         for session in sessions {
             disconnectSession(session, keepArchive: false, announce: false)
@@ -787,7 +1039,8 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         discovery.reset()
         logs = []
         setLastError(nil)
-        autoConnectAttempted = false
+        huangjinWatchHalted.removeAll()
+        mutatePublished { self.manuallyPausedKinds.removeAll() }
         publishState()
         log("已清除全部蓝牙缓存并断开")
     }
@@ -1254,8 +1507,22 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         session.reconnectTask?.cancel()
         session.reconnectTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            // 只自动重连 2 次；失败即停，不再后台反复试。
-            // 记忆不删：下次启动仍会回连，设备页点「上次连接」名称也能手动重连。
+            // 黄金锂电不走重复超时试探，等待 2s 后直接交给系统原生靠近守候（真正靠近 didConnect 后再做单次严格握手）
+            if device.bmsBrand == .huangjin {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard !Task.isCancelled else { return }
+                if let current = self.sessionByKind[device.kind] {
+                    current.autoReconnect = false
+                    current.reconnectTask?.cancel()
+                    current.reconnectTask = nil
+                }
+                if Self.autoReconnectEnabled, !self.manuallyPausedKinds.contains(device.kind) {
+                    self.log("黄金锂电断开，已转入靠近自动回连守候")
+                    self.syncProximityAutoReconnect(triggerForegroundFallbackScan: false)
+                }
+                return
+            }
+            // 快速重连 2 次，应对短暂干扰；失败后转入零耗电原生靠近守候。
             for attempt in 1...2 {
                 // 2s 间隔：上一轮超时刚 cancel，立刻重连会在「取消中」的外设上
                 // 再发 connect，有主线程卡死记录
@@ -1268,16 +1535,20 @@ final class DeviceBLEManager: NSObject, ObservableObject {
                     return
                 } catch {
                     self.log("\(device.kind.shortTitle) 自动重连 \(attempt)/2 失败")
-                    if device.bmsBrand == .huangjin { return }
                 }
             }
-            // 次数用尽：关掉重连标记，防止后续 didDisconnect 再拉起循环
+            // 快速重连 2 次未成功：转入 CoreBluetooth 原生静默靠近守候（零轮询、零耗电）
             if let current = self.sessionByKind[device.kind] {
                 current.autoReconnect = false
                 current.reconnectTask?.cancel()
                 current.reconnectTask = nil
             }
-            self.log("\(device.kind.shortTitle) 自动重连 2 次失败，已停止（记忆保留）")
+            if Self.autoReconnectEnabled, !self.manuallyPausedKinds.contains(device.kind) {
+                self.log("\(device.kind.shortTitle) 快速重连未命中，已转入靠近自动回连守候")
+                self.syncProximityAutoReconnect(triggerForegroundFallbackScan: false)
+            } else {
+                self.log("\(device.kind.shortTitle) 自动重连 2 次失败，已停止（记忆保留）")
+            }
         }
     }
 
@@ -1304,8 +1575,11 @@ extension DeviceBLEManager: CBCentralManagerDelegate {
                 if suniuPeripheral != nil { finishSuniu("蓝牙不可用") }
             }
             #endif
+            stopAllProximityWatching()
             setLastError(DeviceBLEError.bluetoothOff.localizedDescription)
             stopScan()
+        } else {
+            syncProximityAutoReconnect(triggerForegroundFallbackScan: false)
         }
     }
 
@@ -1332,6 +1606,54 @@ extension DeviceBLEManager: CBCentralManagerDelegate {
         }
         if suniuPeripheral?.identifier == peripheral.identifier { return }
         #endif
+        // 回前台静默短扫兜底：只匹配「连接记忆」里尚未连上的设备，不干扰扫描页列表
+        if isSilentReconnectScan && !isScanning {
+            let targets = unconnectedAutoReconnectTargets()
+            let trimmedName = name.trimmingCharacters(in: .whitespaces)
+            for (targetKind, saved) in targets {
+                let idMatched = peripheral.identifier == saved.id
+                let nameMatched: Bool = {
+                    guard saved.bmsBrand != .huangjin else { return false }
+                    let remembered = saved.name.trimmingCharacters(in: .whitespaces)
+                    guard remembered.count >= 3, !trimmedName.isEmpty else { return false }
+                    guard let detectedKind = DeviceKind.classify(name: trimmedName, serviceUUIDs: services, manufacturerData: mfrData),
+                          detectedKind == targetKind else { return false }
+                    return remembered == trimmedName
+                        || trimmedName.hasPrefix(remembered)
+                        || (trimmedName.count >= 3 && remembered.hasPrefix(trimmedName))
+                }()
+                if idMatched || nameMatched {
+                    cbPeripherals[peripheral.identifier] = peripheral
+                    cancelProximityWatch(kind: targetKind, cancelPeripheral: false)
+                    let matchedDevice = BLEDevice(
+                        id: peripheral.identifier,
+                        name: trimmedName.isEmpty ? saved.name : trimmedName,
+                        rssi: RSSI.intValue,
+                        kind: targetKind,
+                        bmsBrand: targetKind == .bms ? (saved.bmsBrand ?? BMSBrand.detect(name: trimmedName, manufacturerData: mfrData, serviceUUIDs: services)) : nil,
+                        lampTransport: saved.lampTransport
+                    )
+                    log("静默短扫命中记忆\(targetKind.shortTitle)：\(matchedDevice.displayName)")
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        do {
+                            try await self.connectCore(matchedDevice, enableReconnect: true)
+                            self.log("静默短扫回连\(targetKind.shortTitle)成功")
+                        } catch {
+                            self.log("静默短扫回连\(targetKind.shortTitle)失败：\(error.localizedDescription)")
+                            if matchedDevice.bmsBrand == .huangjin {
+                                self.huangjinWatchHalted.insert(matchedDevice.id)
+                            } else {
+                                self.syncProximityAutoReconnect(triggerForegroundFallbackScan: false)
+                            }
+                        }
+                    }
+                    if targets.count <= 1 { stopSilentFallbackScan() }
+                    return
+                }
+            }
+            return
+        }
         // 白名单外设备静默丢弃会让人误以为「扫描不到/被信号挡了」：
         // 有广播名且不是手机手表类杂设备的，落蓝牙日志 + 进「其他蓝牙设备」区展示。
         // 设备改过名时，用户能在这里直接看到真实广播名。
@@ -1387,6 +1709,11 @@ extension DeviceBLEManager: CBCentralManagerDelegate {
             return
         }
         #endif
+        // 靠近自动回连守候命中：提升为完整连接并走标准服务发现与握手超时保护
+        if let watch = takeProximityWatch(for: peripheral) {
+            promoteProximityWatch(watch)
+            return
+        }
         guard let session = session(for: peripheral) else { central.cancelPeripheralConnection(peripheral); return }
         session.connectionToken = UUID()
         session.huangjinProbe = nil
@@ -1411,6 +1738,15 @@ extension DeviceBLEManager: CBCentralManagerDelegate {
         #if canImport(NinebotDashCore)
         if ownsSuniu(peripheral) { finishSuniu("连接失败"); return }
         #endif
+        if let watch = takeProximityWatch(for: peripheral) {
+            log("靠近守候连接失败（\(watch.device.kind.shortTitle)）：\(error?.localizedDescription ?? "未知错误")")
+            if Self.autoReconnectEnabled, !manuallyPausedKinds.contains(watch.device.kind) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                    self?.syncProximityAutoReconnect(triggerForegroundFallbackScan: false)
+                }
+            }
+            return
+        }
         guard let session = session(for: peripheral) else { return }
         failConnect(session, error ?? DeviceBLEError.notConnected)
     }
