@@ -1,25 +1,34 @@
 import Foundation
 import ActivityKit
+import UIKit
 
 #if !WIDGET_EXTENSION
 @MainActor
 enum PolarisChargeLiveActivityController {
-    /// 去重：SOC/功率等关键字段没变就不推 ActivityKit，加快节拍后避免被系统限流
+    /// 去重：SOC/功率等关键字段没变就不频繁推 ActivityKit，同时按 45s 心跳续期 staleDate
     private static var lastPushKey = ""
     private static var lastPushAt = Date.distantPast
     private static var lastObservationMarker: String?
+
+    static func hasActiveActivity(for vin: String) -> Bool {
+        Activity<ChargeActivityAttributes>.activities.contains { $0.attributes.vin == vin }
+    }
 
     static func endAll() {
         lastPushKey = ""
         lastPushAt = .distantPast
         lastObservationMarker = nil
+        PolarisChargeBackgroundKeepAlive.shared.setChargingActive(false)
         for activity in Activity<ChargeActivityAttributes>.activities {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }
     }
 
     static func sync(vehicle: Vehicle, battery: BatteryInfo?) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            PolarisChargeBackgroundKeepAlive.shared.setChargingActive(false)
+            return
+        }
 
         let liveBattery = battery.flatMap { $0.id.hasPrefix("vehicle-") ? nil : $0 }
         let charging = liveBattery?.isLiveCharging == true
@@ -36,22 +45,24 @@ enum PolarisChargeLiveActivityController {
         }()
         // 充满时间点：chargeMinutes 可用时换算，灵动岛倒计时自走
         let chargeEndTime: Date? = {
-            guard charging, let minutes = liveBattery?.chargeMinutes, minutes > 0 else { return nil }
+            guard charging, soc < 100, let minutes = liveBattery?.chargeMinutes, minutes > 0 else { return nil }
             return Date().addingTimeInterval(TimeInterval(minutes) * 60)
         }()
         let state = ChargeActivityAttributes.ContentState(
             soc: soc,
             rangeKm: range,
-            charging: charging,
-            etaText: eta,
+            charging: charging && soc < 100,
+            etaText: (soc >= 100) ? "已充满" : eta,
             chargeEndTime: chargeEndTime,
             vehicleName: vehicle.name,
             batteryName: batteryName,
-            currentAmps: liveBattery?.current,
-            powerWatts: powerWatts,
+            currentAmps: (soc >= 100) ? nil : liveBattery?.current,
+            powerWatts: (soc >= 100) ? nil : powerWatts,
             updatedAt: Date()
         )
-        let stale = Date().addingTimeInterval(90)
+        // 前台 90s / 锁屏后台 180s 宽限（后台 20s 轮询 + 45s 心跳持续续期，不会因 4G 短抖动变待刷新）
+        let isBackground = UIApplication.shared.applicationState != .active
+        let stale = isBackground ? Date().addingTimeInterval(180) : Date().addingTimeInterval(90)
         let content = ActivityContent(state: state, staleDate: stale)
 
         let vin = vehicle.vinNo
@@ -59,18 +70,46 @@ enum PolarisChargeLiveActivityController {
             Task { await leftover.end(nil, dismissalPolicy: .immediate) }
         }
         let existing = Activity<ChargeActivityAttributes>.activities.filter { $0.attributes.vin == vin }
+
+        // 达到 100% 充满（或充电中自动停充且电量 ≥99%）：展示「已充满 100%」5 分钟后自动收起，并立刻释放后台保活
+        let reachedFull = (charging && soc >= 100) || (!charging && soc >= 99 && !existing.isEmpty)
+        if reachedFull {
+            PolarisChargeBackgroundKeepAlive.shared.setChargingActive(false)
+            lastPushKey = ""
+            lastPushAt = .distantPast
+            lastObservationMarker = nil
+            let fullState = ChargeActivityAttributes.ContentState(
+                soc: 100,
+                rangeKm: range,
+                charging: false,
+                etaText: "已充满",
+                chargeEndTime: nil,
+                vehicleName: vehicle.name,
+                batteryName: batteryName,
+                currentAmps: nil,
+                powerWatts: nil,
+                updatedAt: Date()
+            )
+            let fullContent = ActivityContent(state: fullState, staleDate: Date().addingTimeInterval(300))
+            if let activity = existing.first {
+                Task { await activity.end(fullContent, dismissalPolicy: .after(Date().addingTimeInterval(300))) }
+            }
+            return
+        }
+
         if charging {
+            PolarisChargeBackgroundKeepAlive.shared.setChargingActive(true)
             let ampsKey = liveBattery?.current.map { String(format: "%.1f", $0) } ?? "--"
             let powerKey = powerWatts.map { String(format: "%.0f", $0) } ?? "--"
             let pushKey = "\(vin)|\(soc)|\(range)|\(eta)|\(ampsKey)|\(powerKey)|\(charging)"
-            // A repeated explicit cloud timestamp is not proof of a new sample.
-            // If no timestamp is supplied, a successful live response may renew freshness.
             let marker = liveBattery?.refreshTime?.trimmingCharacters(in: .whitespacesAndNewlines)
             let observationMarker = marker.flatMap { $0.isEmpty ? nil : $0 }
             if let activity = existing.first {
+                // 只要本次收到云端真实充电中响应且距上次推送 ≥45s，即发心跳续期 staleDate；
+                // 不再因为车机 4G refreshTime 暂时未跳而把灵动岛卡死成「待刷新」。
+                let markerChanged = observationMarker != nil && observationMarker != lastObservationMarker
                 let heartbeat = Date().timeIntervalSince(lastPushAt) >= 45
-                    && (observationMarker == nil || observationMarker != lastObservationMarker)
-                guard pushKey != lastPushKey || heartbeat else { return }
+                guard pushKey != lastPushKey || markerChanged || heartbeat else { return }
                 lastPushKey = pushKey
                 lastPushAt = Date()
                 lastObservationMarker = observationMarker

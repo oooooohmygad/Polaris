@@ -171,6 +171,11 @@
       "role": "ActivityKit synchronization and stale-data policy"
     },
     {
+      "path": "Polaris/Customizations/Charging/ChargeBackgroundKeepAlive.swift",
+      "owner": "local",
+      "role": "charging-only background audio and task keep-alive for lock-screen live updates until 100%"
+    },
+    {
       "path": "Polaris/Customizations/Charging/ChargeBatteryFusion.swift",
       "owner": "local",
       "role": "fresh cloud battery source precedence and charging activity eligibility"

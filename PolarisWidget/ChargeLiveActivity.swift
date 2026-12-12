@@ -13,8 +13,12 @@ struct ChargeLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
+                    let isFull = !context.state.charging && context.state.soc >= 100
                     VStack(alignment: .leading, spacing: 3) {
-                        Label(context.isStale ? "待刷新" : "充电中", systemImage: context.isStale ? "clock" : "bolt.fill")
+                        Label(
+                            isFull ? "已充满" : (context.isStale ? "待刷新" : "充电中"),
+                            systemImage: isFull ? "checkmark.circle.fill" : (context.isStale ? "clock" : "bolt.fill")
+                        )
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AppleProWidgetStyle.chargeTint(stale: context.isStale))
                         Text(context.state.vehicleName)
@@ -25,11 +29,12 @@ struct ChargeLiveActivity: Widget {
                     .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
+                    let isFull = !context.state.charging && context.state.soc >= 100
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(context.isStale ? "--" : "\(context.state.soc)%")
                             .font(.system(size: 26, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                        (context.isStale ? Text("数据待刷新") : etaText(context.state))
+                        (isFull ? Text("充电完成") : (context.isStale ? Text("数据待刷新") : etaText(context.state)))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(AppleProWidgetStyle.chargeTint(stale: context.isStale))
                             .lineLimit(1)
@@ -38,24 +43,31 @@ struct ChargeLiveActivity: Widget {
                     .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
+                    let isFull = !context.state.charging && context.state.soc >= 100
                     VStack(alignment: .leading, spacing: 8) {
                         if context.isStale {
                             Text("上次 \(context.state.soc)% · ") + Text(context.state.updatedAt, style: .time)
                         } else {
                             chargingBar(progress: Double(context.state.soc) / 100)
-                        HStack(spacing: 14) {
-                            if let text = powerText(context.state.powerWatts) {
-                                stat("功率", text)
+                            HStack(spacing: 14) {
+                                if isFull {
+                                    Text("电池已充满")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(AppleProColors.chargeOnDark)
+                                } else {
+                                    if let text = powerText(context.state.powerWatts) {
+                                        stat("功率", text)
+                                    }
+                                    if let amps = context.state.currentAmps {
+                                        stat("电流", String(format: "%.1f A", abs(amps)))
+                                    }
+                                }
+                                Spacer(minLength: 8)
+                                Text("\(context.state.rangeKm) km")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(AppleProWidgetStyle.islandInk)
                             }
-                            if let amps = context.state.currentAmps {
-                                stat("电流", String(format: "%.1f A", abs(amps)))
-                            }
-                            Spacer(minLength: 8)
-                            Text("\(context.state.rangeKm) km")
-                                .font(.system(size: 12, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(AppleProWidgetStyle.islandInk)
-                        }
                         }
                     }
                     .font(.caption)
@@ -64,7 +76,8 @@ struct ChargeLiveActivity: Widget {
                     .padding(.bottom, 2)
                 }
             } compactLeading: {
-                Image(systemName: context.isStale ? "clock" : "bolt.fill")
+                let isFull = !context.state.charging && context.state.soc >= 100
+                Image(systemName: isFull ? "checkmark.circle.fill" : (context.isStale ? "clock" : "bolt.fill"))
                     .foregroundStyle(AppleProWidgetStyle.chargeTint(stale: context.isStale))
             } compactTrailing: {
                 Text(context.isStale ? "--" : "\(context.state.soc)%")
@@ -72,7 +85,8 @@ struct ChargeLiveActivity: Widget {
                     .monospacedDigit()
                     .foregroundStyle(AppleProWidgetStyle.chargeTint(stale: context.isStale))
             } minimal: {
-                Image(systemName: context.isStale ? "clock" : "bolt.fill")
+                let isFull = !context.state.charging && context.state.soc >= 100
+                Image(systemName: isFull ? "checkmark.circle.fill" : (context.isStale ? "clock" : "bolt.fill"))
                     .foregroundStyle(AppleProWidgetStyle.chargeTint(stale: context.isStale))
             }
         }
@@ -106,9 +120,13 @@ struct ChargeLiveActivity: Widget {
     }
 
     private func lockBanner(_ state: ChargeActivityAttributes.ContentState, stale: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let isFull = !state.charging && state.soc >= 100
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Label(stale ? "充电数据待刷新" : (state.charging ? "车辆充电中" : "充电结束"), systemImage: stale ? "clock" : "bolt.car.fill")
+                Label(
+                    isFull ? "已充满 100%" : (stale ? "充电数据待刷新" : (state.charging ? "车辆充电中" : "充电结束")),
+                    systemImage: isFull ? "checkmark.circle.fill" : (stale ? "clock" : "bolt.car.fill")
+                )
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(AppleProWidgetStyle.chargeTint(stale: stale))
                 Spacer(minLength: 8)
@@ -129,30 +147,30 @@ struct ChargeLiveActivity: Widget {
                     .font(.system(size: 30, weight: .bold, design: .rounded))
                     .monospacedDigit()
                 VStack(alignment: .leading, spacing: 3) {
-                    (stale ? Text("上次更新 ") + Text(state.updatedAt, style: .time) : etaText(state))
+                    (isFull ? Text("充电完成，可拔下充电器") : (stale ? Text("上次更新 ") + Text(state.updatedAt, style: .time) : etaText(state)))
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(AppleProWidgetStyle.islandSecondary)
+                        .foregroundStyle(isFull ? AppleProColors.chargeOnDark : AppleProWidgetStyle.islandSecondary)
                         .lineLimit(1)
                         .monospacedDigit()
                     if stale {
                         Text("上次电量 \(state.soc)%")
                             .font(.caption)
                             .foregroundStyle(AppleProWidgetStyle.islandSecondary)
-                    } else {
-                    HStack(spacing: 10) {
-                        if let text = powerText(state.powerWatts) {
-                            Text(text)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(AppleProColors.chargeOnDark.opacity(0.9))
-                                .monospacedDigit()
+                    } else if !isFull {
+                        HStack(spacing: 10) {
+                            if let text = powerText(state.powerWatts) {
+                                Text(text)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(AppleProColors.chargeOnDark.opacity(0.9))
+                                    .monospacedDigit()
+                            }
+                            if let amps = state.currentAmps {
+                                Text(String(format: "电流 %.1f A", abs(amps)))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(AppleProColors.chargeOnDark.opacity(0.9))
+                                    .monospacedDigit()
+                            }
                         }
-                        if let amps = state.currentAmps {
-                            Text(String(format: "电流 %.1f A", abs(amps)))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(AppleProColors.chargeOnDark.opacity(0.9))
-                                .monospacedDigit()
-                        }
-                    }
                     }
                 }
                 Spacer(minLength: 8)
