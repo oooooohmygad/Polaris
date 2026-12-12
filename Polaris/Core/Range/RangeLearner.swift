@@ -43,6 +43,8 @@ struct RangeLearner {
 
         /// 已吸收的云端行程/单日去重 ID（保留最近 80 条）
         var observedRideIDs: [String] = []
+        /// 实时骑行已写入的有效样本段数（含 Wh/km 与 SOC 轨）
+        var liveSampleCount: Int = 0
         var updatedAt: TimeInterval = 0
 
         var hasAnyBucket: Bool {
@@ -83,7 +85,7 @@ struct RangeLearner {
         enum CodingKeys: String, CodingKey {
             case bucketKm, bucketKmPerPercent, globalKmPerPercent, learnedKm
             case bucketEnergyKm, bucketWhPerKm, globalWhPerKm, learnedEnergyKm, estimatedPackWh
-            case observedRideIDs, updatedAt
+            case observedRideIDs, liveSampleCount, updatedAt
         }
 
         init(from decoder: Decoder) throws {
@@ -100,6 +102,7 @@ struct RangeLearner {
             estimatedPackWh = try c.decodeIfPresent(Double.self, forKey: .estimatedPackWh)
 
             observedRideIDs = try c.decodeIfPresent([String].self, forKey: .observedRideIDs) ?? []
+            liveSampleCount = try c.decodeIfPresent(Int.self, forKey: .liveSampleCount) ?? 0
             updatedAt = try c.decodeIfPresent(TimeInterval.self, forKey: .updatedAt) ?? 0
         }
 
@@ -115,6 +118,45 @@ struct RangeLearner {
     static let bucketEdges: [Double] = [0, 15, 25, 35, 45, 200]
     /// 各桶代表中心速度（km/h）：用于软边界分摊与预测插值
     static let bucketCenters: [Double] = [10, 20, 30, 40, 55]
+    /// 各速度桶展示标签
+    static let bucketLabels: [String] = ["0–15", "15–25", "25–35", "35–45", "45+"]
+
+    /// 单个速度桶的当前学习状态（供 UI 展示各速度区间样本与实测电耗）
+    struct BucketStatus: Equatable, Identifiable {
+        let index: Int
+        let label: String
+        let energyKm: Double
+        let whPerKm: Double?
+        let socKm: Double
+        let kmPerPercent: Double?
+        let isReady: Bool
+
+        var id: Int { index }
+    }
+
+    /// 面向 UI 展示的自学习进度快照（进度百分比、样本数、学习里程与分速度桶明细）
+    struct LearningProgress: Equatable {
+        let isReady: Bool
+        let activeTrackTitle: String
+        let progressRatio: Double
+        let progressPercent: Int
+        let learnedEnergyKm: Double
+        let learnedSOCKm: Double
+        let effectiveLearnedKm: Double
+        let requiredKm: Double
+        let remainingKmToReady: Double
+        let liveSampleCount: Int
+        let cloudRideCount: Int
+        let totalSampleCount: Int
+        let readyBucketCount: Int
+        let totalBucketCount: Int
+        let estimatedPackWh: Double?
+        let effectiveWhPerKm: Double?
+        let effectiveKmPerPercent: Double?
+        let totalRangeKm: Double?
+        let buckets: [BucketStatus]
+        let updatedAt: TimeInterval
+    }
 
     /// 物理电耗合理区间（Wh/km）：两轮电动车实测约 12–90 Wh/km，放宽至 10–120 兜底极端工况
     private static let plausibleWhPerKm = 10.0...120.0
@@ -213,6 +255,7 @@ struct RangeLearner {
             observeSOCSegmentInternal(distanceKm: distanceKm, socUsedPercent: socUsedPercent, avgSpeedKmh: avgSpeedKmh)
         }
 
+        profile.liveSampleCount += 1
         profile.updatedAt = now
         save()
     }
@@ -231,6 +274,7 @@ struct RangeLearner {
         guard observeSOCSegmentInternal(distanceKm: distanceKm, socUsedPercent: socUsedPercent, avgSpeedKmh: speed) else {
             return
         }
+        profile.liveSampleCount += 1
         profile.updatedAt = now
         save()
     }
@@ -305,6 +349,8 @@ struct RangeLearner {
                     packNominalWh: packNominalWh,
                     at: now
                 )
+                // 云端行程单独计入 observedRideIDs，不重复累加 liveSampleCount
+                profile.liveSampleCount = max(0, profile.liveSampleCount - 1)
                 absorbed = true
             }
         }
@@ -322,6 +368,100 @@ struct RangeLearner {
         profile.updatedAt = now
         save()
         return true
+    }
+
+    /// 清空当前车辆的自学习档案（换电池或需要重新校准时使用）
+    mutating func reset() {
+        profile = Profile()
+        guard !vin.isEmpty else { return }
+        defaults?.removeObject(forKey: Self.keyPrefix + vin)
+    }
+
+    /// 面向 UI 与测试的自学习进度快照：透明展示进度%、样本数、各速度桶覆盖情况。
+    func learningProgress(packNominalWh: Double? = nil) -> LearningProgress {
+        let usablePackWh: Double? = {
+            if let packNominalWh, Self.plausiblePackWh.contains(packNominalWh) { return packNominalWh }
+            return profile.estimatedPackWh
+        }()
+        let energyReady = (usablePackWh != nil) && (
+            (profile.learnedEnergyKm >= Profile.minimumEnergyGlobalKm && profile.globalWhPerKm != nil)
+            || (0..<Profile.bucketCount).contains {
+                profile.bucketWhPerKm[$0] != nil && profile.bucketEnergyKm[$0] >= Profile.minimumEnergyBucketKm
+            }
+        )
+        let socReady = profile.hasReadySOCModel
+        let ready = energyReady || socReady
+
+        let activeTrackTitle: String
+        if energyReady {
+            activeTrackTitle = "物理能耗 (Wh/km)"
+        } else if socReady {
+            activeTrackTitle = "电量窗口 (km/%)"
+        } else {
+            activeTrackTitle = "学习中"
+        }
+
+        // 计算启用门槛进度（0% ~ 100%）：优先看更接近就绪的轨道
+        let energyRatio: Double = (usablePackWh != nil)
+            ? min(1.0, max(0, profile.learnedEnergyKm / Profile.minimumEnergyGlobalKm))
+            : 0
+        let socRatio: Double = min(1.0, max(0, profile.learnedKm / Profile.minimumSOCGlobalKm))
+
+        let useEnergyForGoal = (usablePackWh != nil) && (energyReady || energyRatio >= socRatio && profile.learnedEnergyKm > 0)
+        let requiredKm = useEnergyForGoal ? Profile.minimumEnergyGlobalKm : Profile.minimumSOCGlobalKm
+        let effectiveLearnedKm = useEnergyForGoal ? profile.learnedEnergyKm : max(profile.learnedKm, profile.learnedEnergyKm)
+        let rawRatio = ready ? 1.0 : min(0.99, max(energyRatio, socRatio))
+        let percent = ready ? 100 : Int((rawRatio * 100).rounded())
+        let remainingKm = ready ? 0 : max(0, requiredKm - (useEnergyForGoal ? profile.learnedEnergyKm : profile.learnedKm))
+
+        let buckets: [BucketStatus] = (0..<Profile.bucketCount).map { i in
+            let bEnergyReady = usablePackWh != nil
+                && profile.bucketWhPerKm[i] != nil
+                && profile.bucketEnergyKm[i] >= Profile.minimumEnergyBucketKm
+            let bSOCReady = profile.bucketKmPerPercent[i] != nil
+                && profile.bucketKm[i] >= Profile.minimumSOCBucketKm
+            return BucketStatus(
+                index: i,
+                label: Self.bucketLabels[i],
+                energyKm: profile.bucketEnergyKm[i],
+                whPerKm: profile.bucketWhPerKm[i],
+                socKm: profile.bucketKm[i],
+                kmPerPercent: profile.bucketKmPerPercent[i],
+                isReady: bEnergyReady || bSOCReady
+            )
+        }
+
+        let liveCount = profile.liveSampleCount
+        let cloudCount = profile.observedRideIDs.count
+        let inferredTotalSamples: Int = {
+            let explicit = liveCount + cloudCount
+            if explicit > 0 { return explicit }
+            // 兼容旧版未记录 liveSampleCount 的历史档案
+            return totalLearnedKm >= 0.5 ? max(1, Int((totalLearnedKm / 1.5).rounded(.up))) : 0
+        }()
+
+        return LearningProgress(
+            isReady: ready,
+            activeTrackTitle: activeTrackTitle,
+            progressRatio: rawRatio,
+            progressPercent: percent,
+            learnedEnergyKm: profile.learnedEnergyKm,
+            learnedSOCKm: profile.learnedKm,
+            effectiveLearnedKm: effectiveLearnedKm,
+            requiredKm: requiredKm,
+            remainingKmToReady: remainingKm,
+            liveSampleCount: liveCount,
+            cloudRideCount: cloudCount,
+            totalSampleCount: inferredTotalSamples,
+            readyBucketCount: buckets.filter(\.isReady).count,
+            totalBucketCount: Profile.bucketCount,
+            estimatedPackWh: usablePackWh,
+            effectiveWhPerKm: effectiveWhPerKm,
+            effectiveKmPerPercent: Self.kmPerPercent(at: nil, profile: profile),
+            totalRangeKm: remainingRangeKm(socPercent: 100, speedKmh: nil, packNominalWh: usablePackWh),
+            buckets: buckets,
+            updatedAt: profile.updatedAt
+        )
     }
 
     // MARK: - 预测

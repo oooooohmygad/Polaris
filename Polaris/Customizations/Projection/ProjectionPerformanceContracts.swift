@@ -9,8 +9,31 @@ struct DashboardOverlayContentIdentity: Equatable {
     let showsSOC: Bool
     let soc: Int?
     let metrics: String?
+    let range: String?
     let controller: String?
     let footer: String?
+
+    init(
+        connected: Bool,
+        status: String,
+        accent: String,
+        showsSOC: Bool,
+        soc: Int?,
+        metrics: String?,
+        range: String? = nil,
+        controller: String?,
+        footer: String?
+    ) {
+        self.connected = connected
+        self.status = status
+        self.accent = accent
+        self.showsSOC = showsSOC
+        self.soc = soc
+        self.metrics = metrics
+        self.range = range
+        self.controller = controller
+        self.footer = footer
+    }
 }
 
 /// Identity of one browser preview JPEG, including the overlay and requested quality.

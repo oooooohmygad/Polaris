@@ -38,6 +38,8 @@ struct BatterySheet: View {
                         AppleProSectionLabel(title: "动力电池")
                         powerCard
                         if charging { chargeCard }
+                        AppleProSectionLabel(title: "续航自学习")
+                        RangeLearningStatusCard(officialRangeKmOverride: cloudRangeKm)
                         if !healthChips.isEmpty { healthCard }
                         if hasUsage { usageCard }
                         if model.batteries.count > 1 { listCard }
@@ -678,6 +680,11 @@ struct BatterySheet: View {
         async let batteryTask: Void = model.loadBattery(vin: vehicle.vinNo, quiet: quietLoad)
         async let rideTask: Void = loadTodayKm()
         _ = await (batteryTask, rideTask)
+        RangeLearningService.shared.updateOfficialVehicle(
+            vin: vehicle.vinNo,
+            rangeKm: cloudRangeKm,
+            socPercent: soc
+        )
         RangeLearningService.shared.ingestCloudBattery(
             vin: vehicle.vinNo,
             battery: battery,

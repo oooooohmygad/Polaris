@@ -267,6 +267,8 @@ extension MirrorView {
                 }
 
                 if bmsOverlayEnabled {
+                    RangeLearningSummaryRow()
+
                     DisclosureGroup {
                     VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 8) {

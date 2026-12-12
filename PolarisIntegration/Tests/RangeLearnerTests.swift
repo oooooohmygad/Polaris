@@ -9,6 +9,7 @@ struct RangeLearnerTests {
         testCloudRideDeduplication()
         testSeasonalDecayAdaptation()
         testLegacyProfileDecoding()
+        testLearningProgressAndReset()
         print("POLARIS dual-track range learner contracts passed")
     }
 
@@ -149,5 +150,45 @@ struct RangeLearnerTests {
         precondition(decoded.bucketEnergyKm.allSatisfy { $0 == 0 })
         precondition(decoded.hasReadySOCModel == true)
         precondition(decoded.hasReadyEnergyModel == false)
+    }
+
+    private static func testLearningProgressAndReset() {
+        var learner = RangeLearner(vin: "", defaults: nil)
+        let p0 = learner.learningProgress()
+        precondition(!p0.isReady && p0.progressPercent == 0 && p0.totalSampleCount == 0)
+        precondition(p0.buckets.count == 5 && p0.readyBucketCount == 0)
+
+        // 注入 0.8 km 物理能耗样本（未达 1.5 km 阈值），进度应约为 53%
+        learner.updatePackEnergyWh(2400)
+        learner.observeEnergySegment(distanceKm: 0.8, energyWh: 24.0, avgSpeedKmh: 30)
+        let p1 = learner.learningProgress()
+        precondition(!p1.isReady)
+        precondition(p1.progressPercent >= 50 && p1.progressPercent <= 56)
+        precondition(p1.liveSampleCount == 1 && p1.totalSampleCount == 1)
+        precondition(p1.remainingKmToReady > 0.6 && p1.remainingKmToReady < 0.8)
+
+        // 再注入 1.0 km 样本达到 1.8 km (>= 1.5 km)，进度 100% 且就绪
+        learner.observeEnergySegment(distanceKm: 1.0, energyWh: 30.0, avgSpeedKmh: 30)
+        let p2 = learner.learningProgress()
+        precondition(p2.isReady && p2.progressPercent == 100 && p2.remainingKmToReady == 0)
+        precondition(p2.liveSampleCount == 2 && p2.readyBucketCount >= 1)
+
+        // 云端行程不重复增加 liveSampleCount，只增加 cloudRideCount
+        let added = learner.observeCloudRide(
+            id: "ride-progress-1",
+            distanceKm: 5.0,
+            durationMinutes: 10,
+            socUsed: 6.0,
+            energyWh: 150.0,
+            packNominalWh: 2400
+        )
+        precondition(added)
+        let p3 = learner.learningProgress()
+        precondition(p3.liveSampleCount == 2 && p3.cloudRideCount == 1 && p3.totalSampleCount == 3)
+
+        // 重置后清零回归 0%
+        learner.reset()
+        let p4 = learner.learningProgress()
+        precondition(!p4.isReady && p4.progressPercent == 0 && p4.totalSampleCount == 0)
     }
 }

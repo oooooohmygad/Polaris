@@ -65,12 +65,13 @@ enum BMSOverlayConfig {
     }
 
     enum Field: String, CaseIterable, Identifiable {
-        case soc, voltage, current, power, diff, cells, temperature, controllerSpeed, controllerPower
+        case soc, range, voltage, current, power, diff, cells, temperature, controllerSpeed, controllerPower
 
         var id: String { rawValue }
         var title: String {
             switch self {
             case .soc: return "电量"
+            case .range: return "续航"
             case .voltage: return "总压"
             case .current: return "电流"
             case .power: return "功率"
@@ -84,6 +85,7 @@ enum BMSOverlayConfig {
         var icon: String {
             switch self {
             case .soc: return "battery.100"
+            case .range: return "road.lanes"
             case .voltage: return "bolt.fill"
             case .current: return "wave.3.right"
             case .power: return "flame.fill"
@@ -101,6 +103,7 @@ enum BMSOverlayConfig {
     private static let sizeKey = "mirror.bmsOverlay.size"
     private static let fieldsKey = "mirror.bmsOverlay.fields"
     private static let diffMigratedKey = "mirror.bmsOverlay.diffMigrated"
+    private static let rangeMigratedKey = "mirror.bmsOverlay.rangeMigrated"
     private static let opacityKey = "mirror.bmsOverlay.opacity"
 
     // MARK: 叠画卡片背景透明度（0.15…0.95，越大越实）
@@ -172,14 +175,25 @@ enum BMSOverlayConfig {
     static var fields: Set<Field> {
         get {
             guard let raw = UserDefaults.standard.array(forKey: fieldsKey) as? [String], !raw.isEmpty else {
-                return [.soc, .voltage, .current, .power]
+                return [.soc, .range, .voltage, .current, .power]
             }
             var result = Set(raw.compactMap(Field.init(rawValue:)))
+            var migrated = false
             // 一次性迁移：压差字段上线后自动并入已有配置（老用户不用手动勾选）
             if !raw.contains(Field.diff.rawValue),
                !UserDefaults.standard.bool(forKey: diffMigratedKey) {
                 result.insert(.diff)
                 UserDefaults.standard.set(true, forKey: diffMigratedKey)
+                migrated = true
+            }
+            // 一次性迁移：续航字段上线后自动并入已有配置（样本不足自动回落官方续航）
+            if !raw.contains(Field.range.rawValue),
+               !UserDefaults.standard.bool(forKey: rangeMigratedKey) {
+                result.insert(.range)
+                UserDefaults.standard.set(true, forKey: rangeMigratedKey)
+                migrated = true
+            }
+            if migrated {
                 UserDefaults.standard.set(result.map(\.rawValue).sorted(), forKey: fieldsKey)
             }
             return result

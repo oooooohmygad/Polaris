@@ -135,6 +135,7 @@ final class BMSOverlayBurnIn: ObservableObject, @unchecked Sendable {
         let connected = battery != nil
         let key = readingsKey(battery, controller)
             + detailsKey(realtime)
+            + rangeKey()
         if key != previewKey {
             previewKey = key
             previewRealtime = realtime
@@ -160,6 +161,13 @@ final class BMSOverlayBurnIn: ObservableObject, @unchecked Sendable {
     private func detailsKey(_ realtime: BMSRealtime?) -> String {
         guard let value = realtime else { return "|no-details" }
         return "|\(value.cellCount)|\(value.voltageDiff)|\(value.cellVoltages.isEmpty)|\(value.temperatures)|\(value.mosTemperature)|\(value.flowLabel)"
+    }
+
+    @MainActor
+    private func rangeKey() -> String {
+        let km = RangeLearningService.shared.displayRangeKm.map { String(format: "%.0f", $0) } ?? "-"
+        let learned = RangeLearningService.shared.isDisplayRangeLearned ? "L" : "O"
+        return "|\(learned):\(km)"
     }
 
     @MainActor
@@ -192,8 +200,9 @@ final class BMSOverlayBurnIn: ObservableObject, @unchecked Sendable {
             backgroundOpacity: opacity,
             batterySample: batterySample,
             controllerSample: controllerSample,
-            // 自学习续航：样本不足时为 nil，卡片不显示该行
-            rangeKm: RangeLearningService.shared.remainingRangeKm
+            // 样本充足展示实测续航；样本不足自动回落车辆首页官方续航
+            rangeKm: RangeLearningService.shared.displayRangeKm,
+            rangeIsLearned: RangeLearningService.shared.isDisplayRangeLearned
         )
         let key = RenderKey(content: card.contentIdentity, position: position,
                             size: size, opacity: opacity, point: point)

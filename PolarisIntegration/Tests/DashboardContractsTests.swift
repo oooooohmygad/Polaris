@@ -70,12 +70,15 @@ struct DashboardContractsTests {
         precondition(pack(.idle).normalizedPackPower(at: now) == nil)
         func hud(connected: Bool = true, status: String = "电池", accent: String = "secondary",
                  showsSOC: Bool = true, soc: Int? = 50, metrics: String? = "72.0V · 12.0A",
+                 range: String? = nil,
                  controller: String? = nil, footer: String? = nil) -> DashboardOverlayContentIdentity {
             DashboardOverlayContentIdentity(connected: connected, status: status, accent: accent,
-                showsSOC: showsSOC, soc: soc, metrics: metrics, controller: controller, footer: footer)
+                showsSOC: showsSOC, soc: soc, metrics: metrics, range: range, controller: controller, footer: footer)
         }
         precondition(hud() == hud())
         precondition(hud() != hud(metrics: "72.1V · 12.0A"))
+        precondition(hud() != hud(range: "官方续航 75 km"))
+        precondition(hud(range: "官方续航 75 km") != hud(range: "实测续航 68 km"))
         precondition(hud() != hud(connected: false, status: "未连接"))
         precondition(hud() != hud(accent: "充电中"))
         precondition(hud() != hud(soc: nil))
