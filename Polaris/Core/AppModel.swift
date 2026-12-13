@@ -162,6 +162,9 @@ final class AppModel: ObservableObject {
             }
             vehicles = Vehicle.list(from: response)
             if selectedVin == nil { selectedVin = vehicles.first?.vinNo }
+            if let current = selectedVehicle {
+                VehiclePowerMonitor.shared.sync(vin: current.vinNo, isLocked: current.isLocked)
+            }
             if (client.userId ?? "").isEmpty, let id = Self.userId(from: response["data"]) {
                 client.userId = id
             }
@@ -271,6 +274,7 @@ final class AppModel: ObservableObject {
         errorMessage = nil
         batteryError = nil
         hasCompletedInitialVehicleLoad = false
+        VehiclePowerMonitor.shared.clear()
         isLoggedIn = false
     }
 
@@ -297,6 +301,9 @@ final class AppModel: ObservableObject {
             }
             vehicles = Vehicle.list(from: response)
             if selectedVin == nil { selectedVin = vehicles.first?.vinNo }
+            if let current = selectedVehicle {
+                VehiclePowerMonitor.shared.sync(vin: current.vinNo, isLocked: current.isLocked)
+            }
             if (client.userId ?? "").isEmpty, let id = Self.userId(from: response["data"]) {
                 client.userId = id
             }
@@ -316,6 +323,9 @@ final class AppModel: ObservableObject {
     func refreshAll() async {
         await loadVehicles()
         if let vin = selectedVehicle?.vinNo {
+            if let current = selectedVehicle {
+                VehiclePowerMonitor.shared.sync(vin: current.vinNo, isLocked: current.isLocked)
+            }
             async let battery: Void = loadBattery(vin: vin)
             async let detail: Void = loadDetail(vin: vin)
             async let tire: Void = loadTire(vin: vin)
@@ -370,6 +380,9 @@ final class AppModel: ObservableObject {
             guard selectedVin == nil || WidgetSnapshot.sameVin(selectedVin, vin) else { return }
             detailVehicle = parsed
             applyLockHold()
+            if let current = selectedVehicle {
+                VehiclePowerMonitor.shared.sync(vin: current.vinNo, isLocked: current.isLocked)
+            }
             WidgetSnapshot.publish(from: self)
         } catch is CancellationError {
             // 切车打断，忽略
@@ -549,6 +562,9 @@ final class AppModel: ObservableObject {
         }
         if let detail = detailVehicle, WidgetSnapshot.sameVin(detail.vinNo, vin) {
             detailVehicle = detail.withLocked(locked)
+        }
+        if selectedVin == nil || WidgetSnapshot.sameVin(selectedVin, vin) {
+            VehiclePowerMonitor.shared.sync(vin: vin, isLocked: locked)
         }
     }
 

@@ -18,12 +18,11 @@ struct RangeLearner {
     /// 每个 VIN 的持久化学习档案（向后兼容旧版 JSON 字段）
     struct Profile: Codable, Equatable {
         static let bucketCount = 5
-        /// 单桶可用于独立预测的最低累计里程（km）
-        static let minimumEnergyBucketKm = 1.5
-        static let minimumSOCBucketKm = 2.0
-        /// 全局可用阈值（km）
-        static let minimumEnergyGlobalKm = 1.5
-        static let minimumSOCGlobalKm = 2.5
+        /// 取消最低门槛：只要跑出有效样本即刻参与学习与预测（跑多少学多少）
+        static let minimumEnergyBucketKm = 0.0
+        static let minimumSOCBucketKm = 0.0
+        static let minimumEnergyGlobalKm = 0.0
+        static let minimumSOCGlobalKm = 0.0
         /// 有效里程上限：超过后按近似指数衰减，使近期 ~60 km 始终占主导（自适应冬夏温差与电池衰减）
         static let effectiveKmCap = 60.0
 
@@ -57,11 +56,11 @@ struct RangeLearner {
 
         var hasReadyEnergyModel: Bool {
             guard estimatedPackWh != nil else { return false }
-            if learnedEnergyKm >= Self.minimumEnergyGlobalKm, globalWhPerKm != nil {
+            if learnedEnergyKm > Self.minimumEnergyGlobalKm, globalWhPerKm != nil {
                 return true
             }
             for i in 0..<Self.bucketCount {
-                if bucketWhPerKm[i] != nil, bucketEnergyKm[i] >= Self.minimumEnergyBucketKm {
+                if bucketWhPerKm[i] != nil, bucketEnergyKm[i] > Self.minimumEnergyBucketKm {
                     return true
                 }
             }
@@ -69,11 +68,11 @@ struct RangeLearner {
         }
 
         var hasReadySOCModel: Bool {
-            if learnedKm >= Self.minimumSOCGlobalKm, globalKmPerPercent != nil {
+            if learnedKm > Self.minimumSOCGlobalKm, globalKmPerPercent != nil {
                 return true
             }
             for i in 0..<Self.bucketCount {
-                if bucketKmPerPercent[i] != nil, bucketKm[i] >= Self.minimumSOCBucketKm {
+                if bucketKmPerPercent[i] != nil, bucketKm[i] > Self.minimumSOCBucketKm {
                     return true
                 }
             }
@@ -213,13 +212,13 @@ struct RangeLearner {
         packNominalWh: Double? = nil,
         at now: TimeInterval = Date().timeIntervalSince1970
     ) {
-        guard distanceKm >= 0.2, distanceKm <= 150, energyWh > 1 else { return }
+        guard distanceKm >= 0.05, distanceKm <= 150, energyWh > 0.5 else { return }
         let whPerKm = energyWh / distanceKm
         guard whPerKm.isFinite, Self.plausibleWhPerKm.contains(whPerKm) else { return }
 
         if let packNominalWh, Self.plausiblePackWh.contains(packNominalWh) {
             updatePackEnergyWh(packNominalWh, at: now)
-        } else if let socUsedPercent, socUsedPercent >= 3, socUsedPercent <= 80 {
+        } else if let socUsedPercent, socUsedPercent >= 1, socUsedPercent <= 80 {
             let inferredPack = energyWh / (socUsedPercent / 100.0)
             if Self.plausiblePackWh.contains(inferredPack) {
                 updatePackEnergyWh(inferredPack, at: now)
@@ -251,7 +250,7 @@ struct RangeLearner {
             }
         }
 
-        if let socUsedPercent, socUsedPercent >= 2.0 {
+        if let socUsedPercent, socUsedPercent >= 1.0 {
             observeSOCSegmentInternal(distanceKm: distanceKm, socUsedPercent: socUsedPercent, avgSpeedKmh: avgSpeedKmh)
         }
 
@@ -263,7 +262,7 @@ struct RangeLearner {
     // MARK: - 轨 B：通用 SOC 学习（km/%）
 
     /// 记录一段 SOC 掉电行驶样本（无 BMS/电流数据时的通用轨道）。
-    /// 要求电量变化 ≥2% 且里程 ≥0.5 km，并用**本段均速**归桶，彻底避开 1% 跳变与红灯瞬时速度污染。
+    /// 取消最低 2.5 km 门槛：电量变化 ≥1% 且里程 ≥0.15 km 即可按段均速写入学习。
     mutating func observeSOCSegment(
         distanceKm: Double,
         socUsedPercent: Double,
@@ -285,8 +284,8 @@ struct RangeLearner {
         socUsedPercent: Double,
         avgSpeedKmh: Double?
     ) -> Bool {
-        guard distanceKm >= 0.5, distanceKm <= 200,
-              socUsedPercent >= 2.0, socUsedPercent <= 80 else { return false }
+        guard distanceKm >= 0.15, distanceKm <= 200,
+              socUsedPercent >= 1.0, socUsedPercent <= 80 else { return false }
         let perPercent = distanceKm / socUsedPercent
         guard perPercent.isFinite, Self.plausibleKmPerPercent.contains(perPercent) else { return false }
 
@@ -329,7 +328,7 @@ struct RangeLearner {
         at now: TimeInterval = Date().timeIntervalSince1970
     ) -> Bool {
         guard !id.isEmpty, !profile.observedRideIDs.contains(id) else { return false }
-        guard distanceKm >= 1.0, distanceKm <= 200 else { return false }
+        guard distanceKm >= 0.2, distanceKm <= 200 else { return false }
 
         let avgSpeed: Double? = {
             guard durationMinutes > 0 else { return nil }
@@ -338,7 +337,7 @@ struct RangeLearner {
         }()
 
         var absorbed = false
-        if let energyWh, energyWh > 5 {
+        if let energyWh, energyWh > 1 {
             let whPerKm = energyWh / distanceKm
             if Self.plausibleWhPerKm.contains(whPerKm) {
                 observeEnergySegment(
@@ -354,7 +353,7 @@ struct RangeLearner {
                 absorbed = true
             }
         }
-        if !absorbed, let socUsed, socUsed >= 2.0 {
+        if !absorbed, let socUsed, socUsed >= 1.0 {
             if observeSOCSegmentInternal(distanceKm: distanceKm, socUsedPercent: socUsed, avgSpeedKmh: avgSpeed) {
                 absorbed = true
             }
@@ -384,9 +383,9 @@ struct RangeLearner {
             return profile.estimatedPackWh
         }()
         let energyReady = (usablePackWh != nil) && (
-            (profile.learnedEnergyKm >= Profile.minimumEnergyGlobalKm && profile.globalWhPerKm != nil)
+            (profile.learnedEnergyKm > Profile.minimumEnergyGlobalKm && profile.globalWhPerKm != nil)
             || (0..<Profile.bucketCount).contains {
-                profile.bucketWhPerKm[$0] != nil && profile.bucketEnergyKm[$0] >= Profile.minimumEnergyBucketKm
+                profile.bucketWhPerKm[$0] != nil && profile.bucketEnergyKm[$0] > Profile.minimumEnergyBucketKm
             }
         )
         let socReady = profile.hasReadySOCModel
@@ -398,28 +397,22 @@ struct RangeLearner {
         } else if socReady {
             activeTrackTitle = "电量窗口 (km/%)"
         } else {
-            activeTrackTitle = "学习中"
+            activeTrackTitle = "等待首段骑行"
         }
 
-        // 计算启用门槛进度（0% ~ 100%）：优先看更接近就绪的轨道
-        let energyRatio: Double = (usablePackWh != nil)
-            ? min(1.0, max(0, profile.learnedEnergyKm / Profile.minimumEnergyGlobalKm))
-            : 0
-        let socRatio: Double = min(1.0, max(0, profile.learnedKm / Profile.minimumSOCGlobalKm))
-
-        let useEnergyForGoal = (usablePackWh != nil) && (energyReady || energyRatio >= socRatio && profile.learnedEnergyKm > 0)
-        let requiredKm = useEnergyForGoal ? Profile.minimumEnergyGlobalKm : Profile.minimumSOCGlobalKm
-        let effectiveLearnedKm = useEnergyForGoal ? profile.learnedEnergyKm : max(profile.learnedKm, profile.learnedEnergyKm)
-        let rawRatio = ready ? 1.0 : min(0.99, max(energyRatio, socRatio))
-        let percent = ready ? 100 : Int((rawRatio * 100).rounded())
-        let remainingKm = ready ? 0 : max(0, requiredKm - (useEnergyForGoal ? profile.learnedEnergyKm : profile.learnedKm))
+        // 无最低里程门槛：只要产生任意有效样本立即进入 100% 实测状态，跑多少学多少
+        let requiredKm = 0.0
+        let effectiveLearnedKm = max(profile.learnedEnergyKm, profile.learnedKm)
+        let rawRatio = ready ? 1.0 : 0.0
+        let percent = ready ? 100 : 0
+        let remainingKm = 0.0
 
         let buckets: [BucketStatus] = (0..<Profile.bucketCount).map { i in
             let bEnergyReady = usablePackWh != nil
                 && profile.bucketWhPerKm[i] != nil
-                && profile.bucketEnergyKm[i] >= Profile.minimumEnergyBucketKm
+                && profile.bucketEnergyKm[i] > Profile.minimumEnergyBucketKm
             let bSOCReady = profile.bucketKmPerPercent[i] != nil
-                && profile.bucketKm[i] >= Profile.minimumSOCBucketKm
+                && profile.bucketKm[i] > Profile.minimumSOCBucketKm
             return BucketStatus(
                 index: i,
                 label: Self.bucketLabels[i],
@@ -610,7 +603,7 @@ struct RangeLearner {
     ) -> Double? {
         var readyIndices: [Int] = []
         for i in 0..<Profile.bucketCount {
-            if values[i] != nil, kms[i] >= minBucketKm {
+            if values[i] != nil, kms[i] > minBucketKm {
                 readyIndices.append(i)
             }
         }
@@ -627,7 +620,7 @@ struct RangeLearner {
                 }
                 if weightTotal > 0 { return weightedSum / weightTotal }
             }
-            if globalKm >= minGlobalKm, let globalValue { return globalValue }
+            if globalKm > minGlobalKm, let globalValue { return globalValue }
             return nil
         }
 
@@ -651,7 +644,7 @@ struct RangeLearner {
             if let r = rightIdx { return values[r] }
         }
 
-        if globalKm >= minGlobalKm, let globalValue { return globalValue }
+        if globalKm > minGlobalKm, let globalValue { return globalValue }
         return nil
     }
 

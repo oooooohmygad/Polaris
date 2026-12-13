@@ -14,10 +14,14 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
         guard session == nil else { return }
         batteryRelay.reset()
         Self.active = self
-        session = PolarisInstrumentSession(hostBattery: hostBattery, hostProjection: PolarisProjectionHooks {
-            guard let lease = ProjectionSessionGate.shared.acquire(.nativeDashboard) else { return nil }
-            return { ProjectionSessionGate.shared.release(lease) }
-        }, hostBLE: PolarisBLEHooks(acquire: { id, owner in
+        session = PolarisInstrumentSession(hostBattery: hostBattery, hostProjection: PolarisProjectionHooks(
+            acquire: {
+                guard let lease = ProjectionSessionGate.shared.acquire(.nativeDashboard) else { return nil }
+                return { ProjectionSessionGate.shared.release(lease) }
+            },
+            vehiclePowerState: { VehiclePowerMonitor.shared.freshState().rawValue },
+            refreshVehiclePowerState: { VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 4.0) }
+        ), hostBLE: PolarisBLEHooks(acquire: { id, owner in
             InstrumentPeripheralOwnership.shared.acquire(id, owner: owner)
         }, acquireBattery: { id, owner in
             InstrumentPeripheralOwnership.shared.acquire(id, owner: owner, battery: true)

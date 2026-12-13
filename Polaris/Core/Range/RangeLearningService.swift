@@ -37,9 +37,9 @@ final class RangeLearningService: ObservableObject {
     /// 前台 250ms 一帧；后台（定位保活）时系统可能把循环节流到数秒一帧，
     /// 10 秒内的跨度用梯形积分照常累计，更长的跨度（进程被挂起后恢复）才丢弃。
     private static let maximumFrameGapSec: TimeInterval = 10
-    private static let energyFlushMinKm = 0.5
-    private static let socFlushMinDrop = 3.0
-    private static let socFlushMinKm = 0.8
+    private static let energyFlushMinKm = 0.1
+    private static let socFlushMinDrop = 1.0
+    private static let socFlushMinKm = 0.15
     private static let rollingSpeedWindowSec: TimeInterval = 180
 
     private var learner: RangeLearner
@@ -140,8 +140,9 @@ final class RangeLearningService: ObservableObject {
             lastObservedSOC = socPercent
         }
 
-        // 充电态立即清空当前未结算放电段，防止充电回升污染能耗统计
+        // 充电态先结算已累计的有效尾段，再清空活跃段，防止充电回升污染能耗统计
         if isCharging {
+            flushPendingEnergyTail(socPercent: socPercent, now: now)
             resetActiveSegments()
             refreshPublished(socPercent: lastObservedSOC)
             return
@@ -169,8 +170,9 @@ final class RangeLearningService: ObservableObject {
         let integrationSpeed = previousSpeed.map { ($0 + speed) / 2 } ?? speed
         let moving = speed >= Self.movingThresholdKmh
 
-        // 停车/静止：只暂停时间积分，保留未满窗的里程与掉电累计（等红灯不切碎样本）
+        // 停车/静止：结算已达到 50 米的有效物理能耗尾段（跑多少学多少），保留未满窗的 SOC 累计
         guard moving else {
+            flushPendingEnergyTail(socPercent: socPercent, now: now)
             if let distanceKm, distanceKm.isFinite, distanceKm >= 0 {
                 lastExternalDistanceKm = distanceKm
             }
@@ -219,24 +221,8 @@ final class RangeLearningService: ObservableObject {
             energySegWh += watts * dt / 3600.0
             energySegMovingSec += dt
 
-            if energySegKm >= Self.energyFlushMinKm, energySegMovingSec >= 10 {
-                let avgSpeed = energySegKm / (energySegMovingSec / 3600.0)
-                let socDrop: Double? = {
-                    guard let start = energySegStartSOC, let cur = socPercent, start > cur else { return nil }
-                    return start - cur
-                }()
-                learner.observeEnergySegment(
-                    distanceKm: energySegKm,
-                    energyWh: energySegWh,
-                    avgSpeedKmh: avgSpeed,
-                    socUsedPercent: socDrop,
-                    packNominalWh: lastKnownPackWh,
-                    at: now
-                )
-                energySegKm = 0
-                energySegWh = 0
-                energySegMovingSec = 0
-                energySegStartSOC = socPercent
+            if energySegKm >= Self.energyFlushMinKm, energySegMovingSec >= 5 {
+                flushPendingEnergyTail(socPercent: socPercent, now: now)
             }
         }
 
@@ -257,7 +243,7 @@ final class RangeLearningService: ObservableObject {
                     socSegStartSOC = socPercent
                     socSegKm = 0
                     socSegMovingSec = 0
-                } else if drop >= Self.socFlushMinDrop, socSegKm >= Self.socFlushMinKm, socSegMovingSec >= 15 {
+                } else if drop >= Self.socFlushMinDrop, socSegKm >= Self.socFlushMinKm, socSegMovingSec >= 5 {
                     let avgSpeed = socSegKm / (socSegMovingSec / 3600.0)
                     learner.observeSOCSegment(
                         distanceKm: socSegKm,
@@ -288,9 +274,9 @@ final class RangeLearningService: ObservableObject {
             learner.updatePackEnergyWh(packWh)
         }
 
-        // 今日用电（kWh）+ 今日里程（km）作为单日级物理能耗先验
-        if let km = todayKm, km >= 2.0,
-           let usedKWh = battery?.powerUseToday, usedKWh >= 0.08 {
+        // 今日用电（kWh）+ 今日里程（km）作为单日级物理能耗先验（跑多少学多少，不设 2km 门槛）
+        if let km = todayKm, km >= 0.2,
+           let usedKWh = battery?.powerUseToday, usedKWh >= 0.01 {
             let dayStr = Self.dayKeyFormatter.string(from: Date())
             // 按里程每增加 5 km 形成一个新桶 key，避免同一天重复叠加同一份累计值
             let stepBucket = Int((km / 5.0).rounded(.down))
@@ -415,6 +401,27 @@ final class RangeLearningService: ObservableObject {
             }
             isDisplayRangeLearned = false
         }
+    }
+
+    private func flushPendingEnergyTail(socPercent: Double?, now: TimeInterval) {
+        guard energySegKm >= 0.05, energySegWh > 0.5, energySegMovingSec >= 5 else { return }
+        let avgSpeed = energySegKm / (energySegMovingSec / 3600.0)
+        let socDrop: Double? = {
+            guard let start = energySegStartSOC, let cur = socPercent, start > cur else { return nil }
+            return start - cur
+        }()
+        learner.observeEnergySegment(
+            distanceKm: energySegKm,
+            energyWh: energySegWh,
+            avgSpeedKmh: avgSpeed,
+            socUsedPercent: socDrop,
+            packNominalWh: lastKnownPackWh,
+            at: now
+        )
+        energySegKm = 0
+        energySegWh = 0
+        energySegMovingSec = 0
+        energySegStartSOC = socPercent
     }
 
     private func resetActiveSegments() {

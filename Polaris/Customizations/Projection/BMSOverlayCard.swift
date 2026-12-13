@@ -34,7 +34,14 @@ struct BMSOverlayCard: View {
         return batterySample == nil ? "—" : "电池"
     }
     private var accent: Color {
-        guard connected, let realtime else { return Theme.secondary }
+        guard connected else { return Theme.secondary }
+        guard let realtime else {
+            switch batterySample?.flow {
+            case .charging: return Theme.green
+            case .discharging: return Color(hex: 0x38BDF8)
+            default: return Theme.brand
+            }
+        }
         switch realtime.flowLabel {
         case "充电中": return Theme.green
         case "放电中": return Color(hex: 0x38BDF8)
@@ -72,7 +79,7 @@ struct BMSOverlayCard: View {
     /// Same formatted strings and SOC used by body; hidden fields cannot invalidate the bitmap.
     var contentIdentity: DashboardOverlayContentIdentity {
         DashboardOverlayContentIdentity(connected: connected, status: statusText,
-            accent: connected && realtime != nil ? flow : "secondary",
+            accent: connected ? (realtime?.flowLabel ?? batterySample?.flow.rawValue ?? "online") : "secondary",
             showsSOC: showSOC, soc: connected && showSOC ? soc : nil,
             metrics: metricsLineVisible ? metricsLine : nil,
             range: showRange ? rangeKm.map { rangeLine($0) } : nil,

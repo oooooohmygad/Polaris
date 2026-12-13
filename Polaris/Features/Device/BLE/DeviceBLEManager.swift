@@ -274,10 +274,15 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         manuallyPausedKinds.contains(kind)
     }
 
+    /// Identity of the actual connected session for a device kind, including reconnects to the same UUID.
+    func connectionToken(for kind: DeviceKind) -> UUID? {
+        guard let session = sessionByKind[kind], session.connectionState == .connected else { return nil }
+        return session.connectionToken
+    }
+
     /// Identity of the actual connected BMS session, including reconnects to the same UUID.
     var bmsConnectionToken: UUID? {
-        guard let session = sessionByKind[.bms], session.connectionState == .connected else { return nil }
-        return session.connectionToken
+        connectionToken(for: .bms)
     }
 
     func connectedDevice(for kind: DeviceKind) -> BLEDevice? {

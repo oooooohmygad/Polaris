@@ -79,20 +79,23 @@ struct BMSDetailView: View {
     }
 
     private func deactivate() {
+        // 共享单例 Store 同时为设备页、仪表和 CarPlay 叠画供数：
+        // 只要蓝牙仍处于已连接状态，退出详情页绝不能注销回调或停轮询（否则 CarPlay 电池数据会立刻断流）。
         switch source {
         case .bms:
-            // The list and detail share the connected Huangjin reader; navigation
-            // must not tear it down or reset a pending DD03/DD04 transaction.
-            if panel.isHuangjin && ble.isConnected(.bms) { return }
+            if ble.isConnected(.bms) { return }
             bmsStore.stopPolling()
             bmsStore.deactivate()
         case .zxMeter:
+            if ble.isConnected(.meterZX) { return }
             zxStore.stopPolling()
             zxStore.deactivate()
         case .blueBabe:
+            if ble.isConnected(.meterBlueBabe) { return }
             blueStore.stopPolling()
             blueStore.deactivate()
         case .dlMeter:
+            if ble.isConnected(.meterDL) { return }
             dlStore.stopPolling()
             dlStore.deactivate()
         }

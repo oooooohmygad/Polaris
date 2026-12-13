@@ -45,6 +45,7 @@ struct ZxMeterDetailView: View {
             if connected { store.attach(ble); store.startPolling() }
         }
         .onDisappear {
+            if ble.isConnected(.meterZX) { return }
             store.stopPolling()
             store.deactivate()
         }

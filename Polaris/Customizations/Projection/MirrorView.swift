@@ -26,6 +26,9 @@ struct MirrorView: View {
     @State var showVehicleModelPicker = false
     /// 自动投屏看护任务：App 前台时周期检测是否连上已存 Wi-Fi
     @State private var autoStartTask: Task<Void, Never>?
+    /// 车机断电/离车重连时的稳定起始时刻与是否经历关机（区分人离开回来 2s vs 车关机再开 4s vs 未知 6s）
+    @State private var dashReconnectSubnetSince: TimeInterval?
+    @State private var dashReconnectSawPowerOff = false
     @State private var mirrorStartTask: Task<Void, Never>?
     /// 调试模式（全局开关在「我的」右上角瓢虫图标）：开了才显示运行日志入口
     @ObservedObject var debugMode = DebugModeStore.shared
@@ -160,6 +163,11 @@ struct MirrorView: View {
             .onChange(of: store.currentSSID) { _, _ in
                 maybeAutoStartCarPlay()
             }
+            .onChange(of: controller.shouldAutoResumeAfterReconnect) { _, pending in
+                dashReconnectSubnetSince = nil
+                dashReconnectSawPowerOff = false
+                if pending { startAutoStartWatcherIfNeeded() }
+            }
             .fullScreenCover(isPresented: $showFullscreen) {
                 fullscreenView
             }
@@ -196,19 +204,21 @@ struct MirrorView: View {
 
     // MARK: - 自动投屏（连上已存 Wi-Fi 自动启动）
 
-    /// App 在前台、且还没在投屏时，隔几秒看一次是不是已经连上保存的 Wi-Fi。
+    /// App 在前台、且还没在投屏时，隔几秒看一次是不是已经连上保存的 Wi-Fi 或车机重启后的仪表网段。
     /// 不在前台就只睡觉，避免后台空转定位。
     private func startAutoStartWatcherIfNeeded() {
-        guard store.autoStartOnWiFi else { return }
+        guard store.autoStartOnWiFi || controller.shouldAutoResumeAfterReconnect else { return }
         autoStartTask?.cancel()
         autoStartTask = Task { @MainActor in
             while !Task.isCancelled {
                 if scenePhase == .active, !controller.phase.isRunning {
                     store.detectSSID()
-                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    let waitNs: UInt64 = controller.shouldAutoResumeAfterReconnect ? 800_000_000 : 1_200_000_000
+                    try? await Task.sleep(nanoseconds: waitNs)
                     if !Task.isCancelled { maybeAutoStartCarPlay() }
                 }
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                let gapNs: UInt64 = controller.shouldAutoResumeAfterReconnect ? 1_200_000_000 : 3_500_000_000
+                try? await Task.sleep(nanoseconds: gapNs)
             }
         }
     }
@@ -216,6 +226,43 @@ struct MirrorView: View {
     private func maybeAutoStartCarPlay() {
         guard model.isLoggedIn, scenePhase == .active, !runningChecks, mirrorStartTask == nil else { return }
         guard ProjectionSessionGate.shared.owner == nil else { return }
+        if controller.shouldAutoResumeAfterReconnect, !controller.phase.isRunning {
+            VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 3.0)
+            let power = VehiclePowerMonitor.shared.freshState()
+            if power == .poweredOff {
+                dashReconnectSawPowerOff = true
+                dashReconnectSubnetSince = nil
+                return
+            }
+            guard CPUserFacing.onDashboardSubnet(store.dashboardIP) || store.isOnSavedWiFi else {
+                dashReconnectSubnetSince = nil
+                return
+            }
+            let settleSec: TimeInterval = {
+                if power == .poweredOn { return dashReconnectSawPowerOff ? 4 : 2 }
+                return 6
+            }()
+            let now = ProcessInfo.processInfo.systemUptime
+            if dashReconnectSubnetSince == nil {
+                dashReconnectSubnetSince = now
+                controller.appendLog(power == .poweredOn
+                    ? (dashReconnectSawPowerOff
+                        ? "车辆已开机并连回车机 Wi-Fi，\(Int(settleSec)) 秒后自动恢复投屏"
+                        : "已回到车机旁（车辆在线），\(Int(settleSec)) 秒后快速恢复投屏")
+                    : "车机热点已回连（车况未知），等待 \(Int(settleSec)) 秒后恢复投屏")
+                return
+            }
+            // 动态扣减旧会话剩余冷却（上限 11s）：离开 ≥11s 回来只需等 2s/4s
+            let dropAt = controller.lastAutoResumeDropUptime
+            let oldSessionReadyAt = dropAt > 0 ? dropAt + 11 : now
+            let readyAt = max(oldSessionReadyAt, (dashReconnectSubnetSince ?? now) + settleSec)
+            guard now >= readyAt else { return }
+            dashReconnectSubnetSince = nil
+            dashReconnectSawPowerOff = false
+            controller.appendLog("车辆开机与冷却条件已满，自动恢复 CarPlay 与仪表投屏")
+            startMirror(automatic: true)
+            return
+        }
         guard store.shouldAutoStartCarPlay(isRunning: controller.phase.isRunning) else { return }
         store.markAutoStartAttempt()
         controller.appendLog("已连上保存的 Wi-Fi，自动启动 CarPlay")
@@ -629,11 +676,14 @@ struct MirrorView: View {
                 Spacer(minLength: 0)
                 if controller.phase.isRunning,
                    controller.zeehoStatus.contains("失败") || controller.zeehoStatus.contains("已停止")
-                    || controller.zeehoStatus.contains("网段") {
+                    || controller.zeehoStatus.contains("网段") || controller.zeehoStatus.contains("等待")
+                    || controller.zeehoStatus.contains("冷却") || controller.zeehoStatus.contains("暂停")
+                    || controller.zeehoStatus.contains("稳定") || controller.zeehoStatus.contains("关机")
+                    || controller.zeehoStatus.contains("退回主页") || controller.zeehoStatus.contains("即将重连") {
                     Button {
                         controller.retryDashboardLink()
                     } label: {
-                        Text("重试投屏")
+                        Text(controller.zeehoStatus.contains("退回主页") ? "恢复投屏" : "重试投屏")
                             .font(Theme.caption.weight(.semibold))
                             .foregroundStyle(Theme.brand)
                     }

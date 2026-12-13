@@ -43,7 +43,7 @@ struct PolarisControllerOverview: View {
                         MetricCard(icon: "battery.100", iconColor: Theme.brand, title: "总电压", value: format(readings.voltage, "%.2f"), unit: "V", valueColor: Theme.brand)
                         MetricCard(icon: "gauge", iconColor: Theme.teal, title: "实时电流", value: format(readings.current, "%.1f"), unit: "A", valueColor: Theme.teal)
                     }
-                    AppleProDeviceSection(title: "连接与设置")
+                    AppleProDeviceSection(title: "连接信息")
                     AppleCard(padding: 14) {
                         VStack(alignment: .leading, spacing: 12) {
                             Label("连接信息", systemImage: DeviceKind.controllerIcon).font(Theme.headline)
@@ -57,17 +57,6 @@ struct PolarisControllerOverview: View {
                                 Button("连接设置") { openSettings(scan: false) }
                                     .font(Theme.headline).frame(maxWidth: .infinity)
                             }
-                        }
-                    }
-                    AppleCard(padding: 14, onTap: { openSettings(scan: false) }) {
-                        HStack {
-                            Image(systemName: "slider.horizontal.3").foregroundStyle(Theme.brand)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("控制器设置").font(Theme.headline).foregroundStyle(Theme.label)
-                                Text("品牌协议 · 设备连接 · 测速校准").font(Theme.caption).foregroundStyle(Theme.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.tertiary)
                         }
                     }
                 }

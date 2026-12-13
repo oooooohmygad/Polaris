@@ -62,6 +62,7 @@ struct BlueBabeMeterDetailView: View {
             if connected { store.attach(ble); store.startPolling() }
         }
         .onDisappear {
+            if ble.isConnected(.meterBlueBabe) { return }
             store.stopPolling()
             store.deactivate()
         }

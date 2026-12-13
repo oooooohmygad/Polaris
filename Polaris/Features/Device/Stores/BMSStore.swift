@@ -66,6 +66,7 @@ final class BMSStore: ObservableObject {
     private(set) var dashboardRealtimeObservedAt: Date?
     private var dashboardConnection = UUID()
     private var attachedBMSConnection: UUID?
+    private var isHandlerAttached = false
 
     /// Do not treat a missing or old Huangjin sample as a real zero reading.
     var freshHuangjinRealtime: BMSRealtime? { freshHuangjinRealtime(at: Date()) }
@@ -87,8 +88,9 @@ final class BMSStore: ObservableObject {
 
     func attach(_ ble: DeviceBLEManager) {
         let token = ble.bmsConnectionToken
-        if brand == .huangjin, let token, attachedBMSConnection == token, self.ble === ble { return }
+        if let token, attachedBMSConnection == token, self.ble === ble, isHandlerAttached { return }
         attachedBMSConnection = token
+        isHandlerAttached = true
         dashboardConnection = UUID()
         let connection = dashboardConnection
         dashboardRealtimeObservedAt = nil
@@ -127,6 +129,7 @@ final class BMSStore: ObservableObject {
     func deactivate() {
         dashboardConnection = UUID()
         attachedBMSConnection = nil
+        isHandlerAttached = false
         dashboardRealtimeObservedAt = nil
         if brand == .huangjin { realtime = nil }
         ble?.unregisterDataHandler("bms")
@@ -162,13 +165,24 @@ final class BMSStore: ObservableObject {
         autoDiagTask = nil
     }
 
-    /// CarPlay 投屏开关联动：开启时持续轮询喂叠画，关闭后交还设备页管理
+    /// CarPlay 投屏开关联动：开启时确保已连接的保护板挂接并持续轮询；
+    /// 关闭时若保护板仍处于蓝牙连接状态，保持轮询供设备页/仪表/续航学习复用。
     func setCastKeepAlive(_ on: Bool) {
         castKeepAlive = on
         if on {
-            startPolling()
-        } else {
+            ensureConnectedPolling(DeviceBLEManager.shared)
+        } else if !DeviceBLEManager.shared.isConnected(.bms) {
             stopPolling()
+        }
+    }
+
+    /// 若保护板已连接但尚未挂接或已停轮询（如详情页返回或投屏切换后），自动恢复数据流。
+    func ensureConnectedPolling(_ ble: DeviceBLEManager) {
+        guard ble.isConnected(.bms) else { return }
+        attach(ble)
+        if brand == .huangjin, huangjin.halted { return }
+        if !isPolling || !pollLoop.isRunning {
+            startPolling()
         }
     }
 

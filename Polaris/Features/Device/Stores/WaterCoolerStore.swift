@@ -39,7 +39,7 @@ final class WaterCoolerStore: ObservableObject {
             if !message.isEmpty {
                 parts.append(message)
             }
-            if byteCount > 0 {
+            if tag.hasPrefix("RX") || byteCount > 0 {
                 parts.append("LEN=\(byteCount)")
             }
             if !hex.isEmpty {

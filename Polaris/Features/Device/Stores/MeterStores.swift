@@ -78,11 +78,17 @@ final class BlueBabeMeterStore: ObservableObject {
     /// 写应答日志节流：轮询 400ms 一次，逐条记录会把 @Published logs 打成高频变更
     private var ackCount = 0
     private var lastAckLogAt = Date.distantPast
+    private var attachedConnectionToken: UUID?
+    private var isHandlerAttached = false
 
     private var matchCode: [UInt8] { BlueBabeMeterProtocol.matchCode(from: matchCodeText) }
 
     func attach(_ ble: DeviceBLEManager) {
+        let token = ble.connectionToken(for: .meterBlueBabe)
+        if let token, attachedConnectionToken == token, self.ble === ble, isHandlerAttached { return }
         self.ble = ble
+        attachedConnectionToken = token
+        isHandlerAttached = true
         dashboardSession = UUID()
         snapshot = nil
         table1 = nil
@@ -100,9 +106,19 @@ final class BlueBabeMeterStore: ObservableObject {
 
     func deactivate() {
         dashboardSession = UUID()
+        attachedConnectionToken = nil
+        isHandlerAttached = false
         snapshot = nil
         ble?.unregisterDataHandler("bluebabeMeter")
         stopPolling()
+    }
+
+    func ensureConnectedPolling(_ ble: DeviceBLEManager) {
+        guard ble.isConnected(.meterBlueBabe) else { return }
+        attach(ble)
+        if !isPolling || !pollLoop.isRunning {
+            startPolling()
+        }
     }
 
     func startPolling() {
@@ -325,9 +341,15 @@ final class ZxMeterStore: ObservableObject {
     /// 未知命令日志节流（每秒轮询，逐条记录会让 @Published logs 高频变更）
     private var unknownCount = 0
     private var lastUnknownLogAt = Date.distantPast
+    private var attachedConnectionToken: UUID?
+    private var isHandlerAttached = false
 
     func attach(_ ble: DeviceBLEManager) {
+        let token = ble.connectionToken(for: .meterZX)
+        if let token, attachedConnectionToken == token, self.ble === ble, isHandlerAttached { return }
         self.ble = ble
+        attachedConnectionToken = token
+        isHandlerAttached = true
         dashboardSession = UUID()
         snapshot = nil
         meterSnapshot = nil
@@ -346,9 +368,19 @@ final class ZxMeterStore: ObservableObject {
 
     func deactivate() {
         dashboardSession = UUID()
+        attachedConnectionToken = nil
+        isHandlerAttached = false
         meterSnapshot = nil
         ble?.unregisterDataHandler("zxMeter")
         stopPolling()
+    }
+
+    func ensureConnectedPolling(_ ble: DeviceBLEManager) {
+        guard ble.isConnected(.meterZX) else { return }
+        attach(ble)
+        if !isPolling || !pollLoop.isRunning {
+            startPolling()
+        }
     }
 
     func startPolling() {
