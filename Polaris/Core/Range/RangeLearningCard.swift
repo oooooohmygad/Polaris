@@ -36,7 +36,7 @@ struct RangeLearningStatusCard: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将清除该车辆已累计的速度桶能耗与里程样本，样本重新攒够前会自动使用官方续航。")
+            Text("将清除该车辆已累计的速度桶能耗与里程样本，清空后在产生新骑行数据前会暂用官方续航。")
         }
     }
 
@@ -56,7 +56,7 @@ struct RangeLearningStatusCard: View {
                 Text("续航自学习")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Theme.label)
-                Text(progress.isReady ? progress.activeTrackTitle : "样本不足时自动使用官方续航")
+                Text(progress.isReady ? progress.activeTrackTitle : "骑行即刻学习 · 跑多少学多少")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
             }
@@ -107,14 +107,13 @@ struct RangeLearningStatusCard: View {
     }
 
     private var progressDetailText: String {
+        let totalKm = max(progress.learnedEnergyKm, progress.learnedSOCKm)
         if progress.isReady {
-            let totalKm = max(progress.learnedEnergyKm, progress.learnedSOCKm)
-            return String(format: "· 累计 %.1f km", totalKm)
+            return totalKm < 10
+                ? String(format: "· 累计 %.2f km", totalKm)
+                : String(format: "· 累计 %.1f km", totalKm)
         }
-        return String(format: "· %.1f / %.1f km（还差 %.1f km）",
-                      min(progress.effectiveLearnedKm, progress.requiredKm),
-                      progress.requiredKm,
-                      progress.remainingKmToReady)
+        return "· 等待首段骑行（无最低门槛）"
     }
 
     // MARK: - 三列样本指标
@@ -129,8 +128,11 @@ struct RangeLearningStatusCard: View {
             Rectangle().fill(Theme.separator).frame(width: 1, height: 28)
             statCell(
                 title: "已学里程",
-                value: String(format: "%.1f km", max(progress.learnedEnergyKm, progress.learnedSOCKm)),
-                sub: "\(progress.readyBucketCount)/\(progress.totalBucketCount) 速段就绪"
+                value: {
+                    let km = max(progress.learnedEnergyKm, progress.learnedSOCKm)
+                    return km > 0 && km < 10 ? String(format: "%.2f km", km) : String(format: "%.1f km", km)
+                }(),
+                sub: "\(progress.readyBucketCount)/\(progress.totalBucketCount) 速段已学"
             )
             Rectangle().fill(Theme.separator).frame(width: 1, height: 28)
             statCell(
@@ -381,15 +383,15 @@ struct RangeLearningSummaryRow: View {
     }
 
     private var badgeText: String {
-        progress.isReady ? "实测中 · 100%" : "学习中 · \(progress.progressPercent)%"
+        progress.isReady ? "已启用实测" : "等待骑行"
     }
 
     private var summaryText: String {
         let learnedKm = max(progress.learnedEnergyKm, progress.learnedSOCKm)
         if progress.isReady {
+            let kmStr = learnedKm < 10 ? String(format: "%.2f", learnedKm) : String(format: "%.1f", learnedKm)
             let rangePart = service.displayRangeKm.map { String(format: "当前实测 %.0f km", $0) } ?? "已启用实测续航"
-            return String(format: "已学 %.1f km · %d 个样本（%d/%d 速段）· %@",
-                          learnedKm, progress.totalSampleCount, progress.readyBucketCount, progress.totalBucketCount, rangePart)
+            return "已学 \(kmStr) km · \(progress.totalSampleCount) 个样本（\(progress.readyBucketCount)/\(progress.totalBucketCount) 速段）· \(rangePart)"
         }
         let fallbackPart: String = {
             if let km = service.displayRangeKm, km > 0 {
@@ -398,13 +400,9 @@ struct RangeLearningSummaryRow: View {
             if service.officialRangeKm > 0 {
                 return "暂用官方续航 \(service.officialRangeKm) km"
             }
-            return "样本不足时暂用车辆官方续航"
+            return "暂无骑行样本时暂用车辆官方续航"
         }()
-        return String(format: "已学 %.1f / %.1f km · %d 个样本 · %@",
-                      min(progress.effectiveLearnedKm, progress.requiredKm),
-                      progress.requiredKm,
-                      progress.totalSampleCount,
-                      fallbackPart)
+        return "无最低里程门槛，骑行即刻学习 · \(fallbackPart)"
     }
 }
 
@@ -422,7 +420,7 @@ struct RangeLearningDetailSheet: View {
                         Text("学习与回落说明")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(Theme.label)
-                        Text("• 样本不足（未满 100%）时，车辆首页、仪表与 CarPlay BMS 叠画会自动使用车辆官方续航；")
+                        Text("• 不设最低里程门槛，跑多少学多少：骑出首段有效数据即刻启用实测续航，此前暂用车辆官方续航；")
                         Text("• 骑行中连接 BMS / 计量模块 / 控制器即可实时采集（开启「后台持续学习」后切后台或锁屏同样持续积分，未连控制器时用手机 GPS 车速兜底）；")
                         Text("• 优先按真实物理能耗（Wh/km）学习，无电流数据时自动降级为大窗口电量（km/%）按均速分桶学习。")
                     }

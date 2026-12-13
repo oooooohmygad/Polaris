@@ -294,10 +294,18 @@ def adapt_controller(text):
     # 重新开机后仪表收到无握手的数据会卡在启动界面，必须在失联时彻底停流并重新握手。
     text = replace_once(text, "    private var vehicleBootGuard = NinebotVehicleBootGuard()",
         """    private var vehicleBootGuard = NinebotVehicleBootGuard()
-    // Polaris: stream liveness watchdog state
+    // Polaris: stream liveness & scenario-adaptive auto-resume watchdog state
     private var polarisLastFramesSent: UInt64 = 0
     private var polarisLastFrameProgressAt: TimeInterval = 0
-    private var polarisStreamWatchdogArmed = false""")
+    private var polarisStreamWatchdogArmed = false
+    private var polarisLastStreamLocalIP: String = ""
+    private var polarisLastStreamSubnet: String = ""
+    private var polarisResumeAfterReconnect = false
+    private var polarisReconnectReadyAt: TimeInterval = 0
+    private var polarisSawSubnetOffline = false
+    private var polarisSawVehiclePoweredOff = false
+    private var polarisSubnetReturnedAt: TimeInterval? = nil
+    private var polarisAutoResumeAttempts = 0""")
     text = replace_once(text, "    init() {\n        UIDevice.current.isBatteryMonitoringEnabled = true", """    init(hostBattery: PolarisHostBatteryFeed, hostProjection: PolarisProjectionHooks, hostBLE: PolarisBLEHooks) {
         let streamer = NinebotStreamer()
         self.streamer = streamer
@@ -333,38 +341,149 @@ def adapt_controller(text):
     text = replace_once(text, "    private let bleTransport = CoreBluetoothTransport()", "    private let bleTransport: CoreBluetoothTransport\n    private var hostRuntimeClosed = false")
     text = replace_once(text, "        self.hostProjection = hostProjection\n        UIDevice", "        self.hostProjection = hostProjection\n        self.bleTransport = CoreBluetoothTransport(hostBLE: hostBLE)\n        UIDevice")
     text = replace_once(text, "    func evaluateDashboardWiFiAutoTrigger(reason: String) {", "    func evaluateDashboardWiFiAutoTrigger(reason: String) {\n        guard !hostRuntimeClosed else { return }")
-    text = replace_once(text, "    func evaluateDashboardWiFiAutoTrigger(reason: String) {\n        guard !hostRuntimeClosed else { return }", """    /// Polaris：投屏期间若很长一段时间没有任何新帧，判定车机已关机/链路失效。
-    /// 上游没有这个检测，会持续向失效对端推流；仪表重启后收到无握手数据即卡在启动界面。
-    /// 因此这里主动停流、清掉自动投屏触发记忆，并重新武装启动稳定窗口后再握手。
+    text = replace_once(text, "    func evaluateDashboardWiFiAutoTrigger(reason: String) {\n        guard !hostRuntimeClosed else { return }", """    /// Polaris：提取有效 IPv4 的 /24 网段前缀（如 192.168.0.），非有效 IPv4 返回空串。
+    private func polarisSubnetPrefix(_ ip: String) -> String {
+        let parts = ip.split(separator: ".")
+        guard parts.count == 4, parts.allSatisfy({ UInt8($0) != nil }) else { return "" }
+        return "\\(parts[0]).\\(parts[1]).\\(parts[2])."
+    }
+
+    /// Polaris：场景自适应的投屏断联检测与安全回连看门狗（兼顾秒连与防车机卡死）。
+    /// 1) 车机主动按 Back 退出（stoppedByDashboardExitForWiFiKey != nil）或用户手动停止：不强抢屏幕；
+    ///    若之后真正离车或关机再回来，重新解锁自动回连；
+    /// 2) 车辆确认已关机（vehiclePower == 0）：坚决静默不连；
+    /// 3) 车辆已开机 + 连回车机热点：动态扣减旧会话 11s 冷却；
+    ///    人走开一会回来（车没关）仅等 2s；车关机再开机等 4s；地库未知车况等 6s；
+    /// 4) 每轮最多自动重连 2 次（间隔 12s），达上限后停手绝不死循环轰炸 10930。
     func polarisCheckStreamLiveness(now: TimeInterval) {
-        guard isStreamingToNinebot else {
+        guard !hostRuntimeClosed else { return }
+        if !isStreamingToNinebot {
             polarisStreamWatchdogArmed = false
+            polarisLastStreamLocalIP = ""
+            if userManuallyStoppedForWiFiKey != nil {
+                polarisResumeAfterReconnect = false
+                polarisAutoResumeAttempts = 0
+                polarisSawSubnetOffline = false
+                polarisSawVehiclePoweredOff = false
+                polarisSubnetReturnedAt = nil
+                return
+            }
+            // 车机侧按 Back 主动退回主页：当前网段内不强抢车机屏幕，等离车/关机后再恢复自动回连
+            if stoppedByDashboardExitForWiFiKey != nil {
+                refreshLocalIP()
+                let currentSubnet = polarisSubnetPrefix(localIP)
+                if currentSubnet.isEmpty || currentSubnet != polarisLastStreamSubnet {
+                    stoppedByDashboardExitForWiFiKey = nil
+                    polarisSawSubnetOffline = true
+                    polarisAutoResumeAttempts = 0
+                }
+                return
+            }
+            guard polarisResumeAfterReconnect, !hostProjectionDraining else { return }
+            hostProjection.refreshVehiclePowerState()
+            let vehiclePower = hostProjection.vehiclePowerState()
+            if vehiclePower == 0 {
+                // 云端明确确认车辆已关机/上锁：绝不发起投屏握手，等待车辆重新开机
+                polarisSawSubnetOffline = true
+                polarisSawVehiclePoweredOff = true
+                polarisSubnetReturnedAt = nil
+                if polarisAutoResumeAttempts >= 2 {
+                    polarisAutoResumeAttempts = 0
+                }
+                return
+            }
+            refreshLocalIP()
+            let currentSubnet = polarisSubnetPrefix(localIP)
+            if currentSubnet.isEmpty || currentSubnet != polarisLastStreamSubnet {
+                // 确认经历离车/关机；若上一轮已达上限，离网后解锁下一轮
+                polarisSawSubnetOffline = true
+                polarisSubnetReturnedAt = nil
+                if polarisAutoResumeAttempts >= 2 {
+                    polarisAutoResumeAttempts = 0
+                }
+                return
+            }
+            // 同网段内已达 2 次自动重连上限：保持静默绝不继续轰炸，等待用户手动开启或下次离车/重启
+            guard polarisAutoResumeAttempts < 2 else { return }
+            let bootSettleSec: TimeInterval = {
+                if vehiclePower == 1 { return polarisSawVehiclePoweredOff ? 4.0 : 2.0 }
+                return 6.0
+            }()
+            if polarisSawSubnetOffline {
+                if polarisSubnetReturnedAt == nil {
+                    polarisSubnetReturnedAt = now
+                    if vehiclePower == 1 {
+                        appendLog(polarisSawVehiclePoweredOff
+                            ? "车辆已开机并连回车机热点（\\(localIP)），\\(Int(bootSettleSec)) 秒后自动恢复仪表投屏"
+                            : "已回到车机旁（车辆在线，\\(localIP)），\\(Int(bootSettleSec)) 秒后快速恢复仪表投屏",
+                            category: "NINEBOT")
+                    } else {
+                        appendLog("车机热点已恢复（\\(localIP)，车况未知），等待 \\(Int(bootSettleSec)) 秒后恢复仪表投屏", category: "NINEBOT")
+                    }
+                    return
+                }
+                guard now - (polarisSubnetReturnedAt ?? now) >= bootSettleSec else { return }
+            }
+            guard now >= polarisReconnectReadyAt else { return }
+            polarisAutoResumeAttempts += 1
+            polarisSawSubnetOffline = false
+            polarisSawVehiclePoweredOff = false
+            polarisSubnetReturnedAt = nil
+            polarisReconnectReadyAt = now + 12.0
+            polarisResumeAfterReconnect = false
+            autoTriggeredForWiFiKey = nil
+            pendingAutoCastWiFiKey = nil
+            lastBlockedAutoTriggerLogKey = nil
+            lastIdle5013Reachable = nil
+            appendLog("车辆就绪且冷却已满，发起第 \\(polarisAutoResumeAttempts)/2 次安全回连仪表投屏（\\(localIP)）", category: "NINEBOT")
+            startNinebotStreaming(isAutoInitiated: true)
             return
         }
+
+        refreshLocalIP()
+        let liveSubnet = polarisSubnetPrefix(localIP)
+        if polarisLastStreamLocalIP.isEmpty, !liveSubnet.isEmpty {
+            polarisLastStreamLocalIP = localIP
+            polarisLastStreamSubnet = liveSubnet
+        }
+
+        let ipDroppedOrChanged = !polarisLastStreamLocalIP.isEmpty && localIP != polarisLastStreamLocalIP
         let frames = streamer.stats.framesSent
+        var stalled = false
         if frames != polarisLastFramesSent {
             polarisLastFramesSent = frames
             polarisLastFrameProgressAt = now
             polarisStreamWatchdogArmed = true
-            return
-        }
-        guard polarisStreamWatchdogArmed else {
+            if polarisAutoResumeAttempts > 0 {
+                polarisAutoResumeAttempts = 0
+            }
+        } else if !polarisStreamWatchdogArmed {
             polarisLastFrameProgressAt = now
             polarisStreamWatchdogArmed = true
-            return
+        } else if now - polarisLastFrameProgressAt >= 6 {
+            stalled = true
         }
-        // 正常投屏是 30fps，12 秒零新帧只可能是对端已断开
-        guard now - polarisLastFrameProgressAt >= 12 else { return }
+
+        guard ipDroppedOrChanged || stalled else { return }
+        let cooldown: TimeInterval = polarisAutoResumeAttempts == 0 ? 11.0 : 12.0
         polarisLastFrameProgressAt = now
         polarisStreamWatchdogArmed = false
-        appendLog("投屏失联：车机可能已关机，停止推流并等待重新握手", category: "NINENBOT")
+        polarisLastStreamLocalIP = ""
+        polarisResumeAfterReconnect = !polarisLastStreamSubnet.isEmpty
+        polarisReconnectReadyAt = now + cooldown
+        polarisSawSubnetOffline = ipDroppedOrChanged
+        polarisSawVehiclePoweredOff = (hostProjection.vehiclePowerState() == 0)
+        polarisSubnetReturnedAt = nil
+        appendLog(ipDroppedOrChanged
+            ? "投屏网络断开或 IP 变更，已停流并记录 11 秒旧会话动态冷却"
+            : "投屏失联 6 秒无新帧，已停流并记录 11 秒旧会话动态冷却",
+            category: "NINEBOT")
         stopNinebotStreaming(recordManualStop: false)
         autoTriggeredForWiFiKey = nil
         pendingAutoCastWiFiKey = nil
         lastBlockedAutoTriggerLogKey = nil
         lastIdle5013Reachable = nil
         vehicleBootGuard.armBootSettle(now: now)
-        evaluateDashboardWiFiAutoTrigger(reason: "投屏失联后重新握手")
     }
 
     func evaluateDashboardWiFiAutoTrigger(reason: String) {
@@ -1054,7 +1173,7 @@ public final class PolarisInstrumentSession: ObservableObject {
     public func nativeBatteryReadings(now: Date = Date()) -> (observedAt: Date, soc: Int?, voltage: Double?, current: Double?, power: Double?)? {
         guard controller.bmsState.isConnected else { return nil }
         let t = controller.bmsTelemetry
-        guard let observed = t.lastUpdatedAt, (0...3).contains(now.timeIntervalSince(observed)), t.hasValidBatteryData else { return nil }
+        guard let observed = t.lastUpdatedAt, (0...8).contains(now.timeIntervalSince(observed)), t.hasValidBatteryData else { return nil }
         return (observed, t.socPercent, t.packVoltageVolts, t.currentAmps, t.dischargePowerWatts)
     }
     public func forgetController() {

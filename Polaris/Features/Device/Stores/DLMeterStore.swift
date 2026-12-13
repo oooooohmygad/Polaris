@@ -35,9 +35,15 @@ final class DLMeterStore: ObservableObject {
     private var session = 0
     private var sawRealtime = false
     private var dashboardConnection = UUID()
+    private var attachedConnectionToken: UUID?
+    private var isHandlerAttached = false
 
     func attach(_ ble: DeviceBLEManager) {
+        let token = ble.connectionToken(for: .meterDL)
+        if let token, attachedConnectionToken == token, self.ble === ble, isHandlerAttached { return }
         self.ble = ble
+        attachedConnectionToken = token
+        isHandlerAttached = true
         resetLink()
         snapshot = nil
         params = [:]
@@ -54,10 +60,20 @@ final class DLMeterStore: ObservableObject {
 
     func deactivate() {
         dashboardConnection = UUID()
+        attachedConnectionToken = nil
+        isHandlerAttached = false
         snapshot = nil
         ble?.unregisterDataHandler("dlMeter")
         stopPolling()
         session += 1
+    }
+
+    func ensureConnectedPolling(_ ble: DeviceBLEManager) {
+        guard ble.isConnected(.meterDL) else { return }
+        attach(ble)
+        if !isPolling || !pollLoop.isRunning {
+            startPolling()
+        }
     }
 
     func startPolling() {

@@ -7,8 +7,17 @@ import Foundation
 @MainActor
 public struct PolarisProjectionHooks {
     public let acquire: () -> (() -> Void)?
-    public init(acquire: @escaping () -> (() -> Void)?) {
+    /// -1 = 未知（地库无网/未登录），0 = 车辆已关机（已锁车），1 = 车辆已开机（已解锁）
+    public let vehiclePowerState: () -> Int
+    public let refreshVehiclePowerState: () -> Void
+    public init(
+        acquire: @escaping () -> (() -> Void)?,
+        vehiclePowerState: @escaping () -> Int = { -1 },
+        refreshVehiclePowerState: @escaping () -> Void = {}
+    ) {
         self.acquire = acquire
+        self.vehiclePowerState = vehiclePowerState
+        self.refreshVehiclePowerState = refreshVehiclePowerState
     }
 }
 #endif

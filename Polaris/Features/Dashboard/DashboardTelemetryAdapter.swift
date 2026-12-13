@@ -3,8 +3,9 @@ import Foundation
 /// Read existing stores only. Never registers BLE handlers or starts an extra poll loop.
 @MainActor
 enum DashboardTelemetryAdapter {
-    // Match the original instrument host feed's three-second validity window.
-    private static let projectionMaxAge: TimeInterval = 3
+    // Match DashboardBatterySample / DashboardBatterySelection eight-second freshness window
+    // so multi-step protocols (e.g. Huangjin DD03/DD04) and 2s-5s poll intervals do not drop out in CarPlay.
+    private static let projectionMaxAge: TimeInterval = 8
 
     static func battery(now: Date = Date()) -> DashboardBatterySample? {
         let ble = DeviceBLEManager.shared

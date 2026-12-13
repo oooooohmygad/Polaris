@@ -70,13 +70,13 @@ struct RangeLearnerTests {
 
     private static func testSOCFallbackAndNoiseRejection() {
         var learner = RangeLearner(vin: "VIN-SOC", defaults: nil)
-        // 1% integer bounce must be rejected
-        learner.observeSOCSegment(distanceKm: 1.0, socUsedPercent: 1.0, speedKmh: 30.0, at: 1000)
-        precondition(!learner.hasLearnedModel, "1% SOC noise must not train model")
+        // 无理噪声（过短 0.02 km 或极端失真 km/%）仍须拒绝
+        learner.observeSOCSegment(distanceKm: 0.02, socUsedPercent: 1.0, speedKmh: 30.0, at: 1000)
+        precondition(!learner.hasLearnedModel, "Sub-threshold distance noise must not train model")
 
-        // >=2% SOC with segment average speed accepted
-        learner.observeSOCSegment(distanceKm: 4.0, socUsedPercent: 5.0, speedKmh: 30.0, at: 2000)
-        precondition(learner.hasLearnedModel)
+        // 无 2.5 km 门槛：单次 1% SOC 且 ≥0.15 km 即可立刻写入学习并启用实测
+        learner.observeSOCSegment(distanceKm: 0.8, socUsedPercent: 1.0, speedKmh: 30.0, at: 2000)
+        precondition(learner.hasLearnedModel, "Short valid SOC ride should immediately train model without 2.5km gate")
         let km = learner.remainingRangeKm(socPercent: 50, speedKmh: 30.0)
         precondition(km != nil && approx(km!, 40.0, tol: 0.2), "Expected ~40.0 km from SOC track, got \(String(describing: km))")
     }
@@ -158,19 +158,17 @@ struct RangeLearnerTests {
         precondition(!p0.isReady && p0.progressPercent == 0 && p0.totalSampleCount == 0)
         precondition(p0.buckets.count == 5 && p0.readyBucketCount == 0)
 
-        // 注入 0.8 km 物理能耗样本（未达 1.5 km 阈值），进度应约为 53%
+        // 无最低门槛：注入 0.2 km 物理能耗样本即刻就绪（跑多少学多少）
         learner.updatePackEnergyWh(2400)
-        learner.observeEnergySegment(distanceKm: 0.8, energyWh: 24.0, avgSpeedKmh: 30)
+        learner.observeEnergySegment(distanceKm: 0.2, energyWh: 6.0, avgSpeedKmh: 30)
         let p1 = learner.learningProgress()
-        precondition(!p1.isReady)
-        precondition(p1.progressPercent >= 50 && p1.progressPercent <= 56)
-        precondition(p1.liveSampleCount == 1 && p1.totalSampleCount == 1)
-        precondition(p1.remainingKmToReady > 0.6 && p1.remainingKmToReady < 0.8)
+        precondition(p1.isReady && p1.progressPercent == 100 && p1.remainingKmToReady == 0)
+        precondition(p1.liveSampleCount == 1 && p1.totalSampleCount == 1 && p1.readyBucketCount >= 1)
 
-        // 再注入 1.0 km 样本达到 1.8 km (>= 1.5 km)，进度 100% 且就绪
+        // 再注入 1.0 km 样本，累计 1.2 km
         learner.observeEnergySegment(distanceKm: 1.0, energyWh: 30.0, avgSpeedKmh: 30)
         let p2 = learner.learningProgress()
-        precondition(p2.isReady && p2.progressPercent == 100 && p2.remainingKmToReady == 0)
+        precondition(p2.isReady && p2.progressPercent == 100 && approx(p2.learnedEnergyKm, 1.2, tol: 0.01))
         precondition(p2.liveSampleCount == 2 && p2.readyBucketCount >= 1)
 
         // 云端行程不重复增加 liveSampleCount，只增加 cloudRideCount

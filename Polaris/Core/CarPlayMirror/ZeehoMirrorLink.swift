@@ -115,6 +115,8 @@ final class ZeehoMirrorLink {
         case negotiating
         case ready
         case streaming
+        /// 车机侧主动退出投屏（例如按下 Back 返回车机主页），旧会话已由车机主动释放
+        case peerExited
         case failed(String)
         case closed
     }
@@ -134,6 +136,7 @@ final class ZeehoMirrorLink {
     private var closed = true
     private var closeComplete = true
     private var failure: Error?
+    private var peerExitedCleanly = false
     private var listeners: [ZeehoMirrorListener] = []
     private var controlChannel: ZeehoMirrorChannel?
     private var auxiliaryChannel: ZeehoMirrorChannel?
@@ -145,6 +148,7 @@ final class ZeehoMirrorLink {
     private var configured = false
     private var mediaStarted = false
     private var mirrorStartSent = false
+    private var lastControlActivityUptime: TimeInterval = 0
     private var targetIP: String = ""
     private var localIP: String = ""
 
@@ -179,7 +183,9 @@ final class ZeehoMirrorLink {
         closed = false
         closeComplete = false
         failure = nil
+        peerExitedCleanly = false
         mirrorStartSent = false
+        lastControlActivityUptime = 0
         condition.unlock()
         currentState = .listening
         report("正在监听仪表回连端口…")
@@ -201,7 +207,7 @@ final class ZeehoMirrorLink {
         let control = controlChannel
         let auxiliary = auxiliaryChannel
         let video = videoChannel
-        let shouldNotify = failure == nil && mirrorStartSent
+        let shouldNotify = failure == nil && !peerExitedCleanly && mirrorStartSent
         listeners.removeAll()
         controlChannel = nil
         auxiliaryChannel = nil
@@ -211,6 +217,7 @@ final class ZeehoMirrorLink {
         configured = false
         mediaStarted = false
         mirrorStartSent = false
+        lastControlActivityUptime = 0
         // 唤醒所有等协商的线程，避免它们空等到超时
         condition.broadcast()
         condition.unlock()
@@ -236,10 +243,13 @@ final class ZeehoMirrorLink {
         condition.lock()
         closeComplete = true
         let finalFailure = failure
+        let exitedByPeer = peerExitedCleanly
         condition.broadcast()
         condition.unlock()
-        // 失败关闭要把原因交给上层显示，不能笼统报「已关闭」
-        if let finalFailure {
+        // 区分车机主动退出（按 Back 返回主页）与异常失联，方便上层采取不同重连策略
+        if exitedByPeer {
+            currentState = .peerExited
+        } else if let finalFailure {
             currentState = .failed(finalFailure.localizedDescription)
         } else {
             currentState = .closed
@@ -267,11 +277,37 @@ final class ZeehoMirrorLink {
 
     private func fail(_ error: Error) {
         condition.lock()
-        let shouldFail = !closed && failure == nil
-        if shouldFail { failure = error }
+        // 已建立投屏后收到对端优雅关闭（TCP FIN），判定为车机主动退出投屏（如按下 Back）
+        let isGracefulPeerClose: Bool = {
+            guard mirrorStartSent, case ZeehoMirrorChannel.ChannelError.closed("连接") = error else { return false }
+            return true
+        }()
+        let shouldFinish = !closed && failure == nil && !peerExitedCleanly
+        if shouldFinish {
+            if isGracefulPeerClose {
+                peerExitedCleanly = true
+            } else {
+                failure = error
+            }
+        }
         condition.unlock()
-        if shouldFail {
-            log("极核投屏失败：\(error.localizedDescription)")
+        if shouldFinish {
+            if isGracefulPeerClose {
+                log("车机主动关闭投屏通道（可能已按 Back 返回车机主页）")
+            } else {
+                log("极核投屏失败：\(error.localizedDescription)")
+            }
+            close()
+        }
+    }
+
+    private func finishPeerExit(_ reason: String) {
+        condition.lock()
+        let shouldFinish = !closed && failure == nil && !peerExitedCleanly
+        if shouldFinish { peerExitedCleanly = true }
+        condition.unlock()
+        if shouldFinish {
+            log(reason)
             close()
         }
     }
@@ -500,6 +536,9 @@ final class ZeehoMirrorLink {
                             try self.awaitRead(channel, count: count, waitForFirstByte: true)
                         }
                     }
+                    self.condition.lock()
+                    self.lastControlActivityUptime = ProcessInfo.processInfo.systemUptime
+                    self.condition.unlock()
                     try await self.dispatchControl(request, channel: channel)
                 }
             } catch {
@@ -569,6 +608,14 @@ final class ZeehoMirrorLink {
                 "currentTime": time + Int64(TimeZone.current.secondsFromGMT()) * 1_000,
                 "currentTimeZone": TimeZone.current.identifier,
             ])
+        case 0x20590:
+            let object = try? ZeehoMirrorFrame.object(request.payload)
+            let ctrl = (object?["control"] as? Int) ?? ((object?["control"] as? NSNumber)?.intValue)
+            try? await replyControl(request, channel: channel, payload: Data())
+            if ctrl == 0 {
+                finishPeerExit("车机通知退出投屏（0x20590 control=0，已返回车机主页）")
+            }
+            return
         case 0x80000010:
             return
         case 0x20021, 0x20031, 0x204c1, 0x20491, 0x20051, 0x20591, 0x205a1, 0x70000001:
@@ -619,6 +666,9 @@ final class ZeehoMirrorLink {
         try await channel.write(try ZeehoMirrorFrame.encodeControl(command: 0x20050, identifier: 4))
         try await sendControl(channel, command: 0x205a0, identifier: 5, object: ["isMaskVisible": false])
         try await sendControl(channel, command: 0x20590, identifier: 6, object: ["control": 1])
+        condition.lock()
+        lastControlActivityUptime = ProcessInfo.processInfo.systemUptime
+        condition.unlock()
         log("已发送开始投屏通知（0x20590 control=1），每 2 秒心跳保活")
         startHeartbeat(channel)
     }
@@ -630,6 +680,13 @@ final class ZeehoMirrorLink {
         timer.schedule(deadline: .now() + 2, repeating: 2)
         timer.setEventHandler { [weak self] in
             guard let self, !self.isClosed else { return }
+            self.condition.lock()
+            let lastRx = self.lastControlActivityUptime
+            self.condition.unlock()
+            if lastRx > 0, ProcessInfo.processInfo.systemUptime - lastRx >= 8 {
+                self.fail(CPError.timeout("仪表心跳无响应，车机可能已关机"))
+                return
+            }
             let current = identifier
             identifier &+= 1
             Task.detached { [weak self] in
@@ -639,6 +696,7 @@ final class ZeehoMirrorLink {
                         command: 0x70000000, identifier: current))
                 } catch {
                     self.log("会话心跳发送失败：\(error.localizedDescription)")
+                    self.fail(error)
                 }
             }
         }

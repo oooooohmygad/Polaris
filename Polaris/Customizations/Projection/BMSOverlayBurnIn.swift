@@ -128,6 +128,13 @@ final class BMSOverlayBurnIn: ObservableObject, @unchecked Sendable {
             stopAutoRefresh()
             return
         }
+        // 确保已连接的保护板/计量模块持续轮询供数，避免切页或详情退出后 CarPlay 叠画拿不到电池数据。
+        let ble = DeviceBLEManager.shared
+        if ble.isConnected(.bms) { BMSStore.shared.ensureConnectedPolling(ble) }
+        if ble.isConnected(.meterZX) { ZxMeterStore.shared.ensureConnectedPolling(ble) }
+        if ble.isConnected(.meterBlueBabe) { BlueBabeMeterStore.shared.ensureConnectedPolling(ble) }
+        if ble.isConnected(.meterDL) { DLMeterStore.shared.ensureConnectedPolling(ble) }
+
         let snapshot = DashboardTelemetryAdapter.projectionSnapshot()
         let battery = snapshot.battery
         let controller = snapshot.controller

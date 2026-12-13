@@ -325,18 +325,19 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.0.7",
-      "build": 8,
-      "tag": "v1.0.7",
-      "name": "Polaris v1.0.7",
-      "ipa": "Polaris-1.0.7.ipa",
-      "state": "Polaris 1.0.7: background range self-learning, 6 multi-brand read-only chargers, water cooler BLE logger, and startup empty-state fix",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 8\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "version": "1.0.8",
+      "build": 9,
+      "tag": "v1.0.8",
+      "name": "Polaris v1.0.8",
+      "ipa": "Polaris-1.0.8.ipa",
+      "state": "candidate",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 9\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "修复冷启动首帧短暂闪现「账号下还没有车辆」的问题，同步恢复已缓存车辆列表",
-        "续航自学习支持后台定位保活与手机 GPS 车速兜底，新增后台持续学习开关与状态指示",
-        "充电器新增 6 套只读遥测协议（本富、力芯源、脉力诚 B、极冲/英盟、HW 智能、CAN_ v133）并支持扫描页与设置页品牌切换",
-        "设备页新增独立「水冷」分类，支持全服务/特征自动发现订阅及原始 BLE 报文一键导出"
+        "Fix CarPlay battery telemetry feed by preserving connected BMS/meter polling and extending freshness window",
+        "Remove duplicate controller settings card at bottom of controller overview",
+        "Remove 2.5km minimum threshold from dual-track range self-learning for immediate per-ride learning",
+        "Add vehicle power-gated, scenario-adaptive CarPlay and native dashboard reconnect with Back-exit detection and anti-freeze cooldown",
+        "Explicitly log LEN=0 for empty water cooler BLE packets"
       ]
     }
   },
