@@ -59,6 +59,12 @@ struct MainTabView: View {
                 sharedInstrumentRuntime.shutdown()
             }
             #endif
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("Polaris.host.openInstrumentThemes"))) { _ in
+                #if POLARIS_FULL_RUNTIME
+                instrumentMounted = true
+                #endif
+                tab = .mirror
+            }
             .environment(\.activeMainTab, tab)
             .onPreferenceChange(DeviceDetailActiveKey.self) { detailActive = $0 }
             .sensoryFeedback(.selection, trigger: tab)
