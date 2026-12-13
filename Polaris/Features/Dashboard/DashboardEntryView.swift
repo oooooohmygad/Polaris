@@ -60,6 +60,10 @@ struct DashboardEntryView: View {
             .accessibilityHidden(!showingCarPlay)
         }
         .background(BentoTokens.canvas)
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("Polaris.host.openInstrumentThemes"))) { _ in
+            showingCarPlay = false
+            section = .themes
+        }
         #if canImport(NinebotDashCore)
         .sheet(isPresented: $showingSettings) { NativeDashboardSettings(store: themeStore) }
         .onChange(of: scenePhase) { _, value in

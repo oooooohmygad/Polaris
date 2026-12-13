@@ -57,6 +57,9 @@ struct FullInstrumentTabHost: View {
         .onChange(of: instrumentVisible, initial: true) { _, visible in
             AppDelegate.setInstrumentRotationAllowed(visible)
         }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("Polaris.host.openInstrumentThemes"))) { _ in
+            showingCarPlay = false
+        }
         .alert("请先停止原生仪表投屏", isPresented: $projectionConflict) {
             Button("确定", role: .cancel) {}
         } message: {
