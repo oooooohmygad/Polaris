@@ -53,6 +53,8 @@ struct HeroStage: View {
     var height: CGFloat = 470
     let onPickVehicle: () -> Void
     let onPickModel: () -> Void
+    /// 极核云端官方主题（位于车辆背景与仪表壁纸之间）
+    var onOpenOfficialThemes: (() -> Void)? = nil
     /// 车机仪表壁纸（不是英雄区背景）
     let onOpenDashboardWallpaper: () -> Void
     /// 官方消息收件箱
@@ -512,6 +514,7 @@ struct HeroStage: View {
             canSwitchVehicle: canSwitchVehicle,
             onPickVehicle: onPickVehicle,
             onOpenTheme: onOpenTheme,
+            onOpenOfficialThemes: onOpenOfficialThemes,
             onOpenDashboardWallpaper: onOpenDashboardWallpaper,
             onOpenMessages: onOpenMessages,
             unreadCount: unreadCount
@@ -718,6 +721,7 @@ struct HeroTopBar: View {
     var canSwitchVehicle: Bool = true
     let onPickVehicle: () -> Void
     let onOpenTheme: () -> Void
+    var onOpenOfficialThemes: (() -> Void)? = nil
     let onOpenDashboardWallpaper: () -> Void
     var onOpenMessages: (() -> Void)? = nil
     var unreadCount: Int = 0
@@ -751,13 +755,21 @@ struct HeroTopBar: View {
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 8) {
-                // 主题：衣服图标（动态视频背景）
-                frostedCircle(action: onOpenTheme, label: "主题") {
+            HStack(spacing: 7) {
+                // 主题：衣服图标（车辆背景）
+                frostedCircle(action: onOpenTheme, label: "车辆背景") {
                     Image("ThemeShirt")
                         .resizable()
                         .scaledToFit()
                         .frame(width: 22, height: 22)
+                }
+                // 官方主题：极核账号下已有/可用的云端官方主题
+                if let onOpenOfficialThemes {
+                    frostedCircle(action: onOpenOfficialThemes, label: "官方主题") {
+                        Image(systemName: "sparkles.rectangle.stack")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.label)
+                    }
                 }
                 // 壁纸：车机仪表壁纸
                 frostedCircle(action: onOpenDashboardWallpaper, label: "仪表壁纸") {
