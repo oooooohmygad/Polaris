@@ -34,7 +34,9 @@ final class RangeLearningService: ObservableObject {
     @Published private(set) var progress: RangeLearner.LearningProgress
 
     private static let movingThresholdKmh = 1.5
-    private static let maximumFrameGapSec: TimeInterval = 3.5
+    /// 前台 250ms 一帧；后台（定位保活）时系统可能把循环节流到数秒一帧，
+    /// 10 秒内的跨度用梯形积分照常累计，更长的跨度（进程被挂起后恢复）才丢弃。
+    private static let maximumFrameGapSec: TimeInterval = 10
     private static let energyFlushMinKm = 0.5
     private static let socFlushMinDrop = 3.0
     private static let socFlushMinKm = 0.8
@@ -47,6 +49,7 @@ final class RangeLearningService: ObservableObject {
 
     // 实时帧状态
     private var lastFrameAt: TimeInterval?
+    private var lastFrameSpeedKmh: Double?
     private var lastExternalDistanceKm: Double?
 
     // 轨 A（Wh/km）微段累计
@@ -160,6 +163,10 @@ final class RangeLearningService: ObservableObject {
         lastFrameAt = now
 
         let speed = max(0, rawSpeed)
+        let previousSpeed = lastFrameSpeedKmh
+        lastFrameSpeedKmh = speed
+        // 梯形积分：用前后两帧均速，后台节流导致帧间隔变长时里程依然准确
+        let integrationSpeed = previousSpeed.map { ($0 + speed) / 2 } ?? speed
         let moving = speed >= Self.movingThresholdKmh
 
         // 停车/静止：只暂停时间积分，保留未满窗的里程与掉电累计（等红灯不切碎样本）
@@ -188,19 +195,19 @@ final class RangeLearningService: ObservableObject {
                 if distanceKm < prevDist {
                     // 行程统计被重置，重置外部基准但不清已学档案
                     lastExternalDistanceKm = distanceKm
-                    deltaKm = speed * dt / 3600.0
+                    deltaKm = integrationSpeed * dt / 3600.0
                 } else {
                     let extDelta = distanceKm - prevDist
                     lastExternalDistanceKm = distanceKm
                     // 过滤 GPS 瞬时飞点（单帧最大合理位移）
-                    deltaKm = (extDelta > 0 && extDelta < 0.5) ? extDelta : (speed * dt / 3600.0)
+                    deltaKm = (extDelta > 0 && extDelta < 0.5) ? extDelta : (integrationSpeed * dt / 3600.0)
                 }
             } else {
                 lastExternalDistanceKm = distanceKm
-                deltaKm = speed * dt / 3600.0
+                deltaKm = integrationSpeed * dt / 3600.0
             }
         } else {
-            deltaKm = speed * dt / 3600.0
+            deltaKm = integrationSpeed * dt / 3600.0
         }
 
         recordRollingSpeed(speed, at: now)
@@ -412,6 +419,7 @@ final class RangeLearningService: ObservableObject {
 
     private func resetActiveSegments() {
         lastFrameAt = nil
+        lastFrameSpeedKmh = nil
         lastExternalDistanceKm = nil
         energySegKm = 0
         energySegWh = 0

@@ -28,6 +28,9 @@ final class AppModel: ObservableObject {
     @Published var batteryError: String?
     @Published private(set) var tire: TireReading?
     @Published private(set) var loading = false
+    /// 首次车辆列表拉取是否已结束：已登录冷启动首帧尚未进入 loadVehicles() 前，
+    /// 用它拦截 emptyState，避免闪出「账号下还没有车辆」
+    @Published private(set) var hasCompletedInitialVehicleLoad = false
     /// 车辆首页详情（vehicleHomePage）在拉取中：首页各卡片骨架屏用这个兜底，
     /// 切车 / 首次进入时详情没回来前不闪空数据
     @Published private(set) var detailLoading = false
@@ -145,7 +148,11 @@ final class AppModel: ObservableObject {
     func loadVehicles() async {
         guard isLoggedIn else { return }
         loading = true
-        defer { loading = false }
+        var finished = true
+        defer {
+            loading = false
+            if finished { hasCompletedInitialVehicleLoad = true }
+        }
         do {
             let response = try await client.get("/v1.0/app/cfmotoserverapp/vehicle/list")
             let code = ZeehoClient.codeString(response["code"])
@@ -171,7 +178,8 @@ final class AppModel: ObservableObject {
             }
             errorMessage = error.localizedDescription
         } catch is CancellationError {
-            // 页面刷新打断，忽略
+            // 页面刷新打断，忽略，不把未完成的首轮拉取标记为已结束
+            finished = false
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -262,6 +270,7 @@ final class AppModel: ObservableObject {
         selectedVin = nil
         errorMessage = nil
         batteryError = nil
+        hasCompletedInitialVehicleLoad = false
         isLoggedIn = false
     }
 
@@ -292,6 +301,7 @@ final class AppModel: ObservableObject {
                 client.userId = id
             }
             errorMessage = nil
+            hasCompletedInitialVehicleLoad = true
             isLoggedIn = true
             prefetchModelsInBackground()
             if let vin = selectedVin, let file = HeroAssetCache.glb(for: vin) {

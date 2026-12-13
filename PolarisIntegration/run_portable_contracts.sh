@@ -58,3 +58,7 @@ swiftc -swift-version 5 Polaris/Features/Vehicle/GLBContainer.swift Polaris/Feat
 # Dual-track battery range self-learning (Wh/km priority, SOC fallback, soft weights, decay, legacy decode).
 swiftc -swift-version 5 Polaris/Core/Range/RangeLearner.swift PolarisIntegration/Tests/RangeLearnerTests.swift -o "$WORK/range-learner"
 "$WORK/range-learner"
+
+# Multi-brand read-only charger protocols (Benfu, LXY, MLC-B, Yingmeng, HW Smart, CAN_v133).
+swiftc -swift-version 5 Polaris/Features/Device/BLE/MultiBrandChargerProtocols.swift PolarisIntegration/Tests/MultiBrandChargerTests.swift -o "$WORK/multi-brand-charger"
+"$WORK/multi-brand-charger"

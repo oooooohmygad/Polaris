@@ -4,6 +4,7 @@ import SwiftUI
 /// 清晰呈现：启用状态、进度百分比、样本数、已学里程、当前生效来源（实测 / 官方回落）及 5 档速度桶明细。
 struct RangeLearningStatusCard: View {
     @ObservedObject private var service = RangeLearningService.shared
+    @ObservedObject private var keepAlive = RideLearningKeepAlive.shared
     /// 可选传入当前页的官方表显续航（km），未传时读取服务内缓存的车辆首页官方续航
     var officialRangeKmOverride: Int? = nil
 
@@ -21,6 +22,7 @@ struct RangeLearningStatusCard: View {
             headerRow
             progressBlock
             statsRow
+            backgroundLearningRow
             bucketsDisclosure
             if hasAnySample {
                 resetRow
@@ -194,6 +196,52 @@ struct RangeLearningStatusCard: View {
                 .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - 后台持续学习开关
+
+    private var backgroundLearningRow: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("后台持续学习")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Theme.label)
+                    if keepAlive.isRunning {
+                        Text("采集中")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Theme.green)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(Theme.green.opacity(0.12), in: Capsule())
+                    }
+                }
+                Text(backgroundLearningSubtitle)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(keepAlive.isEnabled && keepAlive.isAuthorizationDenied ? Theme.orange : Theme.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Toggle("", isOn: $keepAlive.isEnabled)
+                .labelsHidden()
+                .tint(Theme.brand)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(Theme.surfaceAlt.opacity(0.5), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private var backgroundLearningSubtitle: String {
+        if !keepAlive.isEnabled {
+            return "仅前台采集，切后台后暂停实时积分"
+        }
+        if keepAlive.isAuthorizationDenied {
+            return "需在系统设置允许「使用 App 期间」定位权限以维持后台采集"
+        }
+        if keepAlive.isRunning {
+            return "后台保活运行中 · 切后台或锁屏将继续积分，静置 10 分钟自动释放"
+        }
+        return "连上控制器或 BMS/计量模块后，切后台或锁屏继续采集，静置 10 分钟释放"
     }
 
     // MARK: - 5 档速度桶明细
@@ -375,7 +423,7 @@ struct RangeLearningDetailSheet: View {
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(Theme.label)
                         Text("• 样本不足（未满 100%）时，车辆首页、仪表与 CarPlay BMS 叠画会自动使用车辆官方续航；")
-                        Text("• 骑行中连接 BMS / 计量模块 / 控制器或开启手机 GPS 即可自动采集样本，也会吸收近 30 天云端行程热身；")
+                        Text("• 骑行中连接 BMS / 计量模块 / 控制器即可实时采集（开启「后台持续学习」后切后台或锁屏同样持续积分，未连控制器时用手机 GPS 车速兜底）；")
                         Text("• 优先按真实物理能耗（Wh/km）学习，无电流数据时自动降级为大窗口电量（km/%）按均速分桶学习。")
                     }
                     .font(.system(size: 12))

@@ -325,15 +325,18 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.0.6",
-      "build": 7,
-      "tag": "v1.0.6",
-      "name": "Polaris v1.0.6",
-      "ipa": "Polaris-1.0.6.ipa",
-      "state": "Polaris 1.0.1: smooth 3D ride replay, clean pickers, and real MapKit route preview",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 7\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "version": "1.0.7",
+      "build": 8,
+      "tag": "v1.0.7",
+      "name": "Polaris v1.0.7",
+      "ipa": "Polaris-1.0.7.ipa",
+      "state": "Polaris 1.0.7: background range self-learning, 6 multi-brand read-only chargers, water cooler BLE logger, and startup empty-state fix",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 8\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "Fix official vehicle theme sheet to sync verified vehicleHomePageV2 and vehicleSetInfo theme state and link to Polaris theme market"
+        "修复冷启动首帧短暂闪现「账号下还没有车辆」的问题，同步恢复已缓存车辆列表",
+        "续航自学习支持后台定位保活与手机 GPS 车速兜底，新增后台持续学习开关与状态指示",
+        "充电器新增 6 套只读遥测协议（本富、力芯源、脉力诚 B、极冲/英盟、HW 智能、CAN_ v133）并支持扫描页与设置页品牌切换",
+        "设备页新增独立「水冷」分类，支持全服务/特征自动发现订阅及原始 BLE 报文一键导出"
       ]
     }
   },

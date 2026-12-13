@@ -11,6 +11,7 @@ struct ChargerDetailView: View {
     @State private var showSettings = false
     @State private var showParams = false
     @State private var showPassword = false
+    @State private var hwPasswordDraft = ""
     @State private var copyToast = false
     @State private var confirmAction: ChargerControlAction?
 
@@ -19,6 +20,7 @@ struct ChargerDetailView: View {
     private var hasData: Bool { connected && (rt?.parsed ?? false) }
     private var charging: Bool { rt?.isCharging ?? false }
     private var auth: Int { store.currentAuth }
+    private var isAnt: Bool { store.activeBrand == .ant }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -26,34 +28,47 @@ struct ChargerDetailView: View {
                 headerRow
                 AppleProDeviceSection(title: "充电概览")
                 heroCard
-                AppleProDeviceSection(title: "充电控制")
-                controlCard
-                powerModeCard
-                AppleProDeviceSection(title: "运行数据")
-                inputCard
-                temperatureCard
-                statsCard
-                statusCard
-                AppleProDeviceSection(title: "历史记录")
-                historyCard
+                if isAnt {
+                    AppleProDeviceSection(title: "充电控制")
+                    controlCard
+                    powerModeCard
+                    AppleProDeviceSection(title: "运行数据")
+                    inputCard
+                    temperatureCard
+                    statsCard
+                    statusCard
+                    AppleProDeviceSection(title: "历史记录")
+                    historyCard
+                } else {
+                    if store.activeBrand.requiresCredential {
+                        AppleProDeviceSection(title: "只读鉴权")
+                        hwCredentialCard
+                    }
+                    AppleProDeviceSection(title: "协议与遥测")
+                    multiBrandTelemetryCard
+                }
             }
         }
         .background(Theme.groupedBackground)
-        .navigationTitle("充电机")
+        .navigationTitle(isAnt ? "充电机" : "\(store.activeBrand.title)充电器")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    store.isPolling ? store.stopPolling() : store.startPolling()
-                } label: {
-                    Image(systemName: store.isPolling ? "pause.circle" : "play.circle")
+                if !store.activeBrand.isPassive {
+                    Button {
+                        store.isPolling ? store.stopPolling() : store.startPolling()
+                    } label: {
+                        Image(systemName: store.isPolling ? "pause.circle" : "play.circle")
+                    }
                 }
-                Button {
-                    showParams = true
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
+                if isAnt {
+                    Button {
+                        showParams = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                    .accessibilityLabel("参数")
                 }
-                .accessibilityLabel("参数")
                 Button {
                     showDiagnostics = true
                 } label: {
@@ -69,6 +84,7 @@ struct ChargerDetailView: View {
             }
         }
         .onAppear {
+            hwPasswordDraft = store.hwCredential
             store.attach(ble)
             store.startPolling()
         }
@@ -120,16 +136,124 @@ struct ChargerDetailView: View {
 
     private var headerRow: some View {
         HStack(alignment: .center, spacing: 12) {
-            Text(ble.connectedDevice(for: .charger)?.displayName ?? "充电机")
-                .font(.system(size: 24, weight: .bold))
-                .foregroundStyle(Theme.label)
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ble.connectedDevice(for: .charger)?.displayName ?? "充电机")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(Theme.label)
+                    .lineLimit(1)
+                Text(store.activeBrand.title + (isAnt ? "" : " · 只读遥测"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.secondary)
+            }
             Spacer(minLength: 8)
             StatusPill(
-                text: connected ? "已连接 · \(auth) 级权限" : "未连接",
+                text: connected ? (isAnt ? "已连接 · \(auth) 级权限" : "已连接 · 只读") : "未连接",
                 color: connected ? Theme.green : Theme.secondary,
                 pulsing: connected
             )
+        }
+    }
+
+    // MARK: - 多品牌只读遥测卡片（本富 / 力芯源 / 脉力诚 B / 极冲·英盟 / HW 智能 / CAN_v133）
+
+    private var hwCredentialCard: some View {
+        AppleCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("HW 智能设备密码")
+                    .font(Theme.headline)
+                    .foregroundStyle(Theme.label)
+                HStack(spacing: 8) {
+                    SecureField("输入设备密码（MD5 大写鉴权）", text: $hwPasswordDraft)
+                        .font(.system(size: 14, design: .monospaced))
+                        .padding(10)
+                        .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    Button("鉴权") {
+                        Task { await store.submitHWCredential(hwPasswordDraft) }
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Theme.brand, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .disabled(!connected || hwPasswordDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                Text("仅用于本机计算 CMD 0x02 鉴权帧以读取电压、电流与温度，不会发送写控制命令。")
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.tertiary)
+            }
+        }
+    }
+
+    private var multiBrandTelemetryCard: some View {
+        let reading = store.multiReading
+        return AppleCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(store.activeBrand.title)
+                        .font(Theme.headline)
+                        .foregroundStyle(Theme.label)
+                    Spacer()
+                    Text(store.activeBrand.isPassive ? "被动监听" : "只读轮询")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Theme.brand)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Theme.brand.opacity(0.12), in: Capsule())
+                }
+
+                Text(store.activeBrand.protocolSummary)
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.secondary)
+
+                if !store.brandStatusText.isEmpty {
+                    Text(store.brandStatusText)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.brand)
+                }
+
+                Divider().opacity(0.5)
+
+                VStack(spacing: 7) {
+                    metricLine("输出电压", reading.map { String(format: "%.2f V", $0.voltage) } ?? "--")
+                    metricLine("输出电流", reading.map { String(format: "%.2f A", $0.current) } ?? "--")
+                    metricLine("实时功率", reading.map { String(format: "%.1f W", $0.effectivePower) } ?? "--")
+                    if let temps = reading?.temperatures, !temps.isEmpty {
+                        metricLine("设备温度", temps.map { String(format: "%.1f ℃", $0) }.joined(separator: " / "))
+                    }
+                    if let ah = reading?.chargedAh {
+                        metricLine("累计充入", String(format: "%.2f Ah", ah))
+                    }
+                    if let st = reading?.stateCode {
+                        metricLine("状态码", "\(st)")
+                    }
+                }
+
+                if let hex = reading?.rawHex, !hex.isEmpty {
+                    Divider().opacity(0.5)
+                    Text("最近原始帧：\(hex)")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(Theme.tertiary)
+                        .lineLimit(3)
+                }
+
+                Text("安全策略：该品牌协议当前保持严格只读，不发送任何充电启停或压流写入指令；可在右上角设置切换充电器品牌。")
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func metricLine(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.secondary)
+            Spacer()
+            Text(value)
+                .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Theme.label)
         }
     }
 
@@ -207,6 +331,7 @@ struct ChargerDetailView: View {
     }
 
     private var modeTitle: String {
+        if !isAnt { return store.activeBrand.shortTitle }
         // 充电模式枚举值与文案的对应关系未验证，展示原始值 + 充电/电源区分
         let setMode = rt?.setMode ?? 0
         if setMode != 0 { return "电源模式" }
@@ -1162,7 +1287,9 @@ struct ChargerDetailView: View {
                         }
                     }
 
-                    customCommandCard
+                    if isAnt {
+                        customCommandCard
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
@@ -1251,39 +1378,64 @@ struct ChargerDetailView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     AppleCard(padding: 14) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("轮询间隔")
+                            Text("充电器协议品牌")
                                 .font(Theme.headline)
                                 .foregroundStyle(Theme.label)
-                            Picker("轮询间隔", selection: $store.pollInterval) {
-                                Text("0.5 秒").tag(TimeInterval(0.5))
-                                Text("1 秒").tag(TimeInterval(1))
-                                Text("2 秒").tag(TimeInterval(2))
-                                Text("3 秒").tag(TimeInterval(3))
-                                Text("5 秒").tag(TimeInterval(5))
+                            Picker("充电器协议品牌", selection: Binding(
+                                get: { store.activeBrand },
+                                set: { store.selectBrand($0) }
+                            )) {
+                                ForEach(ChargerBrand.allCases) { brand in
+                                    Text(brand.title).tag(brand)
+                                }
                             }
-                            .pickerStyle(.segmented)
-                            Text("间隔越小数据越实时，耗电也越快。改完立即生效。")
+                            .pickerStyle(.menu)
+                            Text(store.activeBrand.protocolSummary)
                                 .font(Theme.caption)
-                                .foregroundStyle(Theme.tertiary)
+                                .foregroundStyle(Theme.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
 
-                    AppleCard(padding: 14) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("通讯地址")
-                                .font(Theme.headline)
-                                .foregroundStyle(Theme.label)
-                            TextField("默认 0xC1，可填自定义地址", text: $store.customAddressHex)
-                                .font(.system(size: 14, design: .monospaced))
-                                .autocorrectionDisabled()
-                                .textInputAutocapitalization(.characters)
-                                .padding(10)
-                                .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            Text("帧头第二字节：协议表 packetConfig 为 7EC1，默认 C1（7E C1 …）。设备设置过自定义通讯地址时填新地址。")
-                                .font(Theme.caption)
-                                .foregroundStyle(Theme.tertiary)
-                                .fixedSize(horizontal: false, vertical: true)
+                    if !store.activeBrand.isPassive {
+                        AppleCard(padding: 14) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("轮询间隔")
+                                    .font(Theme.headline)
+                                    .foregroundStyle(Theme.label)
+                                Picker("轮询间隔", selection: $store.pollInterval) {
+                                    Text("0.5 秒").tag(TimeInterval(0.5))
+                                    Text("1 秒").tag(TimeInterval(1))
+                                    Text("2 秒").tag(TimeInterval(2))
+                                    Text("3 秒").tag(TimeInterval(3))
+                                    Text("5 秒").tag(TimeInterval(5))
+                                }
+                                .pickerStyle(.segmented)
+                                Text("间隔越小数据越实时，耗电也越快。改完立即生效。")
+                                    .font(Theme.caption)
+                                    .foregroundStyle(Theme.tertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+
+                    if isAnt {
+                        AppleCard(padding: 14) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("通讯地址")
+                                    .font(Theme.headline)
+                                    .foregroundStyle(Theme.label)
+                                TextField("默认 0xC1，可填自定义地址", text: $store.customAddressHex)
+                                    .font(.system(size: 14, design: .monospaced))
+                                    .autocorrectionDisabled()
+                                    .textInputAutocapitalization(.characters)
+                                    .padding(10)
+                                    .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                Text("帧头第二字节：协议表 packetConfig 为 7EC1，默认 C1（7E C1 …）。设备设置过自定义通讯地址时填新地址。")
+                                    .font(Theme.caption)
+                                    .foregroundStyle(Theme.tertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                     }
                 }

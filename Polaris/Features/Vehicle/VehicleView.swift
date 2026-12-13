@@ -98,7 +98,7 @@ struct VehicleView: View {
                             didResetForScroll = false
                         }
                     }
-                } else if model.loading {
+                } else if model.loading || !model.hasCompletedInitialVehicleLoad {
                     loadingState
                 } else {
                     emptyState
