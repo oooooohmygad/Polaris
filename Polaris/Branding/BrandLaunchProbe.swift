@@ -11,10 +11,8 @@ struct BrandLaunchProbe: UIViewRepresentable {
             super.didMoveToWindow()
             guard let scene = window?.windowScene else { return }
             isUserInteractionEnabled = false
-            DispatchQueue.main.async { [weak self, weak scene] in
-                guard let self, let scene, self.window?.windowScene === scene else { return }
-                BrandLaunchCoordinator.showOnce(in: scene)
-            }
+            // 同步覆盖同一帧，避免延后到下一个 RunLoop 导致 LaunchScreen 与启动动画之间闪出主界面底页
+            BrandLaunchCoordinator.showOnce(in: scene)
         }
     }
 }

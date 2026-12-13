@@ -72,9 +72,16 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
             let controllerPower = controller?.power.flatMap { ($0.isFinite && $0 > 0) ? $0 : nil }
             let dischargeWatts = packPower ?? controllerPower
             let isCharging = battery?.flow == .charging || (packPower ?? 0) < -10
-            if controller?.speed != nil || battery?.socPercent != nil || dischargeWatts != nil {
+            // 后台自学习：骑行中切后台 / 锁屏时由定位后台模式维持本循环；
+            // 未连控制器时用手机 GPS 车速兜底（只取速度、不存坐标；由服务端梯形积分算 Δkm，避免 4Hz/1Hz 重复计距）。
+            let keepAlive = RideLearningKeepAlive.shared
+            let gpsSpeed = controller?.speed == nil ? keepAlive.freshGPSSpeedKmh(now: now) : nil
+            let learningSpeed = controller?.speed ?? gpsSpeed
+            keepAlive.observe(speedKmh: learningSpeed, dischargeWatts: isCharging ? nil : dischargeWatts,
+                              hasLiveDevice: controller?.speed != nil || battery != nil, now: now)
+            if learningSpeed != nil || battery?.socPercent != nil || dischargeWatts != nil {
                 RangeLearningService.shared.ingestLiveFrame(
-                    speedKmh: controller?.speed,
+                    speedKmh: learningSpeed,
                     socPercent: battery?.socPercent,
                     voltageV: battery?.voltageV ?? controller?.voltage,
                     dischargeWatts: dischargeWatts,
@@ -88,6 +95,7 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
     }
 
     func shutdown() {
+        RideLearningKeepAlive.shared.stop()
         session?.shutdown()
         session = nil
         hostBattery.clear()

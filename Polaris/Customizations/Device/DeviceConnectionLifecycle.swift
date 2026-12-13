@@ -13,6 +13,7 @@ struct PolarisDeviceConnectionLifecycle {
     let blueBabeStore: BlueBabeMeterStore
     let zxStore: ZxMeterStore
     let dlStore: DLMeterStore
+    let waterCoolerStore: WaterCoolerStore
     let dashcamStore: DashcamStore
 
     func reconnectSavedDevices() {
@@ -88,6 +89,12 @@ struct PolarisDeviceConnectionLifecycle {
         } else {
             dlStore.deactivate()
         }
+
+        if kinds.contains(.waterCooler) {
+            waterCoolerStore.attach(ble)
+        } else {
+            waterCoolerStore.deactivate()
+        }
     }
 
     /// 停掉全部 Store 的轮询与回调（连接状态不动）；回到设备页由 syncListPolling 恢复
@@ -100,6 +107,7 @@ struct PolarisDeviceConnectionLifecycle {
         blueBabeStore.stopPolling()
         zxStore.stopPolling()
         dlStore.stopPolling()
+        waterCoolerStore.deactivate()
     }
 
     /// 清除全部蓝牙缓存并断开：BLE 记忆/扫描/日志 + 各设备 Store 缓存
@@ -114,6 +122,7 @@ struct PolarisDeviceConnectionLifecycle {
         blueBabeStore.clearCache()
         zxStore.clearCache()
         dlStore.clearCache()
+        waterCoolerStore.clearCache()
         syncListPolling()
     }
 }

@@ -12,6 +12,7 @@ enum PolarisDeviceIconCatalog {
         case .dianjingMeter: return "speedometer"
         case .lamp: return "headlight.daytime.fill"
         case .dashcam: return "video.fill"
+        case .waterCooler: return "drop.fill"
         case .meterZX, .meterBlueBabe, .meterDL: return meterGroup
         }
     }

@@ -20,6 +20,7 @@ struct DeviceTabView: View {
     @ObservedObject private var blueBabeStore = BlueBabeMeterStore.shared
     @ObservedObject private var zxStore = ZxMeterStore.shared
     @ObservedObject private var dlStore = DLMeterStore.shared
+    @ObservedObject private var waterCoolerStore = WaterCoolerStore.shared
 
     @State private var showScan = false
     @State private var showBLELogs = false
@@ -239,6 +240,7 @@ struct DeviceTabView: View {
             blueBabeStore: blueBabeStore,
             zxStore: zxStore,
             dlStore: dlStore,
+            waterCoolerStore: waterCoolerStore,
             dashcamStore: dashcamStore
         )
     }
@@ -531,13 +533,13 @@ struct DeviceTabView: View {
                 }
             })
         case .charger:
-            // 连接即轮询实时帧；未解析出结构化字段时显示通道状态
+            // 连接即轮询/监听实时帧；兼容蚂蚁及 6 套只读多品牌充电器协议
             let rt = chargerStore.realtime
             return AnyView(HStack(spacing: 8) {
-                summaryTile(value: rt?.parsed == true ? String(format: "%.1f", rt?.voltage ?? 0) : "--", unit: "V", label: "电池电压", color: Theme.green)
+                summaryTile(value: rt?.parsed == true ? String(format: "%.1f", rt?.outputVoltage ?? 0) : "--", unit: "V", label: "输出电压", color: Theme.green)
                 summaryTile(value: rt?.parsed == true ? String(format: "%.1f", rt?.chargerCurrent ?? 0) : "--", unit: "A", label: "输出电流", color: Theme.brand)
                 summaryTile(value: rt?.parsed == true ? "\(abs(rt?.power ?? 0))" : "--", unit: "W", label: "功率", color: Theme.orange)
-                summaryTile(value: rt?.parsed == true ? "运行" : "等待", unit: "", label: "实时帧", color: rt?.parsed == true ? Theme.green : Theme.secondary)
+                summaryTile(value: chargerStore.activeBrand.shortTitle, unit: "", label: rt?.parsed == true ? "实时帧" : "协议", color: rt?.parsed == true ? Theme.green : Theme.secondary)
             })
         case .dianjingMeter:
             // 实时配置摘要：显示模式（单显/轮切）· 表盘颜色/模式 · 轮换速度 · 背光亮度
@@ -597,6 +599,13 @@ struct DeviceTabView: View {
                 summaryTile(value: snap?.totalVoltage.map { String(format: "%.1f", $0) } ?? "--", unit: "V", label: "电压", color: Theme.brand)
                 summaryTile(value: snap?.current.map { String(format: "%.1f", $0) } ?? "--", unit: "A", label: "电流", color: PolarisDeviceStyle.lampTint)
                 summaryTile(value: snap?.statusText ?? "--", unit: "", label: "状态", color: Theme.secondary)
+            })
+        case .waterCooler:
+            return AnyView(HStack(spacing: 8) {
+                summaryTile(value: "\(waterCoolerStore.services.count)", unit: "个", label: "服务", color: PolarisDeviceStyle.waterCoolerTint)
+                summaryTile(value: "\(waterCoolerStore.subscribedCount)", unit: "路", label: "已订阅", color: Theme.green)
+                summaryTile(value: "\(waterCoolerStore.packetCount)", unit: "条", label: "原始报文", color: Theme.orange)
+                summaryTile(value: "导出", unit: "", label: "日志", color: Theme.brand)
             })
         }
     }
@@ -911,6 +920,7 @@ struct DeviceTabView: View {
         case .dianjingMeter: DianjingDetailView(store: dianjingStore)
         case .lamp: LampDetailView(store: lampStore)
         case .dashcam: DashcamDetailView(store: dashcamStore)
+        case .waterCooler: WaterCoolerDetailView(store: waterCoolerStore)
         case .meterZX: BMSDetailView(source: .zxMeter)
         case .meterBlueBabe: BMSDetailView(source: .blueBabe)
         case .meterDL: BMSDetailView(source: .dlMeter)

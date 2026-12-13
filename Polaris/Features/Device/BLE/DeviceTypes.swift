@@ -21,6 +21,8 @@ enum DeviceKind: String, CaseIterable, Identifiable {
     case meterBlueBabe
     /// 达锂计量模块（dlkjmk 广播，5A A5 + AES，需服务器换密钥）
     case meterDL
+    /// 水冷系统（如潘驴科技水冷：常驻蓝牙连接、全服务/特征发现与原始日志导出）
+    case waterCooler
 
     /// 计量模块：与保护板互斥（同一时间只允许一方在线）
     static let meterKinds: Set<DeviceKind> = [.meterZX, .meterBlueBabe, .meterDL]
@@ -38,6 +40,7 @@ enum DeviceKind: String, CaseIterable, Identifiable {
         case .meterZX: return "zx计量"
         case .meterBlueBabe: return "蓝宝计量"
         case .meterDL: return "达锂计量"
+        case .waterCooler: return "水冷"
         }
     }
 
@@ -52,6 +55,7 @@ enum DeviceKind: String, CaseIterable, Identifiable {
         case .meterZX: return "zx计量"
         case .meterBlueBabe: return "蓝宝计量"
         case .meterDL: return "达锂计量"
+        case .waterCooler: return "水冷"
         }
     }
 
@@ -59,13 +63,14 @@ enum DeviceKind: String, CaseIterable, Identifiable {
         switch self {
         case .bms: return "蚂蚁 / 彦阳 / 极空 / 嘉佰达 / 达锂 / 黄金锂电"
         case .shilanLight: return "石栏协议"
-        case .charger: return "蚂蚁充电机"
+        case .charger: return "蚂蚁 / 本富 / 力芯源 / 脉力诚 / 极冲·英盟 / HW / CAN_"
         case .dianjingMeter: return "点睛仪表"
         case .lamp: return "日行灯"
         case .dashcam: return "WiFi 直连"
         case .meterZX: return "XDWL 电量显示"
         case .meterBlueBabe: return "BlueBabe 电量计"
         case .meterDL: return "达锂电量计"
+        case .waterCooler: return "常驻蓝牙 · 全特征抓包与日志导出"
         }
     }
 
@@ -78,11 +83,11 @@ enum DeviceKind: String, CaseIterable, Identifiable {
 
     var icon: String { PolarisDeviceIconCatalog.symbol(for: self) }
 
-    /// 设备页主推：保护板 + 石栏 + 充电机 + 仪表 + 灯具 + 记录仪 + 计量模块
-    static let primaryKinds: [DeviceKind] = [.bms, .shilanLight, .charger, .dianjingMeter, .lamp, .dashcam, .meterZX, .meterBlueBabe, .meterDL]
+    /// 设备页主推：保护板 + 石栏 + 充电机 + 仪表 + 灯具 + 记录仪 + 水冷 + 计量模块
+    static let primaryKinds: [DeviceKind] = [.bms, .shilanLight, .charger, .dianjingMeter, .lamp, .dashcam, .waterCooler, .meterZX, .meterBlueBabe, .meterDL]
 
     /// 蓝牙扫描筛选里出现的类型（记录仪走 WiFi 直连，不进蓝牙扫描）
-    static let scannableKinds: [DeviceKind] = [.bms, .shilanLight, .charger, .dianjingMeter, .lamp, .meterZX, .meterBlueBabe, .meterDL]
+    static let scannableKinds: [DeviceKind] = [.bms, .shilanLight, .charger, .dianjingMeter, .lamp, .waterCooler, .meterZX, .meterBlueBabe, .meterDL]
 
     /// 各设备类主题色（与设备卡 / 扫描列表共用 POLARIS 极光蓝体系配色）
     var accent: Color {
@@ -129,8 +134,15 @@ enum DeviceKind: String, CaseIterable, Identifiable {
         if upper.contains("NB-") || upper.contains("SL-") { return .shilanLight }
         // 点睛仪表：VTB_EF_ 广播前缀
         if upper.hasPrefix("VTB_EF_") { return .dianjingMeter }
-        // 充电机：广播名带 CHARGER / 充电 字样（须在 BMS 之前判，避免 ANT 前缀抢占）
-        if upper.contains("CHARGER") || trimmed.contains("充电") { return .charger }
+        // 水冷：潘驴科技 / 水冷常见广播前缀（未收录名也可在水冷扫描页直接点选任意蓝牙设备连接）
+        if upper.contains("PANLV") || trimmed.contains("潘驴") || trimmed.contains("水冷") || upper.contains("WATERCOOL") {
+            return .waterCooler
+        }
+        // 多品牌充电机：蚂蚁 / 本富 / 力芯源 / 脉力诚 / 极冲·英盟 / HW 智能 / CAN_ v133（须在 BMS 之前判）
+        let serviceStrings = (serviceUUIDs ?? []).map { DeviceBLEManager.shortUUIDKey($0) }
+        if ChargerBrand.detect(name: trimmed, serviceUUIDs: serviceStrings, manufacturerData: manufacturerData) != nil {
+            return .charger
+        }
         if BMSBrand.detect(name: trimmed, manufacturerData: manufacturerData, serviceUUIDs: serviceUUIDs) != nil {
             return .bms
         }
@@ -165,6 +177,8 @@ struct BLEDevice: Identifiable, Hashable {
     var kind: DeviceKind
     /// 保护板协议品牌；非 BMS 为 nil
     var bmsBrand: BMSBrand? = nil
+    /// 充电机协议品牌；非充电器为 nil
+    var chargerBrand: ChargerBrand? = nil
     /// 灯具传输通道；非灯具为 nil
     var lampTransport: LampTransport? = nil
 

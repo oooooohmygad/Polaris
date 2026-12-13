@@ -10,16 +10,19 @@ private final class PendingWrite {
     let data: Data
     let characteristic: CBCharacteristic
     let type: CBCharacteristicWriteType
+    let maxChunkBytes: Int?
     let continuation: CheckedContinuation<Void, Error>
     var offset = 0
     var timeout: DispatchWorkItem?
     var finished = false
 
     init(data: Data, characteristic: CBCharacteristic,
-         type: CBCharacteristicWriteType, continuation: CheckedContinuation<Void, Error>) {
+         type: CBCharacteristicWriteType, maxChunkBytes: Int? = nil,
+         continuation: CheckedContinuation<Void, Error>) {
         self.data = data
         self.characteristic = characteristic
         self.type = type
+        self.maxChunkBytes = maxChunkBytes
         self.continuation = continuation
     }
 }
@@ -234,6 +237,10 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     private var scanKinds: Set<DeviceKind> = Set(DeviceKind.primaryKinds)
     /// 收包诊断日志限速：每 kind 最近一次落日志时间
     private var lastRXLogAt: [DeviceKind: Date] = [:]
+    /// 水冷全特征原始日志观察者（连接后把广播、GATT 表和全部通知/读包原样落日志）
+    private weak var waterCoolerObserver: WaterCoolerStore?
+    /// 最近一次扫描到的广播摘要（peripheral.id → 文本），供水冷连接时一并落盘分析
+    private var advertisementSummaries: [UUID: String] = [:]
 
     override init() {
         super.init()
@@ -354,6 +361,7 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         case "charger": kind = .charger
         case "dianjing": kind = .dianjingMeter
         case "lamp": kind = .lamp
+        case "waterCooler": kind = .waterCooler
         default: kind = .bms
         }
         registerDataHandler(key, kind: kind, handler: handler)
@@ -361,6 +369,48 @@ final class DeviceBLEManager: NSObject, ObservableObject {
 
     func unregisterDataHandler(_ key: String) {
         dataHandlers.removeValue(forKey: key)
+    }
+
+    func registerWaterCoolerObserver(_ store: WaterCoolerStore) {
+        waterCoolerObserver = store
+    }
+
+    /// 安全只读：重新读取已连水冷设备的全部可读特征值
+    func readAllWaterCoolerCharacteristics() {
+        guard let session = sessionByKind[.waterCooler], session.peripheral.state == .connected else { return }
+        var count = 0
+        for service in session.peripheral.services ?? [] {
+            for ch in service.characteristics ?? [] where ch.properties.contains(.read) {
+                session.peripheral.readValue(for: ch)
+                count += 1
+            }
+        }
+        let observer = waterCoolerObserver
+        Task { @MainActor in
+            observer?.recordEvent(tag: "READ-ALL", message: "已触发重读 \(count) 个可读特征")
+        }
+    }
+
+    /// 切换已连充电器的协议品牌（若目标品牌的通知特征不同则自动重新订阅）
+    func updateChargerBrand(_ brand: ChargerBrand) {
+        guard let session = sessionByKind[.charger] else { return }
+        session.device.chargerBrand = brand
+        if session.peripheral.state == .connected {
+            let canNotify: (CBCharacteristic) -> Bool = {
+                $0.properties.contains(.notify) || $0.properties.contains(.indicate)
+            }
+            if let nextNotify = findCharacteristic(session, serviceID: brand.serviceID, charID: brand.notifyID, predicate: canNotify),
+               nextNotify.uuid != session.activeNotify?.uuid {
+                if let old = session.activeNotify {
+                    session.peripheral.setNotifyValue(false, for: old)
+                }
+                session.activeNotify = nextNotify
+                session.peripheral.setNotifyValue(true, for: nextNotify)
+                log("充电器切换协议 \(brand.title)，改订阅 \(Self.shortUUIDKey(nextNotify.uuid))")
+            }
+        }
+        publishState()
+        saveConnectionArchive()
     }
 
     /// publishState 合并：BLE 回调密集时（记忆设备搜不到重连/断连风暴）
@@ -449,12 +499,14 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             let brand = device.bmsBrand?.rawValue
                 ?? (kind == .bms ? BMSBrand.detect(name: resolvedName)?.rawValue : nil)
                 ?? ""
+            let chargerBrand = device.chargerBrand?.rawValue ?? ""
             let lamp = device.lampTransport?.rawValue ?? ""
             all[kind.rawValue] = [
                 "id": device.id.uuidString,
                 "name": resolvedName,
                 "kind": device.kind.rawValue,
                 "brand": brand,
+                "chargerBrand": chargerBrand,
                 "lampTransport": lamp,
             ]
             if firstLegacy == nil || kind == .bms {
@@ -574,6 +626,8 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             let namedBrand = kind == .bms ? BMSBrand.detect(name: name) : nil
             let brand = namedBrand == .huangjin ? namedBrand :
                 (archive["brand"].flatMap { BMSBrand(rawValue: $0) } ?? namedBrand)
+            let chargerBrand = archive["chargerBrand"].flatMap { ChargerBrand(rawValue: $0) }
+                ?? (kind == .charger ? ChargerBrand.detect(name: name) : nil)
             let lampTransport = archive["lampTransport"].flatMap { LampTransport(rawValue: $0) }
                 ?? (kind == .lamp ? LampTransport.detect(name: name) : nil)
             result[kind] = BLEDevice(
@@ -582,6 +636,7 @@ final class DeviceBLEManager: NSObject, ObservableObject {
                 rssi: 0,
                 kind: kind,
                 bmsBrand: brand,
+                chargerBrand: chargerBrand,
                 lampTransport: lampTransport
             )
         }
@@ -881,6 +936,12 @@ final class DeviceBLEManager: NSObject, ObservableObject {
 
         // 手动发起连接或守候提升时：解除该类型的手动暂停与黄金锂电熔断标记
         mutatePublished { self.manuallyPausedKinds.remove(device.kind) }
+        if device.kind == .waterCooler {
+            let adv = advertisementSummaries[device.id]
+            let observer = waterCoolerObserver ?? WaterCoolerStore.shared
+            waterCoolerObserver = observer
+            observer.recordConnectionStart(device: device, advSummary: adv)
+        }
         huangjinWatchHalted.remove(device.id)
         if let watch = proximityWatches[device.kind] {
             cancelProximityWatch(kind: device.kind, cancelPeripheral: watch.device.id != device.id)
@@ -1087,19 +1148,34 @@ final class DeviceBLEManager: NSObject, ObservableObject {
 
     private func finishDiscovery(_ session: Session) {
         let kind = session.device.kind
+        // 水冷：全服务/全特征发现、读取全部可读特征初值，并订阅所有通知通道，原始报文全部落日志
+        if kind == .waterCooler {
+            finishWaterCoolerDiscovery(session)
+            return
+        }
         let preferredNotify: String
+        let preferredService: String?
         switch kind {
         case .bms:
+            preferredService = nil
             if let brand = session.device.bmsBrand {
                 // 各品牌固定通道优先；蚂蚁仍走用户可选通道
                 preferredNotify = brand == .ant ? bmsChannel.notifyID : brand.notifyID
             } else {
                 preferredNotify = bmsChannel.notifyID
             }
-        case .shilanLight: preferredNotify = "FFF1"
-        case .charger: preferredNotify = "FFE1"
-        case .dianjingMeter: preferredNotify = "FF02"
+        case .shilanLight:
+            preferredService = nil
+            preferredNotify = "FFF1"
+        case .charger:
+            let brand = resolvedChargerBrand(session)
+            preferredService = brand.serviceID
+            preferredNotify = brand.notifyID
+        case .dianjingMeter:
+            preferredService = nil
+            preferredNotify = "FF02"
         case .lamp:
+            preferredService = nil
             switch lampTransport(session) {
             case .gattFFF0: preferredNotify = "FFF1"
             case .compact: preferredNotify = "FFE1"
@@ -1108,15 +1184,18 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             }
         case .meterZX:
             // zx 计量模块：动态发现，常见 FFE1 通知 / FFE2 写入，找不到走通用兜底
+            preferredService = nil
             preferredNotify = "FFE1"
         case .meterBlueBabe:
             // 蓝宝计量模块：FFE0 服务 / FFE1 通知 / FFE2 写入
+            preferredService = nil
             preferredNotify = "FFE1"
         case .meterDL:
             // 达锂计量：FFE0 服务，通知特征按属性找，写入走带 write 的特征
+            preferredService = nil
             preferredNotify = "FFE1"
-        case .dashcam:
-            // 记录仪是 WiFi 设备，不会经蓝牙扫描连上；仅补穷举分支
+        case .dashcam, .waterCooler:
+            preferredService = nil
             preferredNotify = "FFE1"
         }
         // 优先 UUID 必须真能通知。达锂的 FFE1 经常只可写，硬订阅会得到
@@ -1124,10 +1203,10 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         let canNotify: (CBCharacteristic) -> Bool = {
             $0.properties.contains(.notify) || $0.properties.contains(.indicate)
         }
-        let preferredChar = session.characteristics[preferredNotify]
+        let preferredChar = findCharacteristic(session, serviceID: preferredService, charID: preferredNotify, predicate: canNotify)
         let isHuangjin = kind == .bms && session.device.bmsBrand == .huangjin
         let candidate = isHuangjin ? huangjinCharacteristic(session, id: "FF01") :
-            ((preferredChar.flatMap { canNotify($0) ? $0 : nil }) ?? session.characteristics.values.first(where: canNotify))
+            (preferredChar ?? session.characteristics.values.first(where: canNotify))
         guard let notify = candidate, canNotify(notify),
               !isHuangjin || activeWriteCharacteristic(session) != nil else {
             if isHuangjin { failHuangjinHandshake(session, DeviceBLEError.characteristicMissing) }
@@ -1177,6 +1256,97 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     private func lampTransport(_ session: Session) -> LampTransport? {
         if let transport = session.device.lampTransport { return transport }
         return LampTransport.detect(name: session.device.name)
+    }
+
+    private func resolvedChargerBrand(_ session: Session) -> ChargerBrand {
+        if let brand = session.device.chargerBrand { return brand }
+        let serviceIDs = (session.peripheral.services ?? []).map { Self.shortUUIDKey($0.uuid) }
+        if let detected = ChargerBrand.detect(name: session.device.name, serviceUUIDs: serviceIDs) {
+            session.device.chargerBrand = detected
+            return detected
+        }
+        if let raw = UserDefaults.standard.string(forKey: "device.charger.selectedBrand"),
+           let saved = ChargerBrand(rawValue: raw) {
+            session.device.chargerBrand = saved
+            return saved
+        }
+        return .ant
+    }
+
+    /// 优先在指定 Service UUID 下匹配特征，未指定或未命中时回退到全特征表
+    private func findCharacteristic(
+        _ session: Session,
+        serviceID: String?,
+        charID: String,
+        predicate: (CBCharacteristic) -> Bool
+    ) -> CBCharacteristic? {
+        if let serviceID,
+           let svc = session.peripheral.services?.first(where: { Self.shortUUIDKey($0.uuid) == serviceID }),
+           let match = svc.characteristics?.first(where: { Self.shortUUIDKey($0.uuid) == charID && predicate($0) }) {
+            return match
+        }
+        if let fallback = session.characteristics[charID], predicate(fallback) {
+            return fallback
+        }
+        return nil
+    }
+
+    /// 水冷全特征发现：记录完整 GATT 表、订阅全部可通知特征，并只读一次全部可读特征
+    private func finishWaterCoolerDiscovery(_ session: Session) {
+        let services = session.peripheral.services ?? []
+        var serviceIDs: [String] = []
+        var charInfos: [WaterCoolerStore.CharacteristicInfo] = []
+        var notifyTargets: [CBCharacteristic] = []
+        var readTargets: [CBCharacteristic] = []
+
+        for svc in services {
+            let svcKey = Self.shortUUIDKey(svc.uuid)
+            serviceIDs.append(svcKey)
+            for ch in svc.characteristics ?? [] {
+                let chKey = Self.shortUUIDKey(ch.uuid)
+                let props = propTags(ch)
+                charInfos.append(WaterCoolerStore.CharacteristicInfo(
+                    id: "\(svcKey)|\(chKey)",
+                    serviceUUID: svcKey,
+                    characteristicUUID: chKey,
+                    properties: props,
+                    isNotifying: ch.isNotifying,
+                    lastHex: "",
+                    lastCount: 0,
+                    updatedAt: nil
+                ))
+                if ch.properties.contains(.notify) || ch.properties.contains(.indicate) {
+                    notifyTargets.append(ch)
+                }
+                if ch.properties.contains(.read) {
+                    readTargets.append(ch)
+                }
+            }
+        }
+
+        session.activeNotify = notifyTargets.first
+        session.notifyTimeout?.cancel()
+        session.notifyTimeout = nil
+        session.connectionState = .connected
+        let cont = session.connectContinuation
+        session.connectContinuation = nil
+        publishState()
+        saveConnectionArchive()
+        cont?.resume()
+
+        let observer = waterCoolerObserver ?? WaterCoolerStore.shared
+        waterCoolerObserver = observer
+        Task { @MainActor in
+            observer.recordGATTTable(services: serviceIDs, characteristics: charInfos)
+        }
+
+        for ch in notifyTargets {
+            session.peripheral.setNotifyValue(true, for: ch)
+        }
+        for ch in readTargets {
+            session.peripheral.readValue(for: ch)
+        }
+        log("水冷连接就绪：\(serviceIDs.count) 服务 / \(charInfos.count) 特征（订阅 \(notifyTargets.count) · 初读 \(readTargets.count)）")
     }
 
     private static let huangjinAuxService = CBUUID(string: PolarisHuangjinDiscovery.auxiliaryService)
@@ -1299,7 +1469,17 @@ final class DeviceBLEManager: NSObject, ObservableObject {
                 preferred = bmsChannel.writeID
             }
         case .shilanLight: preferred = "FFF2"
-        case .charger: preferred = "FFE1"
+        case .charger:
+            let brand = resolvedChargerBrand(session)
+            if brand.isPassive { return nil }
+            guard let writeID = brand.writeID else { return nil }
+            let isWritable: (CBCharacteristic) -> Bool = {
+                $0.properties.contains(.write) || $0.properties.contains(.writeWithoutResponse)
+            }
+            if let exact = findCharacteristic(session, serviceID: brand.serviceID, charID: writeID, predicate: isWritable) {
+                return exact
+            }
+            preferred = writeID
         case .dianjingMeter: preferred = "FF01"
         case .lamp:
             switch lampTransport(session) {
@@ -1320,8 +1500,8 @@ final class DeviceBLEManager: NSObject, ObservableObject {
                 if let first = writable.first { return first }
             }
             preferred = "FFE1"
-        case .dashcam:
-            // 记录仪是 WiFi 设备，不会经蓝牙扫描连上；仅补穷举分支
+        case .dashcam, .waterCooler:
+            // 记录仪走 WiFi，水冷只读不主动写未知指令
             preferred = "FFE1"
         }
         if let exact = session.characteristics[preferred] { return exact }
@@ -1356,6 +1536,7 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         if c.properties.contains(.write) { tags += tags.isEmpty ? "写" : " 写" }
         if c.properties.contains(.writeWithoutResponse) { tags += " 写无应答" }
         if c.properties.contains(.notify) { tags += " 通知" }
+        if c.properties.contains(.indicate) { tags += " 指示" }
         return tags.isEmpty ? "-" : tags
     }
 
@@ -1392,7 +1573,7 @@ final class DeviceBLEManager: NSObject, ObservableObject {
 
     // MARK: - 写入
 
-    func write(_ data: Data, kind: DeviceKind, useResponse: Bool = false) async throws {
+    func write(_ data: Data, kind: DeviceKind, useResponse: Bool = false, maxChunkBytes: Int? = nil) async throws {
         guard let session = sessionByKind[kind], session.peripheral.state == .connected else {
             throw DeviceBLEError.notConnected
         }
@@ -1409,7 +1590,8 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         // 入队串行下发：任何时刻一条会话只有一个在途写入，didWriteValueFor 不会错配
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let item = PendingWrite(data: data, characteristic: characteristic,
-                                    type: type, continuation: continuation)
+                                    type: type, maxChunkBytes: maxChunkBytes,
+                                    continuation: continuation)
             let enqueue = { [weak self] in
                 guard let self else { return }
                 session.writeQueue.append(item)
@@ -1439,7 +1621,8 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     }
 
     private func writeNextChunk(_ session: Session, _ item: PendingWrite) {
-        let maxLength = max(20, min(512, session.peripheral.maximumWriteValueLength(for: item.type) - 3))
+        var maxLength = max(20, min(512, session.peripheral.maximumWriteValueLength(for: item.type) - 3))
+        if let cap = item.maxChunkBytes, cap > 0 { maxLength = min(maxLength, cap) }
         let end = min(item.offset + maxLength, item.data.count)
         let chunk = item.data.subdata(in: item.offset..<end)
         item.offset = end
@@ -1599,6 +1782,22 @@ extension DeviceBLEManager: CBCentralManagerDelegate {
         } else {
             mfrData = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data
         }
+        let serviceData = advertisementData[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data]
+        var advParts: [String] = []
+        if !name.isEmpty { advParts.append("NAME=\(name)") }
+        if let services, !services.isEmpty {
+            advParts.append("SVC=\(services.map { Self.shortUUIDKey($0) }.joined(separator: ","))")
+        }
+        if let mfrData, !mfrData.isEmpty {
+            advParts.append("MFR=\(mfrData.hexString)")
+        }
+        if let serviceData, !serviceData.isEmpty {
+            let sd = serviceData.map { "\(Self.shortUUIDKey($0.key)):\($0.value.hexString)" }.sorted().joined(separator: ",")
+            advParts.append("SVCDATA=\(sd)")
+        }
+        if !advParts.isEmpty {
+            advertisementSummaries[peripheral.identifier] = advParts.joined(separator: " ")
+        }
         #if canImport(NinebotDashCore)
         if suniuScanning {
             collectSuniu(peripheral, name: name, services: services, rssi: RSSI.intValue)
@@ -1631,6 +1830,7 @@ extension DeviceBLEManager: CBCentralManagerDelegate {
                         rssi: RSSI.intValue,
                         kind: targetKind,
                         bmsBrand: targetKind == .bms ? (saved.bmsBrand ?? BMSBrand.detect(name: trimmedName, manufacturerData: mfrData, serviceUUIDs: services)) : nil,
+                        chargerBrand: targetKind == .charger ? (saved.chargerBrand ?? ChargerBrand.detect(name: trimmedName, serviceUUIDs: (services ?? []).map { Self.shortUUIDKey($0) }, manufacturerData: mfrData)) : nil,
                         lampTransport: saved.lampTransport
                     )
                     log("静默短扫命中记忆\(targetKind.shortTitle)：\(matchedDevice.displayName)")
@@ -1666,6 +1866,8 @@ extension DeviceBLEManager: CBCentralManagerDelegate {
                             "realme", "pixel", "sm-g", "sm-a", "watch", "buds", "band",
                             "手环", "手机", "耳机", "平板", "电视", "音箱"]
                 if !junk.contains(where: { lower.contains($0) }) {
+                    // 缓存未识别外设句柄：方便在水冷 / 多品牌充电器扫描页直接点选连接
+                    cbPeripherals[peripheral.identifier] = peripheral
                     // 首次见到才落日志；后续 RSSI 更新合并进下一拍落库，不再逐条发布
                     if discovery.registerUnrecognized(id: peripheral.identifier, name: trimmed, rssi: RSSI.intValue) {
                         log("广播未识别（已过滤）：\(trimmed)（\(RSSI.intValue) dBm）")
@@ -1687,12 +1889,14 @@ extension DeviceBLEManager: CBCentralManagerDelegate {
         }
 
         cbPeripherals[peripheral.identifier] = peripheral
+        let serviceIDStrings = (services ?? []).map { Self.shortUUIDKey($0) }
         let device = BLEDevice(
             id: peripheral.identifier,
             name: name,
             rssi: RSSI.intValue,
             kind: kind,
             bmsBrand: kind == .bms ? BMSBrand.detect(name: name, manufacturerData: mfrData, serviceUUIDs: services) : nil,
+            chargerBrand: kind == .charger ? ChargerBrand.detect(name: name, serviceUUIDs: serviceIDStrings, manufacturerData: mfrData) : nil,
             lampTransport: kind == .lamp ? LampTransport.detect(name: name) : nil
         )
         // 落库走 discovery（工作副本合并 0.5s 一拍、单次赋值发布）；首次发现才落日志
@@ -1776,6 +1980,13 @@ extension DeviceBLEManager: CBCentralManagerDelegate {
         publishState()
         if wasConnected {
             log("\(session.device.kind.shortTitle) 断开\(error.map { "：\($0.localizedDescription)" } ?? "")")
+        }
+        if session.device.kind == .waterCooler {
+            let observer = waterCoolerObserver
+            let reason = error?.localizedDescription ?? "正常断开"
+            Task { @MainActor in
+                observer?.recordEvent(tag: "DISC", message: "设备已断开（\(reason)）")
+            }
         }
         // scheduleReconnect 内部看 session.autoReconnect：连接超时主动放弃时
         // 已把该标记关掉（见 connectCore 的超时 WorkItem），不会进重连循环
@@ -1867,6 +2078,22 @@ extension DeviceBLEManager: CBPeripheralDelegate {
             handleHuangjinSubscription(session, characteristic: characteristic, error: error)
             return
         }
+        if session.device.kind == .waterCooler {
+            let svcKey = characteristic.service.map { Self.shortUUIDKey($0.uuid) } ?? "-"
+            let chKey = Self.shortUUIDKey(characteristic.uuid)
+            let observer = waterCoolerObserver
+            let errText = error?.localizedDescription
+            let notifying = characteristic.isNotifying
+            Task { @MainActor in
+                observer?.recordNotificationState(
+                    serviceUUID: svcKey,
+                    characteristicUUID: chKey,
+                    isNotifying: notifying,
+                    error: errText
+                )
+            }
+            return
+        }
         guard let active = session.activeNotify, characteristic.uuid == active.uuid else { return }
         session.notifyTimeout?.cancel()
         session.notifyTimeout = nil
@@ -1907,11 +2134,35 @@ extension DeviceBLEManager: CBPeripheralDelegate {
         #endif
         if let error {
             log("通知错误：\(error.localizedDescription)")
+            if let session = session(for: peripheral), session.device.kind == .waterCooler {
+                let svcKey = characteristic.service.map { Self.shortUUIDKey($0.uuid) } ?? "-"
+                let chKey = Self.shortUUIDKey(characteristic.uuid)
+                let observer = waterCoolerObserver
+                let msg = "读取/通知错误：\(error.localizedDescription)"
+                Task { @MainActor in
+                    observer?.recordEvent(tag: "ERR", message: "SVC=\(svcKey) CHR=\(chKey) \(msg)")
+                }
+            }
             return
         }
         guard let data = characteristic.value else { return }
         guard let session = session(for: peripheral) else { return }
         let kind = session.device.kind
+        if kind == .waterCooler {
+            let svcKey = characteristic.service.map { Self.shortUUIDKey($0.uuid) } ?? "-"
+            let chKey = Self.shortUUIDKey(characteristic.uuid)
+            let observer = waterCoolerObserver ?? WaterCoolerStore.shared
+            waterCoolerObserver = observer
+            let notifying = characteristic.isNotifying
+            Task { @MainActor in
+                observer.recordPacket(
+                    serviceUUID: svcKey,
+                    characteristicUUID: chKey,
+                    isNotifying: notifying,
+                    data: data
+                )
+            }
+        }
         if kind == .bms, session.device.bmsBrand == .huangjin {
             guard characteristic === session.activeNotify else { return }
             if session.connectionState == .discovering {

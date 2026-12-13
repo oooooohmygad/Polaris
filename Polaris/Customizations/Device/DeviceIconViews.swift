@@ -14,6 +14,8 @@ enum PolarisDeviceStyle {
     static let lampTint = AppleProColors.adaptive(0x0369A1, 0x38BDF8)
     /// 记录仪：钛钢蓝灰（硬件影像冷科技色）
     static let dashcamTint = AppleProColors.adaptive(0x33537D, 0x8FB4DF)
+    /// 水冷：液冷深海青（与日行灯/计量模块区分的液冷科技蓝青）
+    static let waterCoolerTint = AppleProColors.adaptive(0x0284C7, 0x38BDF8)
     /// 计量模块：极光青绿（与 BMS 清晰区分的冷青色阶）
     static let meterGroupTint = AppleProColors.adaptive(0x0D746D, 0x4ED4C8)
     /// 控制器：极速电光蓝（呼应 Kinetic P 渐变终色 #1D4ED8）
@@ -27,6 +29,7 @@ enum PolarisDeviceStyle {
         case .dianjingMeter: return dianjingTint
         case .lamp: return lampTint
         case .dashcam: return dashcamTint
+        case .waterCooler: return waterCoolerTint
         case .meterZX, .meterBlueBabe, .meterDL: return meterGroupTint
         }
     }

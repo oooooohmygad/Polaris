@@ -227,6 +227,13 @@ struct DeviceScanSheet: View {
     @State private var connectingID: UUID?
     /// 记忆设备自动连接只触发一次；失败后放开，允许手动点击重试
     @State private var autoConnectDone = false
+    @State private var selectedChargerBrand: ChargerBrand = {
+        if let raw = UserDefaults.standard.string(forKey: "device.charger.selectedBrand"),
+           let saved = ChargerBrand(rawValue: raw) {
+            return saved
+        }
+        return .ant
+    }()
 
     /// 常见手机/穿戴/杂设备关键词：扫描列表不显示（大小写不敏感）
     private static let junkKeywords: [String] = [
@@ -321,10 +328,13 @@ struct DeviceScanSheet: View {
                     } else {
                     compatibleBatteryEntry
                     controllerEntry
+                    chargerBrandBar
 
                     if visibleDevices.isEmpty {
                         rememberedHint
-                        emptyState
+                        if !showsConnectableUnknownDevices {
+                            emptyState
+                        }
                     } else {
                         VStack(spacing: 10) {
                             ForEach(Array(visibleDevices.enumerated()), id: \.element.id) { index, device in
@@ -601,11 +611,18 @@ struct DeviceScanSheet: View {
 
             Button {
                 guard connectingID == nil else { return }
-                connectingID = device.id
+                var target = device
+                if target.kind == .charger, target.chargerBrand == nil {
+                    target.chargerBrand = selectedChargerBrand
+                }
+                if target.kind == .charger, let brand = target.chargerBrand {
+                    UserDefaults.standard.set(brand.rawValue, forKey: "device.charger.selectedBrand")
+                }
+                connectingID = target.id
                 Task {
                     do {
-                        try await ble.connect(device)
-                        onConnected(device)
+                        try await ble.connect(target)
+                        onConnected(target)
                         dismiss()
                     } catch {
                         ble.log("连接失败：\(error.localizedDescription)")
@@ -698,39 +715,133 @@ struct DeviceScanSheet: View {
         }
     }
 
+    // MARK: 充电器品牌选择条
+
+    @ViewBuilder
+    private var chargerBrandBar: some View {
+        if activeFilter == .kind(.charger) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("充电器协议品牌")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Theme.secondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(ChargerBrand.allCases) { brand in
+                            let selected = selectedChargerBrand == brand
+                            Button {
+                                selectedChargerBrand = brand
+                                UserDefaults.standard.set(brand.rawValue, forKey: "device.charger.selectedBrand")
+                            } label: {
+                                Text(brand.shortTitle)
+                                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                                    .foregroundStyle(selected ? AppleProColors.onAction : Theme.label)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 6)
+                                    .background(selected ? PolarisDeviceStyle.chargerTint : Theme.surfaceAlt, in: Capsule())
+                            }
+                            .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                        }
+                    }
+                }
+                Text(selectedChargerBrand.protocolSummary)
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.tertiary)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+
+    private var showsConnectableUnknownDevices: Bool {
+        (activeFilter == .kind(.waterCooler) || activeFilter == .kind(.charger)) && !discovery.unrecognized.isEmpty
+    }
+
     // MARK: 其他蓝牙设备（未识别）
 
-    /// 改过名 / 白名单外的广播设备：只在「全部」筛选下展示。
-    /// 只展示不提供连接——识别规则没收录时连上也跑不了协议，
-    /// 用户把广播名反馈进来即可加白名单。
+    /// 改过名 / 白名单外的广播设备：
+    /// - 「全部」筛选下只展示，防止误连；
+    /// - 「水冷」与「充电器」筛选下允许直接点选连接（水冷用于全特征抓包导日志，充电器按当前选中品牌连接）。
     @ViewBuilder
     private var unknownDevicesSection: some View {
-        if activeFilter == .all && !discovery.unrecognized.isEmpty {
+        let canConnectAsWaterCooler = activeFilter == .kind(.waterCooler)
+        let canConnectAsCharger = activeFilter == .kind(.charger)
+        if (activeFilter == .all || canConnectAsWaterCooler || canConnectAsCharger) && !discovery.unrecognized.isEmpty {
             // 落库时已按 RSSI 排好并截尾 30 台，这里直接用
             let items = discovery.unrecognized
             VStack(alignment: .leading, spacing: 10) {
-                Text("其他蓝牙设备（\(items.count)）")
+                Text(canConnectAsWaterCooler
+                     ? "附近蓝牙设备（点选你的水冷连接，\(items.count)）"
+                     : (canConnectAsCharger ? "附近蓝牙设备（按 \(selectedChargerBrand.shortTitle) 连接，\(items.count)）" : "其他蓝牙设备（\(items.count)）"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.secondary)
                 VStack(spacing: 8) {
                     ForEach(items) { item in
+                        let isConnecting = connectingID == item.id
                         HStack(spacing: 10) {
-                            Image(systemName: "questionmark.circle")
+                            Image(systemName: canConnectAsWaterCooler ? "drop.fill" : (canConnectAsCharger ? "powerplug.fill" : "questionmark.circle"))
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Theme.tertiary)
+                                .foregroundStyle(canConnectAsWaterCooler ? PolarisDeviceStyle.waterCoolerTint : (canConnectAsCharger ? PolarisDeviceStyle.chargerTint : Theme.tertiary))
                                 .frame(width: 22)
-                            Text(item.name)
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(Theme.label)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                            Text("\(item.rssi) dBm")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                .foregroundStyle(Theme.tertiary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(Theme.label)
+                                    .lineLimit(1)
+                                Text("\(item.rssi) dBm")
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(Theme.tertiary)
+                            }
+                            Spacer(minLength: 4)
+                            if canConnectAsWaterCooler || canConnectAsCharger {
+                                Button {
+                                    guard connectingID == nil else { return }
+                                    let target = BLEDevice(
+                                        id: item.id,
+                                        name: item.name,
+                                        rssi: item.rssi,
+                                        kind: canConnectAsWaterCooler ? .waterCooler : .charger,
+                                        chargerBrand: canConnectAsCharger ? selectedChargerBrand : nil
+                                    )
+                                    if canConnectAsCharger {
+                                        UserDefaults.standard.set(selectedChargerBrand.rawValue, forKey: "device.charger.selectedBrand")
+                                    }
+                                    connectingID = target.id
+                                    Task {
+                                        do {
+                                            try await ble.connect(target)
+                                            onConnected(target)
+                                            dismiss()
+                                        } catch {
+                                            ble.log("连接失败：\(error.localizedDescription)")
+                                        }
+                                        connectingID = nil
+                                    }
+                                } label: {
+                                    if isConnecting {
+                                        ProgressView().frame(width: 44)
+                                    } else {
+                                        Text("连接")
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .foregroundStyle(AppleProColors.onAction)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .background(
+                                                Capsule().fill(canConnectAsWaterCooler ? PolarisDeviceStyle.waterCoolerTint : PolarisDeviceStyle.chargerTint)
+                                            )
+                                    }
+                                }
+                                .buttonStyle(PressableStyle(scale: 0.94, brightness: 0))
+                                .disabled(connectingID != nil && !isConnecting)
+                            }
                         }
                     }
                 }
-                Text("这些设备不在识别规则里（可能改过名），暂不可连接。把名字反馈给开发者即可加入识别。")
+                Text(canConnectAsWaterCooler
+                     ? "选中你的水冷蓝牙设备连接后，Polaris 会自动记录广播、全 GATT 服务/特征与实时原始报文，在详情页可一键导出日志。"
+                     : (canConnectAsCharger
+                        ? "若你的充电器改过名或不在默认白名单，先在上方选好协议品牌，再直接点右侧连接即可。"
+                        : "这些设备不在识别规则里（可能改过名），暂不可连接。把名字反馈给开发者即可加入识别。"))
                     .font(Theme.caption)
                     .foregroundStyle(Theme.tertiary)
             }

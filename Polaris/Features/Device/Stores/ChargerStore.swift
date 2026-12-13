@@ -90,6 +90,32 @@ struct ChargerRealtime {
 
     /// 旧兼容入口：与 parse(_:) 等价
     static func from(data: [UInt8]) -> ChargerRealtime? { parse(data) }
+
+    /// 将多品牌只读遥测结果映射为统一快照，复用设备列表摘要与详情 Hero 视图
+    static func from(reading: ChargerTelemetryReading) -> ChargerRealtime {
+        var snapshot = ChargerRealtime()
+        snapshot.values["outputVoltageRead"] = reading.voltage
+        snapshot.values["batteryVoltageRead"] = reading.voltage
+        snapshot.values["outputCurrentRead"] = reading.current
+        snapshot.values["batteryCurrentRead"] = reading.current
+        snapshot.values["outputPowerRead"] = reading.effectivePower
+        if let firstTemp = reading.temperatures.first {
+            snapshot.values["llcmosTemperatureRead"] = firstTemp
+        }
+        if reading.temperatures.count > 1 {
+            snapshot.values["batteryTemperatureRead"] = reading.temperatures[1]
+        }
+        if let ah = reading.chargedAh {
+            snapshot.values["chargedAhRead"] = ah
+        }
+        if let state = reading.stateCode {
+            snapshot.values["workingStatusRead"] = Double(state)
+        }
+        snapshot.rawHex = reading.rawHex
+        snapshot.parsed = true
+        snapshot.updatedAt = Date()
+        return snapshot
+    }
 }
 
 // MARK: - 设置参数快照（func 02 批量读，ack 0x12）
@@ -156,6 +182,33 @@ struct ChargerStageSettings {
 /// - 历史日志 func 03（ack 13）· 保护次数 func 05（ack 15）· 错误应答 FF
 @MainActor
 final class ChargerStore: ObservableObject {
+    private static let selectedBrandKey = "device.charger.selectedBrand"
+    private static let hwCredentialKey = "device.charger.hwCredential"
+
+    /// 当前启用的充电机协议品牌（默认蚂蚁，连接时按设备品牌同步，也可手动切换）
+    @Published var activeBrand: ChargerBrand = {
+        if let raw = UserDefaults.standard.string(forKey: "device.charger.selectedBrand"),
+           let saved = ChargerBrand(rawValue: raw) {
+            return saved
+        }
+        return .ant
+    }() {
+        didSet {
+            UserDefaults.standard.set(activeBrand.rawValue, forKey: Self.selectedBrandKey)
+            if oldValue != activeBrand {
+                rebuildBrandSession()
+            }
+        }
+    }
+    /// HW 智能充电器鉴权密码（仅在选用 HW 智能协议时用于 MD5 大写鉴权）
+    @Published var hwCredential: String = UserDefaults.standard.string(forKey: "device.charger.hwCredential") ?? "" {
+        didSet {
+            UserDefaults.standard.set(hwCredential, forKey: Self.hwCredentialKey)
+            multiSession?.setCredential(hwCredential)
+        }
+    }
+    @Published private(set) var multiReading: ChargerTelemetryReading?
+    @Published private(set) var brandStatusText = ""
     @Published private(set) var realtime: ChargerRealtime?
     @Published private(set) var powerSettings: ChargerPowerSettings?
     @Published private(set) var stageSettings: ChargerStageSettings?
@@ -190,6 +243,7 @@ final class ChargerStore: ObservableObject {
     @Published var customDataHex = ""
 
     private let decoder = ChargerFrameDecoder()
+    private var multiSession: MultiBrandChargerSession?
     private weak var ble: DeviceBLEManager?
     private let pollLoop = DevicePollLoop()
     /// 待接收的设置块（发送顺序对应，ack 0x12 时按 key 归位）
@@ -208,10 +262,47 @@ final class ChargerStore: ObservableObject {
 
     func attach(_ ble: DeviceBLEManager) {
         self.ble = ble
+        if let connectedBrand = ble.connectedDevice(for: .charger)?.chargerBrand,
+           connectedBrand != activeBrand {
+            activeBrand = connectedBrand
+        } else if activeBrand != .ant, multiSession?.brand != activeBrand {
+            rebuildBrandSession()
+        }
         ble.registerDataHandler("charger") { [weak self] data in
             Task { @MainActor in self?.feed(data) }
         }
-        appendLog("充电机协议：蚂蚁 3.0.2（帧头 7E\(String(format: "%02X", address)) / CRC 小端）")
+        if activeBrand == .ant {
+            appendLog("充电机协议：蚂蚁 3.0.2（帧头 7E\(String(format: "%02X", address)) / CRC 小端）")
+        } else {
+            appendLog("充电机协议：\(activeBrand.title)（\(activeBrand.protocolSummary)）")
+        }
+    }
+
+    /// 切换充电器品牌协议（若已连接则同步重配蓝牙通知/写入特征并重建解码会话）
+    func selectBrand(_ brand: ChargerBrand) {
+        activeBrand = brand
+        if let ble, ble.isConnected(.charger) {
+            ble.updateChargerBrand(brand)
+        }
+    }
+
+    private func rebuildBrandSession() {
+        realtime = nil
+        multiReading = nil
+        lastAck = ""
+        if activeBrand == .ant {
+            multiSession = nil
+            brandStatusText = ""
+        } else {
+            multiSession = MultiBrandChargerSession(brand: activeBrand, credential: hwCredential)
+            if activeBrand.isPassive {
+                brandStatusText = "被动监听中 · 等待设备主动上报"
+            } else if activeBrand.requiresCredential && hwCredential.isEmpty {
+                brandStatusText = "请先输入 HW 智能设备密码以发起只读鉴权"
+            } else {
+                brandStatusText = "只读轮询待命"
+            }
+        }
     }
 
     func deactivate() {
@@ -222,8 +313,16 @@ final class ChargerStore: ObservableObject {
 
     func startPolling() {
         isPolling = true
+        if activeBrand.isPassive {
+            pollLoop.stop()
+            brandStatusText = "被动监听中 · 零发送只读"
+            return
+        }
         pollLoop.start(
-            interval: { [weak self] in self?.pollInterval ?? 1.0 },
+            interval: { [weak self] in
+                guard let self else { return 1.0 }
+                return self.activeBrand == .yingmeng ? max(self.pollInterval, 2.0) : self.pollInterval
+            },
             tick: { [weak self] in await self?.pollOnce() }
         )
     }
@@ -236,6 +335,8 @@ final class ChargerStore: ObservableObject {
     /// 清空缓存数据（实时帧/设置/历史记录/日志），不动轮询间隔等用户设置
     func clearCache() {
         realtime = nil
+        multiReading = nil
+        multiSession?.reset()
         powerSettings = nil
         stageSettings = nil
         protectCounts = [:]
@@ -247,16 +348,82 @@ final class ChargerStore: ObservableObject {
 
     private func pollOnce() async {
         guard let ble, ble.isConnected(.charger) else { return }
-        do {
-            try await ble.write(ChargerProtocol.realtimeFrame(address: address), kind: .charger)
-        } catch {
-            appendLog("读取失败：\(error.localizedDescription)")
+        if activeBrand == .ant {
+            do {
+                try await ble.write(ChargerProtocol.realtimeFrame(address: address), kind: .charger)
+            } catch {
+                appendLog("读取失败：\(error.localizedDescription)")
+            }
+            return
         }
+        if activeBrand.isPassive { return }
+        if multiSession?.brand != activeBrand { rebuildBrandSession() }
+        if activeBrand.requiresCredential && hwCredential.isEmpty {
+            brandStatusText = "请先输入设备密码再开始读取"
+            return
+        }
+        guard let req = multiSession?.nextPollRequest() else { return }
+        do {
+            try await ble.write(
+                req.data,
+                kind: .charger,
+                useResponse: activeBrand.prefersWriteWithResponse,
+                maxChunkBytes: activeBrand.writeChunkBytes
+            )
+            appendLog("只读查询 [\(req.tag)]：\(req.data.hexString)")
+        } catch {
+            brandStatusText = "发送失败：\(error.localizedDescription)"
+            appendLog("只读查询失败 [\(req.tag)]：\(error.localizedDescription)")
+        }
+    }
+
+    /// HW 智能充电器：更新密码并立即发起一次只读鉴权
+    func submitHWCredential(_ password: String) async {
+        hwCredential = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !hwCredential.isEmpty else {
+            brandStatusText = "密码不能为空"
+            return
+        }
+        if multiSession?.brand != .hwSmart { rebuildBrandSession() }
+        multiSession?.setCredential(hwCredential)
+        brandStatusText = "正在校验密码…"
+        await pollOnce()
     }
 
     // MARK: - 帧分发
 
     private func feed(_ data: Data) {
+        if activeBrand != .ant {
+            if multiSession?.brand != activeBrand { rebuildBrandSession() }
+            guard let session = multiSession else { return }
+            let events = session.feed(data)
+            for event in events {
+                switch event {
+                case .telemetry(let reading):
+                    multiReading = reading
+                    realtime = ChargerRealtime.from(reading: reading)
+                    brandStatusText = reading.detail.isEmpty ? "已收到只读遥测" : reading.detail
+                    lastAck = "\(reading.brand.shortTitle) · \(data.count)B"
+                case .versionDetected(let ver):
+                    brandStatusText = "已识别 Modbus v\(ver)，下拍读取实时寄存器"
+                    appendLog("极冲/英盟协议版本：v\(ver)")
+                case .authenticated:
+                    brandStatusText = "HW 智能鉴权通过，开始只读轮询"
+                    appendLog("HW 智能鉴权通过")
+                case .authRejected:
+                    brandStatusText = "HW 智能鉴权被拒绝，请检查密码"
+                    controlToast = "密码校验被设备拒绝"
+                    appendLog("HW 智能鉴权被拒绝")
+                case .deviceError(let msg):
+                    brandStatusText = msg
+                    appendLog("设备错误：\(msg)")
+                case .diagnostic(let msg):
+                    appendLog("解析诊断：\(msg)（raw=\(data.hexString)）")
+                }
+            }
+            return
+        }
+
         for frame in decoder.feed(data) {
             switch frame.funcCode {
             case ChargerCommandConfig.realtimeAckFunc:
