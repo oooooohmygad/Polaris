@@ -38,6 +38,7 @@ struct VehicleView: View {
     @State private var showPicker = false
     @State private var showTheme = false
     @State private var themeFocus: ThemeFocus = .none
+    @State private var showOfficialThemes = false
     @State private var showDashboardWallpaper = false
     @State private var showTire = false
     @State private var showBattery = false
@@ -123,6 +124,9 @@ struct VehicleView: View {
                             themeFocus = .theme
                             showTheme = true
                         },
+                        onOpenOfficialThemes: {
+                            showOfficialThemes = true
+                        },
                         onOpenDashboardWallpaper: {
                             if vehicle.isCarMaster {
                                 showDashboardWallpaper = true
@@ -163,6 +167,11 @@ struct VehicleView: View {
         .sheet(isPresented: $showPicker) { VehiclePickerSheet() }
         .sheet(isPresented: $showTheme, onDismiss: { themeFocus = .none }) {
             ThemeSheet(focus: themeFocus)
+        }
+        .sheet(isPresented: $showOfficialThemes) {
+            if let vehicle = model.selectedVehicle {
+                OfficialThemeSheet(vehicle: vehicle)
+            }
         }
         .sheet(isPresented: $showDashboardWallpaper) {
             if let vehicle = model.selectedVehicle {
@@ -372,6 +381,9 @@ struct VehicleView: View {
                 }
             },
             onPickModel: {},
+            onOpenOfficialThemes: {
+                showOfficialThemes = true
+            },
             onOpenDashboardWallpaper: {
                 if vehicle.isCarMaster {
                     showDashboardWallpaper = true

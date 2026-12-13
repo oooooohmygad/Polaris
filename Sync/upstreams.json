@@ -325,16 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.0.4",
-      "build": 5,
-      "tag": "v1.0.4",
-      "name": "Polaris v1.0.4",
-      "ipa": "Polaris-1.0.4.ipa",
+      "version": "1.0.5",
+      "build": 6,
+      "tag": "v1.0.5",
+      "name": "Polaris v1.0.5",
+      "ipa": "Polaris-1.0.5.ipa",
       "state": "Polaris 1.0.1: smooth 3D ride replay, clean pickers, and real MapKit route preview",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 5\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 6\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "Keep charging Live Activity and Dynamic Island updating in real time while locked/backgrounded until 100% full via charging-only background keep-alive",
-        "Fix 45s Live Activity heartbeat renewal, add 100% full completion state with auto-dismissal, and expose lock-screen real-time refresh toggle in BatterySheet"
+        "Add official vehicle theme list entry between vehicle backdrop and dashboard wallpaper"
       ]
     }
   },
