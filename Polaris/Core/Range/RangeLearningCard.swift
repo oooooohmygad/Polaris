@@ -10,6 +10,9 @@ struct RangeLearningStatusCard: View {
 
     @State private var showBuckets = false
     @State private var confirmReset = false
+    @State private var showBatterySpecSheet = false
+    @State private var draftVoltageV: Double = 72
+    @State private var draftCapacityAh: Double = 60
 
     private var progress: RangeLearner.LearningProgress { service.progress }
     private var officialKm: Int { officialRangeKmOverride ?? service.officialRangeKm }
@@ -22,6 +25,7 @@ struct RangeLearningStatusCard: View {
             headerRow
             progressBlock
             statsRow
+            batterySpecRow
             backgroundLearningRow
             bucketsDisclosure
             if hasAnySample {
@@ -30,6 +34,12 @@ struct RangeLearningStatusCard: View {
         }
         .padding(EdgeInsets(top: 15, leading: 16, bottom: 14, trailing: 16))
         .appleProCardSurface(radius: Theme.cardRadius)
+        .onAppear {
+            service.reloadBatterySettings()
+        }
+        .sheet(isPresented: $showBatterySpecSheet) {
+            batterySpecSheet
+        }
         .confirmationDialog("重置当前车辆续航学习记录？", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("清空并重新学习", role: .destructive) {
                 service.resetCurrentVehicleLearning()
@@ -198,6 +208,253 @@ struct RangeLearningStatusCard: View {
                 .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - 电池总容量规格（支持改装电池一键校准，优先于云端与反推估算）
+
+    private var batterySpecRow: some View {
+        Button {
+            prepareBatterySpecDraft()
+            showBatterySpecSheet = true
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("电池规格校准")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(Theme.label)
+                        Text(packSourceBadgeText)
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(packSourceBadgeColor)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(packSourceBadgeColor.opacity(0.12), in: Capsule())
+                    }
+                    Text(packSpecSubtitle)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(progress.estimatedPackWh == nil ? Theme.orange : Theme.tertiary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.tertiary)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(Theme.surfaceAlt.opacity(0.5), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(PressableStyle(scale: 0.98, brightness: 0))
+    }
+
+    private var packSourceBadgeText: String {
+        switch progress.packEnergySource {
+        case .manual: return "手动校准"
+        case .bms: return "保护板直读"
+        case .batterySettings: return "电量源设置"
+        case .cloudOrInferred: return "自动估算"
+        case .unknown: return "待校准"
+        }
+    }
+
+    private var packSourceBadgeColor: Color {
+        switch progress.packEnergySource {
+        case .manual, .bms, .batterySettings: return Theme.green
+        case .cloudOrInferred: return Theme.brand
+        case .unknown: return Theme.orange
+        }
+    }
+
+    private var packSpecSubtitle: String {
+        let whText = progress.estimatedPackWh.map { String(format: "%.0f Wh", $0) }
+        switch progress.packEnergySource {
+        case .manual(let v, let ah):
+            return String(format: "%.0fV · %.0fAh（%@）· 已手动覆盖", v, ah, whText ?? "--")
+        case .bms(let v, let ah):
+            if let v, let ah {
+                return String(format: "%.0fV · %.0fAh（%@）· 来自蓝牙保护板/计量模块", v, ah, whText ?? "--")
+            }
+            return "\(whText ?? "--") · 来自蓝牙保护板/计量模块"
+        case .batterySettings(let v, let ah):
+            return String(format: "%.0fV · %.0fAh（%@）· 自动同步自电量源设置", v, ah, whText ?? "--")
+        case .cloudOrInferred:
+            return "\(whText ?? "--") · 如改装锂电请点此设定实际电压与安时"
+        case .unknown:
+            return "未识别到电池容量 · 点此设定（如 72V 60Ah）或连保护板自动读取"
+        }
+    }
+
+    private func prepareBatterySpecDraft() {
+        switch progress.packEnergySource {
+        case .manual(let v, let ah):
+            draftVoltageV = v
+            draftCapacityAh = ah
+        case .bms(let v, let ah):
+            draftVoltageV = v ?? 72
+            draftCapacityAh = ah ?? 60
+        case .batterySettings(let v, let ah):
+            draftVoltageV = v
+            draftCapacityAh = ah
+        case .cloudOrInferred, .unknown:
+            if let v = service.profile.manualPackVoltageV ?? service.profile.bmsPackVoltageV {
+                draftVoltageV = v
+            } else {
+                draftVoltageV = 72
+            }
+            if let ah = service.profile.manualPackCapacityAh ?? service.profile.bmsPackCapacityAh {
+                draftCapacityAh = ah
+            } else if let wh = progress.estimatedPackWh, wh >= 500 {
+                draftCapacityAh = max(10, min(200, (wh / draftVoltageV).rounded()))
+            } else {
+                draftCapacityAh = 60
+            }
+        }
+    }
+
+    private var batterySpecSheet: some View {
+        let totalWh = draftVoltageV * draftCapacityAh
+        let previewFullKm: Double? = {
+            guard let whPerKm = progress.effectiveWhPerKm, whPerKm > 0 else { return nil }
+            return totalWh / whPerKm
+        }()
+
+        return NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    AppleCard(padding: 14) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("标称电压平台")
+                                .font(Theme.headline)
+                                .foregroundStyle(Theme.label)
+                            HStack(spacing: 8) {
+                                ForEach([48.0, 60.0, 72.0, 84.0, 96.0], id: \.self) { v in
+                                    let selected = abs(draftVoltageV - v) < 1
+                                    Button {
+                                        draftVoltageV = v
+                                    } label: {
+                                        Text("\(Int(v))V")
+                                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: 36)
+                                            .foregroundStyle(selected ? .white : Theme.label)
+                                            .background(
+                                                selected ? Theme.brand : Theme.surfaceAlt,
+                                                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            )
+                                    }
+                                    .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                                }
+                            }
+                        }
+                    }
+
+                    AppleCard(padding: 14) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("电池容量")
+                                    .font(Theme.headline)
+                                    .foregroundStyle(Theme.label)
+                                Spacer()
+                                Text("\(Int(draftCapacityAh.rounded())) Ah")
+                                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Theme.brand)
+                            }
+                            Slider(value: $draftCapacityAh, in: 10...200, step: 1)
+                                .tint(Theme.brand)
+                            HStack(spacing: 6) {
+                                ForEach([20.0, 32.0, 45.0, 60.0, 80.0, 100.0], id: \.self) { ah in
+                                    let selected = abs(draftCapacityAh - ah) < 0.5
+                                    Button {
+                                        draftCapacityAh = ah
+                                    } label: {
+                                        Text("\(Int(ah))Ah")
+                                            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: 30)
+                                            .foregroundStyle(selected ? .white : Theme.label)
+                                            .background(
+                                                selected ? Theme.brand : Theme.surfaceAlt,
+                                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            )
+                                    }
+                                    .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                                }
+                            }
+                        }
+                    }
+
+                    AppleCard(padding: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("电池总能量")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Theme.secondary)
+                                Spacer()
+                                Text(String(format: "%.0f Wh", totalWh))
+                                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Theme.label)
+                            }
+                            if let previewFullKm, let whPerKm = progress.effectiveWhPerKm {
+                                HStack {
+                                    Text(String(format: "按当前实测电耗 %.1f Wh/km", whPerKm))
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(Theme.tertiary)
+                                    Spacer()
+                                    Text(String(format: "满电约 %.0f km", previewFullKm))
+                                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Theme.green)
+                                }
+                            }
+                        }
+                    }
+
+                    Button {
+                        service.setManualBatterySpec(
+                            voltageV: draftVoltageV,
+                            capacityAh: draftCapacityAh.rounded()
+                        )
+                        showBatterySpecSheet = false
+                    } label: {
+                        Text("保存电池规格")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(Theme.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(PressableStyle(scale: 0.98, brightness: 0))
+
+                    if case .manual = progress.packEnergySource {
+                        Button(role: .destructive) {
+                            service.setManualBatterySpec(voltageV: nil, capacityAh: nil)
+                            showBatterySpecSheet = false
+                        } label: {
+                            Text("恢复自动读取（保护板 / 云端）")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 42)
+                        }
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+                .padding(.horizontal, Theme.page)
+                .padding(.vertical, 12)
+            }
+            .background(Theme.groupedBackground)
+            .navigationTitle("电池规格校准")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("关闭") { showBatterySpecSheet = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 
     // MARK: - 后台持续学习开关

@@ -1278,6 +1278,12 @@ public final class PolarisInstrumentSession: ObservableObject {
         guard let observed = t.lastUpdatedAt, (0...8).contains(now.timeIntervalSince(observed)), t.hasValidBatteryData else { return nil }
         return (observed, t.socPercent, t.packVoltageVolts, t.currentAmps, t.dischargePowerWatts)
     }
+    public func nativeBatteryPackSpec(now: Date = Date()) -> (designCapacityAh: Double?, remainingCapacityAh: Double?, cellCount: Int?, voltage: Double?, dischargePowerWatts: Double?)? {
+        guard controller.bmsState.isConnected else { return nil }
+        let t = controller.bmsTelemetry
+        guard let observed = t.lastUpdatedAt, (0...8).contains(now.timeIntervalSince(observed)), t.hasValidBatteryData else { return nil }
+        return (t.designCapacityAh, t.remainingCapacityAh, t.cellCount, t.packVoltageVolts, t.dischargePowerWatts)
+    }
     public func forgetController() {
         controller.disconnectExternalController()
         controller.updateExternalControllerConfig(Self.withoutRememberedDevice(controller.externalControllerConfig))

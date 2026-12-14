@@ -106,17 +106,24 @@ final class DashboardGPSProvider: NSObject, ObservableObject, CLLocationManagerD
         if tracksTrip, let token { DashboardTripStore.shared.ingest(reading, token: token) }
         if let speedKmh {
             let battery = DashboardTelemetryAdapter.projectionBattery(now: now)
-            let packPower = battery?.normalizedPackPower(at: now)
-            let controllerPower = DashboardTelemetryAdapter.projectionController(now: now)?.powerW.flatMap { $0 > 0 ? $0 : nil }
+            if let packSpec = DashboardTelemetryAdapter.authoritativePackSpec(now: now) {
+                RangeLearningService.shared.syncAuthoritativeBMSPack(
+                    voltageV: packSpec.voltageV,
+                    capacityAh: packSpec.capacityAh,
+                    wh: packSpec.wh
+                )
+            }
+            let packPower = DashboardTelemetryAdapter.rangeLearningDischargeWatts(for: battery, now: now)
+            let controllerPower = DashboardTelemetryAdapter.projectionController(now: now)?.powerW.flatMap { ($0.isFinite && abs($0) < 25_000) ? $0 : nil }
             let dischargeWatts = packPower ?? controllerPower
-            let isCharging = battery?.flow == .charging || (packPower ?? 0) < -10
-            let tripKm: Double? = tracksTrip ? DashboardTripStore.shared.statistics.distanceKm : nil
+            let learningSOC = DashboardTelemetryAdapter.preciseSOCPercent(for: battery, now: now)
+            let isCharging = speedKmh < 1.5 && (battery?.flow == .charging || (packPower ?? 0) < -10)
             RangeLearningService.shared.ingestLiveFrame(
                 speedKmh: speedKmh,
-                socPercent: battery?.socPercent,
+                socPercent: learningSOC,
                 voltageV: battery?.voltageV,
                 dischargeWatts: dischargeWatts,
-                distanceKm: tripKm,
+                distanceKm: nil,
                 isCharging: isCharging,
                 now: now.timeIntervalSince1970
             )

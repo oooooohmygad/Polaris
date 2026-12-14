@@ -39,12 +39,42 @@ struct RangeLearner {
         var learnedEnergyKm: Double = 0
         /// 电池包可用总能量估计（Wh），用于把 Wh/km 换算为剩余续航 km
         var estimatedPackWh: Double? = nil
+        /// 电池包容量算法版本（v2 起禁止用短段 1% 跳变反推总能量，加载旧版自动清理污染值）
+        var packWhSchemaVersion: Int = 2
+        /// 车主手动校准的电池规格（优先级最高，例如 72V × 60Ah = 4320 Wh）
+        var manualPackVoltageV: Double? = nil
+        var manualPackCapacityAh: Double? = nil
+        /// 已连接蓝牙保护板 / 计量模块直接读出的电池物理满容量（Wh），断链后持久化保留
+        var bmsPackWh: Double? = nil
+        var bmsPackVoltageV: Double? = nil
+        var bmsPackCapacityAh: Double? = nil
+        /// 最近一次观测到的有效整包电压（V），用于「电量源设置」选为自动电压平台时辅助解析标称电压
+        var lastObservedVoltageV: Double? = nil
 
         /// 已吸收的云端行程/单日去重 ID（保留最近 80 条）
         var observedRideIDs: [String] = []
         /// 实时骑行已写入的有效样本段数（含 Wh/km 与 SOC 轨）
         var liveSampleCount: Int = 0
         var updatedAt: TimeInterval = 0
+
+        var manualPackWh: Double? {
+            guard let v = manualPackVoltageV, let ah = manualPackCapacityAh,
+                  v >= 24, v <= 150, ah >= 5, ah <= 400 else { return nil }
+            let wh = v * ah
+            return RangeLearner.plausiblePackWh.contains(wh) ? wh : nil
+        }
+
+        var authoritativePackWh: Double? {
+            if let manual = manualPackWh { return manual }
+            if let bms = bmsPackWh, RangeLearner.plausiblePackWh.contains(bms) { return bms }
+            return nil
+        }
+
+        var bestPackWh: Double? {
+            if let auth = authoritativePackWh { return auth }
+            if let est = estimatedPackWh, RangeLearner.plausiblePackWh.contains(est) { return est }
+            return nil
+        }
 
         var hasAnyBucket: Bool {
             hasReadyEnergyModel || hasReadySOCModel
@@ -55,7 +85,7 @@ struct RangeLearner {
         }
 
         var hasReadyEnergyModel: Bool {
-            guard estimatedPackWh != nil else { return false }
+            guard bestPackWh != nil else { return false }
             if learnedEnergyKm > Self.minimumEnergyGlobalKm, globalWhPerKm != nil {
                 return true
             }
@@ -84,6 +114,8 @@ struct RangeLearner {
         enum CodingKeys: String, CodingKey {
             case bucketKm, bucketKmPerPercent, globalKmPerPercent, learnedKm
             case bucketEnergyKm, bucketWhPerKm, globalWhPerKm, learnedEnergyKm, estimatedPackWh
+            case packWhSchemaVersion, manualPackVoltageV, manualPackCapacityAh
+            case bmsPackWh, bmsPackVoltageV, bmsPackCapacityAh, lastObservedVoltageV
             case observedRideIDs, liveSampleCount, updatedAt
         }
 
@@ -99,6 +131,20 @@ struct RangeLearner {
             globalWhPerKm = try c.decodeIfPresent(Double.self, forKey: .globalWhPerKm)
             learnedEnergyKm = try c.decodeIfPresent(Double.self, forKey: .learnedEnergyKm) ?? 0
             estimatedPackWh = try c.decodeIfPresent(Double.self, forKey: .estimatedPackWh)
+            packWhSchemaVersion = try c.decodeIfPresent(Int.self, forKey: .packWhSchemaVersion) ?? 0
+            manualPackVoltageV = try c.decodeIfPresent(Double.self, forKey: .manualPackVoltageV)
+            manualPackCapacityAh = try c.decodeIfPresent(Double.self, forKey: .manualPackCapacityAh)
+            bmsPackWh = try c.decodeIfPresent(Double.self, forKey: .bmsPackWh)
+            bmsPackVoltageV = try c.decodeIfPresent(Double.self, forKey: .bmsPackVoltageV)
+            bmsPackCapacityAh = try c.decodeIfPresent(Double.self, forKey: .bmsPackCapacityAh)
+            lastObservedVoltageV = try c.decodeIfPresent(Double.self, forKey: .lastObservedVoltageV)
+
+            if packWhSchemaVersion < 2 {
+                // 旧版（v1.0.8–v1.1.0）在 0.1km 短段遇到 1% 整数 SOC 跳变时会把 estimatedPackWh 拉低到 ~600Wh，
+                // 升级后自动清理旧版不可信估计值（保留已学电耗样本），等待保护板/手动规格/大窗口重新校准。
+                estimatedPackWh = nil
+                packWhSchemaVersion = 2
+            }
 
             observedRideIDs = try c.decodeIfPresent([String].self, forKey: .observedRideIDs) ?? []
             liveSampleCount = try c.decodeIfPresent(Int.self, forKey: .liveSampleCount) ?? 0
@@ -133,6 +179,80 @@ struct RangeLearner {
         var id: Int { index }
     }
 
+    /// 镜像读取仪表「电量源与 BMS / 计量模块」设置（`nd_battery_settings`），无需用户重复录入电压/类型曲线/容量。
+    struct BatterySettingsSpec: Codable, Equatable {
+        static let defaultsKey = "nd_battery_settings"
+        let voltagePlatform: String
+        let batteryChemistry: String
+        let batteryCapacityAh: Double
+
+        enum CodingKeys: String, CodingKey {
+            case voltagePlatform, batteryChemistry, batteryCapacityAh
+        }
+
+        init(voltagePlatform: String, batteryChemistry: String, batteryCapacityAh: Double) {
+            self.voltagePlatform = voltagePlatform
+            self.batteryChemistry = batteryChemistry
+            self.batteryCapacityAh = batteryCapacityAh
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            voltagePlatform = try c.decodeIfPresent(String.self, forKey: .voltagePlatform) ?? "auto_48_72"
+            batteryChemistry = try c.decodeIfPresent(String.self, forKey: .batteryChemistry) ?? "ncm"
+            batteryCapacityAh = try c.decodeIfPresent(Double.self, forKey: .batteryCapacityAh) ?? 32.0
+        }
+
+        var fixedNominalVoltageV: Double? {
+            switch voltagePlatform {
+            case "48v": return 48
+            case "60v": return 60
+            case "72v": return 72
+            case "84v": return 84
+            case "96v": return 96
+            default: return nil
+            }
+        }
+
+        static func load(from defaults: UserDefaults?) -> BatterySettingsSpec? {
+            guard let data = defaults?.data(forKey: Self.defaultsKey),
+                  let spec = try? JSONDecoder().decode(BatterySettingsSpec.self, from: data),
+                  spec.batteryCapacityAh.isFinite,
+                  spec.batteryCapacityAh >= 5,
+                  spec.batteryCapacityAh <= 400 else { return nil }
+            return spec
+        }
+
+        /// 将「电量源设置」解析为可用总能量（Wh）。
+        /// 若电压平台已显式选定（如 72V）直接采用；若为自动电压平台且用户已改过容量（≠默认32Ah）则结合实测电压推导标称电压。
+        func resolvedPack(measuredVoltageV: Double?) -> (voltageV: Double, capacityAh: Double, wh: Double)? {
+            let ah = batteryCapacityAh
+            guard ah >= 5, ah <= 400 else { return nil }
+            if let fixedV = fixedNominalVoltageV {
+                let wh = fixedV * ah
+                return RangeLearner.plausiblePackWh.contains(wh) ? (fixedV, ah, wh) : nil
+            }
+            // auto_48_72 模式下：若用户修改了容量（如 60Ah）且有观测电压，则结合真实电压区段推导标称平台
+            guard abs(ah - 32.0) >= 0.5,
+                  let v = RangeLearner.nominalPackVoltage(
+                    cellCount: nil,
+                    chemistryHint: batteryChemistry,
+                    measuredV: measuredVoltageV
+                  ) else { return nil }
+            let wh = v * ah
+            return RangeLearner.plausiblePackWh.contains(wh) ? (v, ah, wh) : nil
+        }
+    }
+
+    /// 电池包总能量来源（供 UI 直观展示是手动设置、保护板直读、电量源设置还是自动估算）
+    enum PackEnergySource: Equatable {
+        case manual(voltageV: Double, capacityAh: Double)
+        case bms(voltageV: Double?, capacityAh: Double?)
+        case batterySettings(voltageV: Double, capacityAh: Double)
+        case cloudOrInferred
+        case unknown
+    }
+
     /// 面向 UI 展示的自学习进度快照（进度百分比、样本数、学习里程与分速度桶明细）
     struct LearningProgress: Equatable {
         let isReady: Bool
@@ -150,6 +270,7 @@ struct RangeLearner {
         let readyBucketCount: Int
         let totalBucketCount: Int
         let estimatedPackWh: Double?
+        let packEnergySource: PackEnergySource
         let effectiveWhPerKm: Double?
         let effectiveKmPerPercent: Double?
         let totalRangeKm: Double?
@@ -159,10 +280,10 @@ struct RangeLearner {
 
     /// 物理电耗合理区间（Wh/km）：两轮电动车实测约 12–90 Wh/km，放宽至 10–120 兜底极端工况
     private static let plausibleWhPerKm = 10.0...120.0
-    /// 每 1% 电量可行驶公里数合理区间（对应满电 15–300 km）
-    private static let plausibleKmPerPercent = 0.15...3.0
-    /// 电池包可用能量合理区间（Wh）：例如 48V12Ah (~576Wh) 到 72V100Ah (~7200Wh)
-    private static let plausiblePackWh = 300.0...8000.0
+    /// 每 1% 电量可行驶公里数合理区间（对应满电 15–400 km）
+    private static let plausibleKmPerPercent = 0.15...4.0
+    /// 电池包可用能量合理区间（Wh）：覆盖 48V12Ah (~576Wh) 到 96V150Ah (~14400Wh) 改装大锂电
+    static let plausiblePackWh = 300.0...15000.0
     private static let keyPrefix = "polaris.range.profile."
 
     private(set) var profile: Profile
@@ -183,7 +304,7 @@ struct RangeLearner {
 
     // MARK: - 电池总能量校准
 
-    /// 更新电池包标称/可用能量（Wh），供 Wh/km 轨道换算剩余续航。
+    /// 更新电池包标称/可用能量（Wh，云端或大窗口估算），供 Wh/km 轨道换算剩余续航。
     mutating func updatePackEnergyWh(_ wh: Double, at now: TimeInterval = Date().timeIntervalSince1970) {
         guard wh.isFinite, Self.plausiblePackWh.contains(wh) else { return }
         if let existing = profile.estimatedPackWh {
@@ -191,8 +312,116 @@ struct RangeLearner {
         } else {
             profile.estimatedPackWh = wh
         }
+        profile.packWhSchemaVersion = 2
         profile.updatedAt = now
         save()
+    }
+
+    /// 写入已连接蓝牙保护板 / 计量模块的权威物理容量（Wh）：立即生效并持久化，不受旧估计值或云端原厂容量污染。
+    mutating func updateBMSPackEnergyWh(
+        voltageV: Double?,
+        capacityAh: Double?,
+        wh: Double,
+        at now: TimeInterval = Date().timeIntervalSince1970
+    ) {
+        guard wh.isFinite, Self.plausiblePackWh.contains(wh) else { return }
+        profile.bmsPackWh = wh
+        if let voltageV, voltageV >= 24, voltageV <= 150 { profile.bmsPackVoltageV = voltageV }
+        if let capacityAh, capacityAh >= 5, capacityAh <= 400 { profile.bmsPackCapacityAh = capacityAh }
+        profile.packWhSchemaVersion = 2
+        profile.updatedAt = now
+        save()
+    }
+
+    /// 车主手动设置（或清空）电池规格（例如 72V · 60Ah），优先级最高，即时生效。
+    mutating func setManualBatterySpec(
+        voltageV: Double?,
+        capacityAh: Double?,
+        at now: TimeInterval = Date().timeIntervalSince1970
+    ) {
+        if let v = voltageV, let ah = capacityAh,
+           v >= 24, v <= 150, ah >= 5, ah <= 400,
+           Self.plausiblePackWh.contains(v * ah) {
+            profile.manualPackVoltageV = v
+            profile.manualPackCapacityAh = ah
+        } else {
+            profile.manualPackVoltageV = nil
+            profile.manualPackCapacityAh = nil
+        }
+        profile.packWhSchemaVersion = 2
+        profile.updatedAt = now
+        save()
+    }
+
+    /// 统一推导电池包标称电压（V）：
+    /// 1) 优先按「电芯串数 × 电芯标称压」计算（三元 3.6V / 铁锂 3.2V / 钛酸锂 2.3V），不受满电虚高或加速压降影响；
+    /// 2) 有串数但无电芯类型时按常见电动车串数段映射（如 20–24 串 = 72V，24 串且电压 > 89V 判为 84V）；
+    /// 3) 无串数仅剩实时电压时采用非对称满电区间（71.5~88.0V 全部归为 72V，彻底杜绝 72V 满电 84V 被误判成 84V）。
+    static func nominalPackVoltage(
+        cellCount: Int?,
+        chemistryHint: String?,
+        measuredV: Double?
+    ) -> Double? {
+        if let n = cellCount, (8...36).contains(n) {
+            let hint = (chemistryHint ?? "").lowercased()
+            if hint.contains("lfp") || hint.contains("铁锂") || hint.contains("磷酸") {
+                return Double(n) * 3.2
+            }
+            if hint.contains("lto") || hint.contains("钛酸") {
+                return Double(n) * 2.3
+            }
+            if hint.contains("ncm") || hint.contains("三元") || hint.contains("ternary") {
+                return Double(n) * 3.6
+            }
+            switch n {
+            case ...16: return 48
+            case 17...19: return 60
+            case 20...23: return 72
+            case 24:
+                // 24 串铁锂满电 87.6V（72V 档）；24 串三元满电 100.8V（84V 档）
+                if let mv = measuredV, mv > 89.0 { return 84 }
+                return 72
+            case 25...28: return 84
+            default: return 96
+            }
+        }
+        guard let mv = measuredV, mv.isFinite, mv > 30, mv < 130 else { return nil }
+        if mv < 59.0 { return 48 }
+        if mv < 71.5 { return 60 }
+        if mv <= 88.0 { return 72 }
+        if mv < 102.0 { return 84 }
+        return 96
+    }
+
+    /// 记录最近一次有效整包电压（V），用于「电量源设置」自动电压平台辅助解析。
+    mutating func recordObservedVoltage(_ voltageV: Double) {
+        guard voltageV.isFinite, voltageV > 30, voltageV < 130 else { return }
+        if let prev = profile.lastObservedVoltageV, abs(prev - voltageV) < 1.5 { return }
+        profile.lastObservedVoltageV = voltageV
+        save()
+    }
+
+    /// 解析当前生效的电池总能量（优先级：手动规格 > 蓝牙 BMS/计量模块 > 电量源设置(nd_battery_settings) > 传入云端容量 > 大窗口反推）。
+    private func resolvedPackEnergy(externalPackWh: Double?) -> (wh: Double, source: PackEnergySource)? {
+        if let manualWh = profile.manualPackWh,
+           let v = profile.manualPackVoltageV,
+           let ah = profile.manualPackCapacityAh {
+            return (manualWh, .manual(voltageV: v, capacityAh: ah))
+        }
+        if let bmsWh = profile.bmsPackWh, Self.plausiblePackWh.contains(bmsWh) {
+            return (bmsWh, .bms(voltageV: profile.bmsPackVoltageV, capacityAh: profile.bmsPackCapacityAh))
+        }
+        if let settingsSpec = BatterySettingsSpec.load(from: defaults),
+           let resolved = settingsSpec.resolvedPack(measuredVoltageV: profile.lastObservedVoltageV) {
+            return (resolved.wh, .batterySettings(voltageV: resolved.voltageV, capacityAh: resolved.capacityAh))
+        }
+        if let ext = externalPackWh, Self.plausiblePackWh.contains(ext) {
+            return (ext, .cloudOrInferred)
+        }
+        if let est = profile.estimatedPackWh, Self.plausiblePackWh.contains(est) {
+            return (est, .cloudOrInferred)
+        }
+        return nil
     }
 
     // MARK: - 轨 A：物理能耗学习（Wh/km）
@@ -218,7 +447,10 @@ struct RangeLearner {
 
         if let packNominalWh, Self.plausiblePackWh.contains(packNominalWh) {
             updatePackEnergyWh(packNominalWh, at: now)
-        } else if let socUsedPercent, socUsedPercent >= 1, socUsedPercent <= 80 {
+        } else if profile.authoritativePackWh == nil,
+                  let socUsedPercent, socUsedPercent >= 8.0, socUsedPercent <= 80,
+                  distanceKm >= 3.0 {
+            // 仅在大窗口（≥8% SOC 且 ≥3 km）才反推总包能量，严禁在 0.1km/1% 短段因整数 SOC 跳变污染 estimatedPackWh
             let inferredPack = energyWh / (socUsedPercent / 100.0)
             if Self.plausiblePackWh.contains(inferredPack) {
                 updatePackEnergyWh(inferredPack, at: now)
@@ -250,7 +482,8 @@ struct RangeLearner {
             }
         }
 
-        if let socUsedPercent, socUsedPercent >= 1.0 {
+        // 仅当段长 ≥ 0.8 km 且电量降幅 ≥ 2% 时才同步写入 SOC 轨，防止 100m 微段偶遇 1% 整数跳变污染 km/%
+        if let socUsedPercent, socUsedPercent >= 2.0, distanceKm >= 0.8 {
             observeSOCSegmentInternal(distanceKm: distanceKm, socUsedPercent: socUsedPercent, avgSpeedKmh: avgSpeedKmh)
         }
 
@@ -378,10 +611,9 @@ struct RangeLearner {
 
     /// 面向 UI 与测试的自学习进度快照：透明展示进度%、样本数、各速度桶覆盖情况。
     func learningProgress(packNominalWh: Double? = nil) -> LearningProgress {
-        let usablePackWh: Double? = {
-            if let packNominalWh, Self.plausiblePackWh.contains(packNominalWh) { return packNominalWh }
-            return profile.estimatedPackWh
-        }()
+        let resolvedPack = resolvedPackEnergy(externalPackWh: packNominalWh)
+        let usablePackWh = resolvedPack?.wh
+        let packSource = resolvedPack?.source ?? .unknown
         let energyReady = (usablePackWh != nil) && (
             (profile.learnedEnergyKm > Profile.minimumEnergyGlobalKm && profile.globalWhPerKm != nil)
             || (0..<Profile.bucketCount).contains {
@@ -396,6 +628,8 @@ struct RangeLearner {
             activeTrackTitle = "物理能耗 (Wh/km)"
         } else if socReady {
             activeTrackTitle = "电量窗口 (km/%)"
+        } else if profile.learnedEnergyKm > 0, usablePackWh == nil {
+            activeTrackTitle = "已采电耗 · 待校准电池容量"
         } else {
             activeTrackTitle = "等待首段骑行"
         }
@@ -449,6 +683,7 @@ struct RangeLearner {
             readyBucketCount: buckets.filter(\.isReady).count,
             totalBucketCount: Profile.bucketCount,
             estimatedPackWh: usablePackWh,
+            packEnergySource: packSource,
             effectiveWhPerKm: effectiveWhPerKm,
             effectiveKmPerPercent: Self.kmPerPercent(at: nil, profile: profile),
             totalRangeKm: remainingRangeKm(socPercent: 100, speedKmh: nil, packNominalWh: usablePackWh),
@@ -459,9 +694,17 @@ struct RangeLearner {
 
     // MARK: - 预测
 
-    /// 是否已具备可用于上屏的稳定自学习模型
+    /// 是否已具备可用于上屏的稳定自学习模型（含「电量源设置」解析出的电池容量）
     var hasLearnedModel: Bool {
-        profile.hasReadyEnergyModel || profile.hasReadySOCModel
+        if resolvedPackEnergy(externalPackWh: nil) != nil {
+            if (profile.learnedEnergyKm > Profile.minimumEnergyGlobalKm && profile.globalWhPerKm != nil)
+                || (0..<Profile.bucketCount).contains(where: {
+                    profile.bucketWhPerKm[$0] != nil && profile.bucketEnergyKm[$0] > Profile.minimumEnergyBucketKm
+                }) {
+                return true
+            }
+        }
+        return profile.hasReadyEnergyModel || profile.hasReadySOCModel
     }
 
     /// 累计学习有效里程（双轨取大，供设置与电池详情展示置信度）
@@ -488,16 +731,14 @@ struct RangeLearner {
         guard clampedSOC > 0 else { return nil }
 
         // 优先轨道 A：物理能耗（Wh/km）+ 可用总能量（Wh）
-        let usablePackWh: Double? = {
-            if let packNominalWh, Self.plausiblePackWh.contains(packNominalWh) { return packNominalWh }
-            return profile.estimatedPackWh
-        }()
+        // 电池总能量优先级：手动设置规格 > 蓝牙 BMS/计量模块读取 > 外部传入云端容量 > 大窗口反推估计
+        let usablePackWh = resolvedPackEnergy(externalPackWh: packNominalWh)?.wh
         if let packWh = usablePackWh,
            let whPerKm = Self.whPerKm(at: speedKmh, profile: profile),
            whPerKm > 0 {
             let remainWh = packWh * (clampedSOC / 100.0)
             let km = remainWh / whPerKm
-            if km.isFinite, km > 0.5, km <= 300 {
+            if km.isFinite, km > 0.5, km <= 400 {
                 return km
             }
         }
@@ -505,7 +746,7 @@ struct RangeLearner {
         // 兜底轨道 B：通用 SOC 轨（km/%）
         if let kmPerPct = Self.kmPerPercent(at: speedKmh, profile: profile) {
             let km = kmPerPct * clampedSOC
-            if km.isFinite, km > 0.5, km <= 300 {
+            if km.isFinite, km > 0.5, km <= 400 {
                 return km
             }
         }

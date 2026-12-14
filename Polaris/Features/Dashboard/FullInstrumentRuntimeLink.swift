@@ -71,22 +71,33 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
             }
             // 双轨自学习续航实时采集：复用当前 250ms 主循环，不另起定时器或额外 BLE 轮询。
             let battery = hostSample ?? DashboardTelemetryAdapter.projectionBattery(now: now)
+            if let packSpec = DashboardTelemetryAdapter.authoritativePackSpec(now: now) {
+                RangeLearningService.shared.syncAuthoritativeBMSPack(
+                    voltageV: packSpec.voltageV,
+                    capacityAh: packSpec.capacityAh,
+                    wh: packSpec.wh
+                )
+            }
             let controller = session?.controllerReadings(now: now)
-            let packPower = battery?.normalizedPackPower(at: now)
-            let controllerPower = controller?.power.flatMap { ($0.isFinite && $0 > 0) ? $0 : nil }
+            let packPower = DashboardTelemetryAdapter.rangeLearningDischargeWatts(for: battery, now: now)
+            // 保留 0W（松油门滑行）与负功率（动能回收），仅过滤明显越界异常值
+            let controllerPower = controller?.power.flatMap { ($0.isFinite && abs($0) < 25_000) ? $0 : nil }
             let dischargeWatts = packPower ?? controllerPower
-            let isCharging = battery?.flow == .charging || (packPower ?? 0) < -10
+            let learningSOC = DashboardTelemetryAdapter.preciseSOCPercent(for: battery, now: now)
             // 后台自学习：骑行中切后台 / 锁屏时由定位后台模式维持本循环；
             // 未连控制器时用手机 GPS 车速兜底（只取速度、不存坐标；由服务端梯形积分算 Δkm，避免 4Hz/1Hz 重复计距）。
             let keepAlive = RideLearningKeepAlive.shared
             let gpsSpeed = controller?.speed == nil ? keepAlive.freshGPSSpeedKmh(now: now) : nil
             let learningSpeed = controller?.speed ?? gpsSpeed
+            let isMoving = (learningSpeed ?? 0) >= 1.5
+            // 仅驻车时把负功率/充电态判为插枪充电；行驶中负功率属于 EABS 动能回收
+            let isCharging = !isMoving && (battery?.flow == .charging || (packPower ?? 0) < -10)
             keepAlive.observe(speedKmh: learningSpeed, dischargeWatts: isCharging ? nil : dischargeWatts,
                               hasLiveDevice: controller?.speed != nil || battery != nil, now: now)
-            if learningSpeed != nil || battery?.socPercent != nil || dischargeWatts != nil {
+            if learningSpeed != nil || learningSOC != nil || dischargeWatts != nil {
                 RangeLearningService.shared.ingestLiveFrame(
                     speedKmh: learningSpeed,
-                    socPercent: battery?.socPercent,
+                    socPercent: learningSOC,
                     voltageV: battery?.voltageV ?? controller?.voltage,
                     dischargeWatts: dischargeWatts,
                     distanceKm: nil,
