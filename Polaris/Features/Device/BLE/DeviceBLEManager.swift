@@ -1329,7 +1329,12 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             }
         }
 
-        session.activeNotify = notifyTargets.first
+        // 优先把 FFE0/FFE1（潘驴水冷串口主通道）设为 activeNotify，避开 FF12/FF14 FOTA 通知通道
+        let preferredNotify = notifyTargets.first {
+            let svc = $0.service.map { Self.shortUUIDKey($0.uuid) } ?? ""
+            return svc == "FFE0" && Self.shortUUIDKey($0.uuid) == "FFE1"
+        } ?? notifyTargets.first
+        session.activeNotify = preferredNotify
         session.notifyTimeout?.cancel()
         session.notifyTimeout = nil
         session.connectionState = .connected
@@ -1505,9 +1510,20 @@ final class DeviceBLEManager: NSObject, ObservableObject {
                 if let first = writable.first { return first }
             }
             preferred = "FFE1"
-        case .dashcam, .waterCooler:
-            // 记录仪走 WiFi，水冷只读不主动写未知指令
+        case .dashcam:
             preferred = "FFE1"
+        case .waterCooler:
+            // 潘驴水冷控制与查询走 FFE0 / FFE1（绝不误写 FF12 / FF15 FOTA 特征）
+            let isWritable: (CBCharacteristic) -> Bool = {
+                $0.properties.contains(.write) || $0.properties.contains(.writeWithoutResponse)
+            }
+            if let exact = findCharacteristic(session, serviceID: "FFE0", charID: "FFE1", predicate: isWritable) {
+                return exact
+            }
+            if let fallback = findCharacteristic(session, serviceID: "FFE0", charID: "FFE2", predicate: isWritable) {
+                return fallback
+            }
+            return nil
         }
         if let exact = session.characteristics[preferred] { return exact }
         if let notify = session.activeNotify, let chars = notify.service?.characteristics {

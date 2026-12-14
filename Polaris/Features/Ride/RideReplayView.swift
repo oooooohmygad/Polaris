@@ -38,10 +38,11 @@ struct RideReplayView: View {
         _replayGLB = State(initialValue: Self.cachedGLB(for: vehicle))
         self.track = track
         let breaks = Self.computeBreaks(from: [track])
+        let breakSet = Set(breaks)
         let wallClock = ReplayClock.make(track)
-        clock = ReplayClock.makeMotionTimeline(points: track.points, breaks: Set(breaks))
+        clock = ReplayClock.makeMotionTimeline(points: track.points, breaks: breakSet)
         coordinates = track.points.map { $0.mapCoordinate }
-        speeds = Self.paddedSpeeds(track, wallClock: wallClock)
+        speeds = Self.paddedSpeeds(track, wallClock: wallClock, breaks: breakSet)
         wallReal = Self.realTimes(track, wallClock: wallClock)
         startClockText = Self.wallText(track, clock, wallClock, wallReal, 0)
         endClockText = Self.wallText(track, clock, wallClock, wallReal, 1)
@@ -54,10 +55,11 @@ struct RideReplayView: View {
         let merged = RideTrack.merged(tracks)
         track = merged
         let breaks = Self.computeBreaks(from: tracks)
+        let breakSet = Set(breaks)
         let wallClock = ReplayClock.make(merged)
-        clock = ReplayClock.makeMotionTimeline(points: merged.points, breaks: Set(breaks))
+        clock = ReplayClock.makeMotionTimeline(points: merged.points, breaks: breakSet)
         coordinates = merged.points.map { $0.mapCoordinate }
-        speeds = Self.paddedSpeeds(merged, wallClock: wallClock)
+        speeds = Self.paddedSpeeds(merged, wallClock: wallClock, breaks: breakSet)
         wallReal = Self.realTimes(merged, wallClock: wallClock)
         startClockText = Self.wallText(merged, clock, wallClock, wallReal, 0)
         endClockText = Self.wallText(merged, clock, wallClock, wallReal, 1)
@@ -104,15 +106,18 @@ struct RideReplayView: View {
 
     // MARK: - 数据
 
-    /// 速度采样补齐到与轨迹点等长，并用真实墙钟时间把空洞/毛刺抹平
+    /// 速度采样补齐到与轨迹点等长，保峰平滑并与云端极速对齐
     private static func paddedSpeeds(
         _ track: RideTrack,
-        wallClock: (times: [TimeInterval], duration: TimeInterval)
+        wallClock: (times: [TimeInterval], duration: TimeInterval),
+        breaks: Set<Int>
     ) -> [Double] {
         ReplayClock.normalizedSpeeds(
             points: track.points,
             speeds: track.speedSamples,
-            times: wallClock.times
+            times: wallClock.times,
+            breaks: breaks,
+            peakSpeed: track.maxSpeed
         )
     }
 
@@ -188,7 +193,7 @@ struct RideReplayView: View {
     }
 
     private var maxSpeedValue: Double {
-        track.maxSpeed ?? (speeds.max() ?? 0)
+        max(track.maxSpeed ?? 0, speeds.max() ?? 0)
     }
 
     private var averageSpeed: Double {
