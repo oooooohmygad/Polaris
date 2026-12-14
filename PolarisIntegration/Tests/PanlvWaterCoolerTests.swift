@@ -160,10 +160,10 @@ struct PanlvWaterCoolerTests {
     }
 
     private static func testEffectiveRPMCalculation() {
-        precondition(PanlvWaterCoolerProtocol.defaultRatedMaxRPM == 17000)
-        precondition(PanlvWaterCoolerProtocol.effectiveRPM(outputPercent: 0, ratedMaxRPM: 17000) == 0)
-        precondition(PanlvWaterCoolerProtocol.effectiveRPM(outputPercent: 28, ratedMaxRPM: 17000) == 4760)
-        precondition(PanlvWaterCoolerProtocol.effectiveRPM(outputPercent: 100, ratedMaxRPM: 17000) == 17000)
-        precondition(PanlvWaterCoolerProtocol.effectiveRPM(outputPercent: 28, ratedMaxRPM: 17000, reportedRPM: 1820) == 1820)
+        precondition(PanlvWaterCoolerProtocol.defaultRatedMaxRPM == 17500)
+        precondition(PanlvWaterCoolerProtocol.effectiveRPM(outputPercent: 0, ratedMaxRPM: 17500) == 0)
+        precondition(PanlvWaterCoolerProtocol.effectiveRPM(outputPercent: 28, ratedMaxRPM: 17500) == 4900)
+        precondition(PanlvWaterCoolerProtocol.effectiveRPM(outputPercent: 100, ratedMaxRPM: 17500) == 17500)
+        precondition(PanlvWaterCoolerProtocol.effectiveRPM(outputPercent: 28, ratedMaxRPM: 17500, reportedRPM: 1820) == 1820)
     }
 }

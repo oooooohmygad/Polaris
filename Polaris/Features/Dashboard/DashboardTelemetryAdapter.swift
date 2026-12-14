@@ -88,6 +88,155 @@ enum DashboardTelemetryAdapter {
                 details: projectionBatteryDetails(for: battery, now: now))
     }
 
+    /// 从当前已连接的蓝牙保护板 / 计量模块（含仪表内置 BMS）直接读取电池物理满容量（Ah × 串数/类型标称电压 = Wh）。
+    /// 改装大锂电（如 72V 60Ah）可据此自动校准续航自学习总能量，避免被满电 84V 误判成 84V 或被短段 SOC 跳变误算。
+    static func authoritativePackSpec(now: Date = Date()) -> (voltageV: Double, capacityAh: Double, wh: Double)? {
+        let ble = DeviceBLEManager.shared
+        let settingsChem = RangeLearner.BatterySettingsSpec.load(from: .standard)?.batteryChemistry
+        func resolve(capacityAh: Double?, cellCount: Int?, chemistryHint: String?, measuredV: Double?) -> (Double, Double, Double)? {
+            guard let ah = capacityAh, ah.isFinite, ah >= 8, ah <= 400 else { return nil }
+            let hint = (chemistryHint?.isEmpty == false) ? chemistryHint : settingsChem
+            guard let nominalV = RangeLearner.nominalPackVoltage(
+                cellCount: cellCount,
+                chemistryHint: hint,
+                measuredV: measuredV
+            ), nominalV >= 24 else { return nil }
+            let wh = nominalV * ah
+            guard RangeLearner.plausiblePackWh.contains(wh) else { return nil }
+            return (nominalV, ah, wh)
+        }
+        if ble.isConnected(.bms), let rt = currentBMSRealtime(now: now) {
+            if let spec = resolve(
+                capacityAh: rt.physicalCapacity,
+                cellCount: rt.cellCount > 0 ? rt.cellCount : nil,
+                chemistryHint: rt.typeLabel,
+                measuredV: rt.totalVoltage
+            ) {
+                return spec
+            }
+        }
+        if ble.isConnected(.meterZX), let snap = ZxMeterStore.shared.snapshot {
+            if let spec = resolve(
+                capacityAh: Double(snap.totalCapacity),
+                cellCount: snap.cellCount > 0 ? snap.cellCount : nil,
+                chemistryHint: nil,
+                measuredV: snap.totalVoltage
+            ) {
+                return spec
+            }
+        }
+        if ble.isConnected(.meterBlueBabe), let t1 = BlueBabeMeterStore.shared.table1 {
+            let t2 = BlueBabeMeterStore.shared.table2
+            if let spec = resolve(
+                capacityAh: t2?.batteryCapacity,
+                cellCount: t2?.batterySeriesCount,
+                chemistryHint: t2?.batteryType,
+                measuredV: t1.totalVoltage
+            ) {
+                return spec
+            }
+        }
+        if ble.isConnected(.meterDL), let snap = DLMeterStore.shared.snapshot {
+            if let spec = resolve(
+                capacityAh: DLMeterStore.shared.params[0x0A]?.number,
+                cellCount: snap.cellCount > 0 ? snap.cellCount : nil,
+                chemistryHint: nil,
+                measuredV: snap.totalVoltage
+            ) {
+                return spec
+            }
+        }
+        #if POLARIS_FULL_RUNTIME
+        if let native = SharedInstrumentDeviceRuntime.active?.session?.nativeBatteryPackSpec(now: now) {
+            if let spec = resolve(
+                capacityAh: native.designCapacityAh,
+                cellCount: native.cellCount,
+                chemistryHint: nil,
+                measuredV: native.voltage
+            ) {
+                return spec
+            }
+        }
+        #endif
+        return nil
+    }
+
+    /// 供续航自学习使用的高精度浮点 SOC（优先使用保护板/计量模块直接上报的 剩余Ah ÷ 满容Ah × 100%，规避 1% 整数阶梯误差）。
+    static func preciseSOCPercent(for sample: DashboardBatterySample?, now: Date = Date()) -> Double? {
+        guard let sample else { return nil }
+        let ble = DeviceBLEManager.shared
+        func ratioSOC(remain: Double?, full: Double?) -> Double? {
+            guard let r = remain, let f = full, r.isFinite, f.isFinite,
+                  f >= 5, r > 0, r <= f * 1.05 else { return nil }
+            return min(100.0, max(0.0, (r / f) * 100.0))
+        }
+        switch sample.source {
+        case .bms:
+            if ble.isConnected(.bms), let rt = currentBMSRealtime(now: now),
+               let soc = ratioSOC(remain: rt.remainingCapacity, full: rt.physicalCapacity) {
+                return soc
+            }
+        case .zx:
+            if ble.isConnected(.meterZX), let snap = ZxMeterStore.shared.snapshot,
+               let soc = ratioSOC(remain: snap.remainCapacity, full: Double(snap.totalCapacity)) {
+                return soc
+            }
+        case .blueBabe:
+            if ble.isConnected(.meterBlueBabe), let t1 = BlueBabeMeterStore.shared.table1,
+               let soc = ratioSOC(remain: t1.remainCapacity, full: BlueBabeMeterStore.shared.table2?.batteryCapacity) {
+                return soc
+            }
+        case .dl:
+            if ble.isConnected(.meterDL), let snap = DLMeterStore.shared.snapshot,
+               let soc = ratioSOC(remain: snap.remainCapacity, full: DLMeterStore.shared.params[0x0A]?.number) {
+                return soc
+            }
+        case .nativeBMS:
+            #if POLARIS_FULL_RUNTIME
+            if let native = SharedInstrumentDeviceRuntime.active?.session?.nativeBatteryPackSpec(now: now),
+               let soc = ratioSOC(remain: native.remainingCapacityAh, full: native.designCapacityAh) {
+                return soc
+            }
+            #endif
+        }
+        return sample.socPercent
+    }
+
+    /// 供续航自学习使用的整包净放电功率（放电 >0W，滑行 0W，回收/充电 <0W）；兼容全品牌 BMS（含达锂与仪表内置 BMS）。
+    static func rangeLearningDischargeWatts(for sample: DashboardBatterySample?, now: Date = Date()) -> Double? {
+        guard let sample else { return nil }
+        if let normalized = sample.normalizedPackPower(at: now) {
+            return normalized
+        }
+        guard sample.isFresh(at: now, maxAge: 5) else { return nil }
+        let ble = DeviceBLEManager.shared
+        switch sample.source {
+        case .bms:
+            guard ble.isConnected(.bms), let rt = currentBMSRealtime(now: now),
+                  rt.totalVoltage > 10, rt.totalVoltage < 320 else { return nil }
+            if rt.brand == .daly {
+                let p = abs(rt.totalVoltage * rt.current)
+                guard p.isFinite, p < 25_000 else { return nil }
+                switch rt.state {
+                case 1: return -p // 充电 / 回充
+                case 2: return p  // 放电
+                default: return abs(rt.current) <= 0.15 ? 0 : nil
+                }
+            }
+            return nil
+        case .nativeBMS:
+            #if POLARIS_FULL_RUNTIME
+            if let p = SharedInstrumentDeviceRuntime.active?.session?.nativeBatteryPackSpec(now: now)?.dischargePowerWatts,
+               p.isFinite, abs(p) < 25_000 {
+                return p
+            }
+            #endif
+            return nil
+        default:
+            return nil
+        }
+    }
+
     /// Details must come from the same connected device and observation, never a newer or older frame.
     static func projectionBatteryDetails(for sample: DashboardBatterySample?, now: Date = Date()) -> BMSRealtime? {
         guard let sample, sample.isFresh(at: now, maxAge: projectionMaxAge) else { return nil }

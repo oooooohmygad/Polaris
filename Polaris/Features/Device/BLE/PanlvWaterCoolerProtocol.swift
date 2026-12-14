@@ -82,8 +82,8 @@ enum PanlvWaterCoolerProtocol {
     static let regMode: UInt16 = 0x0002
     static let regFixedSpeed: UInt16 = 0x0006
 
-    /// 潘驴科技实机 100% 输出对应的满速额定转速（17000 RPM）
-    static let defaultRatedMaxRPM: Int = 17000
+    /// 潘驴科技实机 100% 输出对应的满速额定转速（17500 RPM）
+    static let defaultRatedMaxRPM: Int = 17500
 
     /// 读全部 24 个寄存器（0x0000~0x0017）：`01 04 00 00 00 18 F0 00`
     static let fullReadFrame = buildReadFrame(startRegister: 0x0000, count: 24)

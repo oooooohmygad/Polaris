@@ -315,7 +315,7 @@ struct WaterCoolerDetailView: View {
                 .disabled(!connected || store.isBusyCommand)
 
                 HStack(spacing: 8) {
-                    ForEach([0, 30, 60, 100], id: \.self) { pct in
+                    ForEach([0, 25, 50, 75, 100], id: \.self) { pct in
                         let selected = store.fixedSpeedPercent == pct
                         Button {
                             fixedSpeedDraft = Double(pct)

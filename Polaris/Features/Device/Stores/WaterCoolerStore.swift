@@ -77,9 +77,18 @@ final class WaterCoolerStore: ObservableObject {
     @Published private(set) var lastAckAt: Date?
     @Published var controlToast: String?
 
-    /// 满速额定转速（RPM），用于将实时输出百分比换算为平均转速（默认 17000 RPM，对齐实机 100% 转速，可在设置页校准）
+    /// 满速额定转速（RPM），用于将实时输出百分比换算为平均转速（默认 17500 RPM，对齐实机 100% 转速，可在设置页校准）
     @Published var ratedMaxRPM: Int = {
-        let saved = UserDefaults.standard.integer(forKey: "device.waterCooler.ratedMaxRPM")
+        let key = "device.waterCooler.ratedMaxRPM"
+        let migKey = "device.waterCooler.ratedMaxRPM.migrated17500"
+        let saved = UserDefaults.standard.integer(forKey: key)
+        if !UserDefaults.standard.bool(forKey: migKey) {
+            UserDefaults.standard.set(true, forKey: migKey)
+            if saved == 17000 || saved == 5000 {
+                UserDefaults.standard.set(PanlvWaterCoolerProtocol.defaultRatedMaxRPM, forKey: key)
+                return PanlvWaterCoolerProtocol.defaultRatedMaxRPM
+            }
+        }
         return (1000...30000).contains(saved) ? saved : PanlvWaterCoolerProtocol.defaultRatedMaxRPM
     }() {
         didSet {

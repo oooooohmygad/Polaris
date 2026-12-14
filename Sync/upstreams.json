@@ -325,16 +325,16 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.1.0",
-      "build": 11,
-      "tag": "v1.1.0",
-      "name": "Polaris v1.1.0",
-      "ipa": "Polaris-1.1.0.ipa",
+      "version": "1.1.1",
+      "build": 12,
+      "tag": "v1.1.1",
+      "name": "Polaris v1.1.1",
+      "ipa": "Polaris-1.1.1.ipa",
       "state": "ready",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 11\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 12\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "修复原生仪表独立看门狗与 Wi-Fi/前台即时触发：不再依赖九号蓝牙开关，车机关机离网 2-6 秒即退出投屏，回来开机连网后自动恢复",
-        "修复 CarPlay 断联自动收尾与回连必触发：补齐会话结束重连标记、区分关机断连与车机按 Back 退出、优化车辆开机状态检测响应"
+        "续航自学习重构：自动读取电量源设置/BMS串数与容量，杜绝72V60Ah被算成606Wh的8km错误；纳入滑行与EABS动能回收净能耗；修复250ms与1s重复计距；串数×电芯标称压精确推导标称电压（满电83V不误判84V）；旧版中毒容量升级自愈",
+        "潘驴水冷满速额定转速由17000修正为17500 RPM（含旧值一次性迁移），定速预设对齐停止/25%/50%/75%/100%"
       ]
     }
   },
