@@ -63,7 +63,7 @@ final class VehiclePowerMonitor {
     }
 
     /// 读取最近 `maxAge` 秒内确认过的车辆开关机状态；超期（如地库断网很久）返回 `.unknown` 以免误锁死。
-    nonisolated func freshState(maxAge: TimeInterval = 30) -> VehiclePowerState {
+    nonisolated func freshState(maxAge: TimeInterval = 20) -> VehiclePowerState {
         box.read(maxAge: maxAge)
     }
 
