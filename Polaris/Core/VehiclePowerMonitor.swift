@@ -63,12 +63,12 @@ final class VehiclePowerMonitor {
     }
 
     /// 读取最近 `maxAge` 秒内确认过的车辆开关机状态；超期（如地库断网很久）返回 `.unknown` 以免误锁死。
-    nonisolated func freshState(maxAge: TimeInterval = 30) -> VehiclePowerState {
+    nonisolated func freshState(maxAge: TimeInterval = 20) -> VehiclePowerState {
         box.read(maxAge: maxAge)
     }
 
     /// 非阻塞触发一次节流刷新（用于同步轮询回调里顺带更新车辆开机态）。
-    func triggerRefreshIfNeeded(minInterval: TimeInterval = 4.0) {
+    nonisolated func triggerRefreshIfNeeded(minInterval: TimeInterval = 4.0) {
         Task { @MainActor [weak self] in
             _ = await self?.refreshIfNeeded(minInterval: minInterval)
         }

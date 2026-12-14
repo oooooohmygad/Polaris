@@ -189,6 +189,10 @@ struct MirrorView: View {
         case .active:
             store.recheckIdentity()
             controller.resumeFromBackground()
+            if controller.shouldAutoResumeAfterReconnect && !controller.phase.isRunning {
+                VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.0)
+                maybeAutoStartCarPlay()
+            }
             startAutoStartWatcherIfNeeded()
             controller.syncAutoPictureInPicturePolicy()
         case .inactive:
@@ -227,7 +231,7 @@ struct MirrorView: View {
         guard model.isLoggedIn, scenePhase == .active, !runningChecks, mirrorStartTask == nil else { return }
         guard ProjectionSessionGate.shared.owner == nil else { return }
         if controller.shouldAutoResumeAfterReconnect, !controller.phase.isRunning {
-            VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 3.0)
+            VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.5)
             let power = VehiclePowerMonitor.shared.freshState()
             if power == .poweredOff {
                 dashReconnectSawPowerOff = true

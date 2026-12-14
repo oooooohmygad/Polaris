@@ -244,6 +244,7 @@ final class CPMirrorController: ObservableObject {
     private let stateLock = NSLock()
     private var firstFrameSent = false
     private var localVideoReceived = false
+    private var hadLocalVideoInSession = false
     private var pendingControlConnected = false
     private var dashboardIP: String = ""
     private var localIP: String = ""
@@ -325,6 +326,7 @@ final class CPMirrorController: ObservableObject {
         self.shouldAutoResumeAfterReconnect = false
         self.dashboardDroppedAtUptime = 0
         self.localVideoReceived = false
+        self.hadLocalVideoInSession = false
         self.hasVideo = false
         self.dashboardActive = false
         self.pendingControlConnected = false
@@ -408,6 +410,7 @@ final class CPMirrorController: ObservableObject {
                 guard let self, self.startToken == token, self.phase.isRunning,
                       !self.localVideoReceived else { return }
                 self.localVideoReceived = true
+                self.hadLocalVideoInSession = true
                 self.hasVideo = true
                 // 新会话出画：清掉自动重连的防抖与计数，下次中断还能再自愈
                 self.sessionEndHandled = false
@@ -534,6 +537,7 @@ final class CPMirrorController: ObservableObject {
         firstFrameSent = false
         stateLock.unlock()
         localVideoReceived = false
+        hadLocalVideoInSession = false
         // 停止后必须清掉「有画面」标记：回后台自动画中画靠它做守卫，
         // 不清的话停止 CarPlay 后退后台还会弹出冻结在最后一帧的画中画
         let clearUI = { [weak self] in
@@ -606,11 +610,19 @@ final class CPMirrorController: ObservableObject {
     private func handleSessionEnded() {
         guard phase.isRunning, !sessionEndHandled else { return }
         guard CPMirrorDiagnostics.localIPv4() != nil else {
+            if castToZeeho && (localVideoReceived || hadLocalVideoInSession) {
+                shouldAutoResumeAfterReconnect = true
+                lastAutoResumeDropUptime = ProcessInfo.processInfo.systemUptime
+            }
             stop(reason: "Wi-Fi 已断开", failed: true)
             return
         }
         guard sessionRestarts < 2,
               let configuration = currentConfiguration, let identity = currentIdentity else {
+            if castToZeeho && (localVideoReceived || hadLocalVideoInSession) {
+                shouldAutoResumeAfterReconnect = true
+                lastAutoResumeDropUptime = ProcessInfo.processInfo.systemUptime
+            }
             stop(reason: "CarPlay 会话被系统中断，自动重连未恢复", failed: true)
             return
         }
@@ -633,6 +645,10 @@ final class CPMirrorController: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + giveUpAfter) { [weak self] in
                 guard let self, self.startToken == token, self.phase.isRunning,
                       !self.localVideoReceived else { return }
+                if self.castToZeeho && self.hadLocalVideoInSession {
+                    self.shouldAutoResumeAfterReconnect = true
+                    self.lastAutoResumeDropUptime = ProcessInfo.processInfo.systemUptime
+                }
                 self.stop(reason: "CarPlay 会话被系统中断，自动重连未恢复", failed: true)
             }
         }
@@ -695,6 +711,10 @@ final class CPMirrorController: ObservableObject {
                         await MainActor.run {
                             guard self.startToken == token, self.phase.isRunning,
                                   !self.localVideoReceived else { return }
+                            if self.castToZeeho && self.hadLocalVideoInSession {
+                                self.shouldAutoResumeAfterReconnect = true
+                                self.lastAutoResumeDropUptime = ProcessInfo.processInfo.systemUptime
+                            }
                             self.stop(reason: "CarPlay 连接异常，已自动停止", failed: true)
                         }
                         return
@@ -883,18 +903,29 @@ final class CPMirrorController: ObservableObject {
                 self.zeehoSpecText = "\(link.negotiatedName) \(size.width)×\(size.height) · H.264"
                 self.appendLog("仪表协商 \(link.negotiatedName) \(size.width)×\(size.height)，按仪表尺寸输出")
             case .peerExited:
-                // 车机主动退出（如按 Back 返回主页）：立即退出「投屏中」，不强抢屏幕，
-                // 保留一键「恢复投屏」；若后续离车/关机再回来，会自动恢复。
-                self.dashboardActive = false
-                self.dashboardReconnects = 0
-                self.dashboardDroppedAtUptime = 0
-                self.zeehoStatus = "车机已退回主页"
-                if self.localVideoReceived, self.phase == .streaming {
-                    self.setPhase(.localStreaming)
+                // 若车机已关机或已离开车机网段（关机前发出的 TCP FIN），按关机/离车断联处理，绝不锁死在「已退回主页」
+                if VehiclePowerMonitor.shared.freshState() == .poweredOff || !self.dashboardNetworkAlive() {
+                    self.dashboardActive = false
+                    if self.localVideoReceived, self.phase == .streaming {
+                        self.setPhase(.localStreaming)
+                    }
+                    self.syncCastIsland()
+                    self.appendLog("车机断开投屏通道且已关机/离网，进入等待开机自动重连")
+                    self.scheduleDashboardReconnect()
+                } else {
+                    // 车机主动退出（如按 Back 返回主页）：立即退出「投屏中」，不强抢屏幕，
+                    // 保留一键「恢复投屏」；若后续离车/关机再回来，会自动恢复。
+                    self.dashboardActive = false
+                    self.dashboardReconnects = 0
+                    self.dashboardDroppedAtUptime = 0
+                    self.zeehoStatus = "车机已退回主页"
+                    if self.localVideoReceived, self.phase == .streaming {
+                        self.setPhase(.localStreaming)
+                    }
+                    self.syncCastIsland()
+                    self.appendLog("车机已退出投屏返回主页（不自动抢屏；点「恢复投屏」可秒连，离车回来或重启后也会自动恢复）")
+                    self.startDashboardReturnWatcher(token: self.startToken, requireNetworkDropFirst: true, minDelaySec: Self.dashboardWalkBackSettleSec)
                 }
-                self.syncCastIsland()
-                self.appendLog("车机已退出投屏返回主页（不自动抢屏；点「恢复投屏」可秒连，离车回来或重启后也会自动恢复）")
-                self.startDashboardReturnWatcher(token: self.startToken, requireNetworkDropFirst: true, minDelaySec: Self.dashboardWalkBackSettleSec)
             case .failed(let reason):
                 self.zeehoStatus = "失败：\(reason)"
                 // 失败后允许再次拉起（出画兜底 / 手动重试），并立即退回本机状态避免界面误报「仪表投屏中」
@@ -1077,6 +1108,7 @@ final class CPMirrorController: ObservableObject {
             var sawPoweredOff = (VehiclePowerMonitor.shared.freshState() == .poweredOff)
             var waitingForDrop = requireNetworkDropFirst
             var subnetOnlineSince: TimeInterval? = sawNetworkDrop ? nil : ProcessInfo.processInfo.systemUptime
+            var awaySinceUptime: TimeInterval? = (sawNetworkDrop || sawPoweredOff) ? ProcessInfo.processInfo.systemUptime : nil
 
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1085,12 +1117,13 @@ final class CPMirrorController: ObservableObject {
                       self.castToZeeho, !self.dashboardActive else { return }
 
                 let now = ProcessInfo.processInfo.systemUptime
-                let powerState = await VehiclePowerMonitor.shared.refreshIfNeeded(minInterval: 3.0)
+                let powerState = await VehiclePowerMonitor.shared.refreshIfNeeded(minInterval: 2.5)
                 if powerState == .poweredOff {
                     // 车辆明确处于关机/上锁状态：即使热点尾流未断或连回家里同网段 Wi-Fi，也绝不发起投屏握手
                     sawNetworkDrop = true
                     sawPoweredOff = true
                     subnetOnlineSince = nil
+                    if awaySinceUptime == nil { awaySinceUptime = now }
                     if waitingForDrop {
                         waitingForDrop = false
                         self.dashboardReconnects = 0
@@ -1098,12 +1131,21 @@ final class CPMirrorController: ObservableObject {
                     if self.zeehoStatus != "车辆已关机 · 等待开机" {
                         self.zeehoStatus = "车辆已关机 · 等待开机"
                     }
+                    // 车机关机持续 ≥12 秒：主动收尾本机 CarPlay 避免 App 一直假显示「投屏中」，待开机后自动恢复
+                    if (self.localVideoReceived || self.hadLocalVideoInSession),
+                       now - (awaySinceUptime ?? now) >= 12.0 {
+                        self.shouldAutoResumeAfterReconnect = true
+                        self.lastAutoResumeDropUptime = baseDrop
+                        self.stop(reason: "车辆已关机，投屏已自动暂停（开机连网后自动恢复）", failed: true)
+                        return
+                    }
                     continue
                 }
 
                 if !self.dashboardNetworkAlive() {
                     sawNetworkDrop = true
                     subnetOnlineSince = nil
+                    if awaySinceUptime == nil { awaySinceUptime = now }
                     if waitingForDrop {
                         waitingForDrop = false
                         // 已离开车机网段：下次走回来或车机开机后允许新一轮安全回连
@@ -1112,8 +1154,18 @@ final class CPMirrorController: ObservableObject {
                     if self.zeehoStatus != "等待车机开机重连" {
                         self.zeehoStatus = "等待车机开机重连"
                     }
+                    // 已离开车机网段持续 ≥12 秒：主动收尾 CarPlay 释放后台音频与灵动岛，回来连回车机热点自动恢复
+                    if (self.localVideoReceived || self.hadLocalVideoInSession),
+                       now - (awaySinceUptime ?? now) >= 12.0 {
+                        self.shouldAutoResumeAfterReconnect = true
+                        self.lastAutoResumeDropUptime = baseDrop
+                        self.stop(reason: "已离开车机热点，投屏已自动暂停（回到车旁自动恢复）", failed: true)
+                        return
+                    }
                     continue
                 }
+
+                awaySinceUptime = nil
 
                 // 车机按 Back 返回主页或已达上限，且尚未离车/关机：保持静默，不强抢车机屏幕
                 if waitingForDrop { continue }
@@ -1452,6 +1504,9 @@ final class CPMirrorController: ObservableObject {
             pip.sourceMayBeReady()
         }
         if castToZeeho, !dashboardActive, dashboardNetworkAlive() {
+            Task { @MainActor in
+                VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.0)
+            }
             // 若车机是被用户按 Back 主动退回主页，回前台不强抢屏幕
             if zeehoStatus == "车机已退回主页" {
                 appendLog("回前台：车机已主动退回主页，等待手动点「恢复投屏」")

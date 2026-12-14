@@ -20,7 +20,7 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
                 return { ProjectionSessionGate.shared.release(lease) }
             },
             vehiclePowerState: { VehiclePowerMonitor.shared.freshState().rawValue },
-            refreshVehiclePowerState: { VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 4.0) }
+            refreshVehiclePowerState: { VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.5) }
         ), hostBLE: PolarisBLEHooks(acquire: { id, owner in
             InstrumentPeripheralOwnership.shared.acquire(id, owner: owner)
         }, acquireBattery: { id, owner in

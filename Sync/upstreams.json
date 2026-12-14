@@ -325,16 +325,16 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.0.9",
-      "build": 10,
-      "tag": "v1.0.9",
-      "name": "Polaris v1.0.9",
-      "ipa": "Polaris-1.0.9.ipa",
+      "version": "1.1.0",
+      "build": 11,
+      "tag": "v1.1.0",
+      "name": "Polaris v1.1.0",
+      "ipa": "Polaris-1.1.0.ipa",
       "state": "ready",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 10\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 11\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "接入潘驴科技蓝牙水冷（FFE0/FFE1 Modbus RTU）：实时温度、当前输出百分比、平均转速（默认满速 17000 RPM 可校准）与温控/转把/玩家/定速四模式切换及定速滑块",
-        "修复骑行记录 3D 重走极速峰值被过度平滑导致与骑行摘要极速不匹配的问题"
+        "修复原生仪表独立看门狗与 Wi-Fi/前台即时触发：不再依赖九号蓝牙开关，车机关机离网 2-6 秒即退出投屏，回来开机连网后自动恢复",
+        "修复 CarPlay 断联自动收尾与回连必触发：补齐会话结束重连标记、区分关机断连与车机按 Back 退出、优化车辆开机状态检测响应"
       ]
     }
   },
