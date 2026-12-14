@@ -68,7 +68,7 @@ final class VehiclePowerMonitor {
     }
 
     /// 非阻塞触发一次节流刷新（用于同步轮询回调里顺带更新车辆开机态）。
-    func triggerRefreshIfNeeded(minInterval: TimeInterval = 4.0) {
+    nonisolated func triggerRefreshIfNeeded(minInterval: TimeInterval = 4.0) {
         Task { @MainActor [weak self] in
             _ = await self?.refreshIfNeeded(minInterval: minInterval)
         }

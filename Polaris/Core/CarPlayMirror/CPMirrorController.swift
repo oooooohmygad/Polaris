@@ -1504,7 +1504,9 @@ final class CPMirrorController: ObservableObject {
             pip.sourceMayBeReady()
         }
         if castToZeeho, !dashboardActive, dashboardNetworkAlive() {
-            VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.0)
+            Task { @MainActor in
+                VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.0)
+            }
             // 若车机是被用户按 Back 主动退回主页，回前台不强抢屏幕
             if zeehoStatus == "车机已退回主页" {
                 appendLog("回前台：车机已主动退回主页，等待手动点「恢复投屏」")
