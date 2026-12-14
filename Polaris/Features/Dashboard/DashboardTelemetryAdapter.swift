@@ -139,7 +139,7 @@ enum DashboardTelemetryAdapter {
         if ble.isConnected(.meterDL), let snap = DLMeterStore.shared.snapshot {
             if let spec = resolve(
                 capacityAh: DLMeterStore.shared.params[0x0A]?.number,
-                cellCount: snap.cellCount > 0 ? snap.cellCount : nil,
+                cellCount: snap.cellCount.flatMap { $0 > 0 ? $0 : nil },
                 chemistryHint: nil,
                 measuredV: snap.totalVoltage
             ) {
