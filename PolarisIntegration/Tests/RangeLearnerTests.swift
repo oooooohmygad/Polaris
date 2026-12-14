@@ -293,10 +293,17 @@ struct RangeLearnerTests {
         precondition(pBMS.packEnergySource == .bms(voltageV: 76.8, capacityAh: 60))
         precondition(approx(pBMS.estimatedPackWh ?? 0, 4608.0, tol: 0.1))
 
-        learner.setManualBatterySpec(voltageV: 72, capacityAh: 65)
+        learner.setManualBatterySpec(voltageV: 72, capacityAh: 116.9)
         let pManual = learner.learningProgress(packNominalWh: 600)
-        precondition(pManual.packEnergySource == .manual(voltageV: 72, capacityAh: 65))
-        precondition(approx(pManual.estimatedPackWh ?? 0, 4680.0, tol: 0.1))
+        precondition(pManual.packEnergySource == .manual(voltageV: 72, capacityAh: 116.9))
+        precondition(approx(pManual.estimatedPackWh ?? 0, 72.0 * 116.9, tol: 0.1))
+
+        learner.setManualBatterySpec(voltageV: 72, capacityAh: 140)
+        let pLarge = learner.learningProgress(packNominalWh: 600)
+        precondition(pLarge.packEnergySource == .manual(voltageV: 72, capacityAh: 140))
+        precondition(approx(pLarge.estimatedPackWh ?? 0, 10080.0, tol: 0.1))
+        let largeRange = learner.remainingRangeKm(socPercent: 100, speedKmh: nil) ?? 0
+        precondition(approx(largeRange, 10080.0 / 32.0, tol: 1.0), "72V 140Ah at 32 Wh/km must yield ~315 km, got \(largeRange)")
 
         // 4) auto_48_72 + 改过容量 60Ah + 观测到 83.2V（72V满电）也能正确识别 72V 60Ah
         let autoJSON = """

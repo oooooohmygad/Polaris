@@ -12,6 +12,12 @@ struct ChargerDetailView: View {
     @State private var showParams = false
     @State private var showPassword = false
     @State private var hwPasswordDraft = ""
+    @State private var fullglowPasswordDraft = ""
+    @State private var fullglowVoltageDraft = ""
+    @State private var fullglowCurrentDraft = ""
+    @State private var fullglowVoltageError: String? = nil
+    @State private var fullglowCurrentError: String? = nil
+    @State private var confirmFullglowForceOutput = false
     @State private var copyToast = false
     @State private var confirmAction: ChargerControlAction?
 
@@ -21,6 +27,7 @@ struct ChargerDetailView: View {
     private var charging: Bool { rt?.isCharging ?? false }
     private var auth: Int { store.currentAuth }
     private var isAnt: Bool { store.activeBrand == .ant }
+    private var isFullglow: Bool { store.activeBrand == .fullglow }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -39,6 +46,19 @@ struct ChargerDetailView: View {
                     statusCard
                     AppleProDeviceSection(title: "历史记录")
                     historyCard
+                } else if isFullglow {
+                    if connected, store.fullglow != nil, !store.isFullglowUnlocked {
+                        AppleProDeviceSection(title: "设备密码验证")
+                        fullglowPasswordCard
+                    }
+                    AppleProDeviceSection(title: "需求参数设置")
+                    fullglowSettingsCard
+                    AppleProDeviceSection(title: "充电控制")
+                    fullglowControlCard
+                    AppleProDeviceSection(title: "充电实时信息")
+                    fullglowRealtimeCard
+                    AppleProDeviceSection(title: "输入端状态")
+                    fullglowInputCard
                 } else {
                     if store.activeBrand.requiresCredential {
                         AppleProDeviceSection(title: "只读鉴权")
@@ -50,7 +70,7 @@ struct ChargerDetailView: View {
             }
         }
         .background(Theme.groupedBackground)
-        .navigationTitle(isAnt ? "充电机" : "\(store.activeBrand.title)充电器")
+        .navigationTitle(isAnt ? "充电机" : (isFullglow ? "富格快充" : "\(store.activeBrand.title)充电器"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -85,8 +105,35 @@ struct ChargerDetailView: View {
         }
         .onAppear {
             hwPasswordDraft = store.hwCredential
+            fullglowPasswordDraft = store.fullglowPassword
+            if let fg = store.fullglow {
+                fullglowVoltageDraft = Self.formatCompactDecimal(fg.demandVoltage)
+                fullglowCurrentDraft = Self.formatCompactDecimal(fg.demandCurrent)
+            }
             store.attach(ble)
             store.startPolling()
+        }
+        .onChange(of: store.fullglow?.demandVoltage) { _, newValue in
+            if let newValue, fullglowVoltageDraft.isEmpty {
+                fullglowVoltageDraft = Self.formatCompactDecimal(newValue)
+            }
+        }
+        .onChange(of: store.fullglow?.demandCurrent) { _, newValue in
+            if let newValue, fullglowCurrentDraft.isEmpty {
+                fullglowCurrentDraft = Self.formatCompactDecimal(newValue)
+            }
+        }
+        .confirmationDialog(
+            "确认开启强制输出？",
+            isPresented: $confirmFullglowForceOutput,
+            titleVisibility: .visible
+        ) {
+            Button("确认开启强制输出", role: .destructive) {
+                Task { await store.setFullglowForceOutput(true) }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("强制输出会在未检测到电池连接时直接输出高压（当前设定 \(store.fullglow.map { String(format: "%.1fV", $0.demandVoltage) } ?? "--")），请确认接口安全无短路。")
         }
         .onDisappear {
             store.stopPolling()
@@ -141,16 +188,339 @@ struct ChargerDetailView: View {
                     .font(.system(size: 24, weight: .bold))
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
-                Text(store.activeBrand.title + (isAnt ? "" : " · 只读遥测"))
+                Text(store.activeBrand.title + (isAnt ? "" : (isFullglow ? " · 实时遥测与压流控制" : " · 只读遥测")))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 8)
             StatusPill(
-                text: connected ? (isAnt ? "已连接 · \(auth) 级权限" : "已连接 · 只读") : "未连接",
+                text: connected
+                    ? (isAnt ? "已连接 · \(auth) 级权限" : (isFullglow ? (store.isFullglowUnlocked ? "已连接 · 已解锁" : "已连接 · 待输密码") : "已连接 · 只读"))
+                    : "未连接",
                 color: connected ? Theme.green : Theme.secondary,
                 pulsing: connected
             )
+        }
+    }
+
+    // MARK: - 富格快充（FULLGLOW）专属卡片
+
+    private static func formatCompactDecimal(_ value: Double) -> String {
+        abs(value - value.rounded()) < 0.05
+            ? String(format: "%.0f", value)
+            : String(format: "%.1f", value)
+    }
+
+    private static func parseDecimalInput(_ text: String) -> Double? {
+        let cleaned = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "，", with: ".")
+            .replacingOccurrences(of: ",", with: ".")
+        return Double(cleaned)
+    }
+
+    private var fullglowPasswordCard: some View {
+        AppleCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "lock.shield.fill")
+                        .foregroundStyle(Theme.orange)
+                    Text("请输入设备密码以解锁压流与开关控制")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Theme.label)
+                }
+                HStack(spacing: 8) {
+                    SecureField("请输入 6 位设备密码", text: $fullglowPasswordDraft)
+                        .keyboardType(.numberPad)
+                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    Button("确认") {
+                        _ = store.verifyFullglowPassword(fullglowPasswordDraft)
+                    }
+                    .font(.system(size: 13.5, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 9)
+                    .background(Theme.brand, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .disabled(fullglowPasswordDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                if let err = store.fullglowPasswordError {
+                    Text(err)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.red)
+                }
+                Text("验证通过后本机自动记住密码，下次连接免输；实时监控数据无需密码即可查看。")
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.tertiary)
+            }
+        }
+    }
+
+    private var fullglowSettingsCard: some View {
+        let fg = store.fullglow
+        let canWrite = connected && store.isFullglowUnlocked
+        let vRange = fg?.validVoltageRange ?? (66.0...101.0)
+        let iRange = fg?.validCurrentRange ?? (2.0...60.0)
+        let voltagePresets: [Double] = [67.2, 72, 84, 87.6, 96].filter { vRange.contains($0) }
+        let currentPresets: [Double] = [8, 10, 12, 15, 20, 30].filter { iRange.contains($0) }
+
+        return AppleCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 14) {
+                // 需求电压（cmd 0xF3，严格限制 66~101V）
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("需求电压")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(Theme.label)
+                        Text(String(format: "%.0f~%.0fV", vRange.lowerBound, vRange.upperBound))
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Theme.tertiary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Theme.surfaceAlt, in: Capsule())
+                        Spacer()
+                        Text(fg.map { String(format: "%.1f V", $0.demandVoltage) } ?? "--")
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.brand)
+                    }
+                    HStack(spacing: 8) {
+                        TextField(
+                            String(format: "%.0f~%.0f V", vRange.lowerBound, vRange.upperBound),
+                            text: $fullglowVoltageDraft
+                        )
+                        .keyboardType(.decimalPad)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .onChange(of: fullglowVoltageDraft) { _, _ in
+                            fullglowVoltageError = nil
+                        }
+
+                        Button("设定") {
+                            guard let val = Self.parseDecimalInput(fullglowVoltageDraft), vRange.contains(val) else {
+                                fullglowVoltageError = String(format: "需求电压必须限制在 %.0f ~ %.0f V 之间", vRange.lowerBound, vRange.upperBound)
+                                return
+                            }
+                            fullglowVoltageError = nil
+                            Task { await store.setFullglowVoltage(val) }
+                        }
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
+                        .background(canWrite ? Theme.brand : Theme.secondary.opacity(0.4), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .disabled(!canWrite || fullglowVoltageDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    if let fullglowVoltageError {
+                        Text(fullglowVoltageError)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(Theme.red)
+                    }
+                    if !voltagePresets.isEmpty {
+                        HStack(spacing: 6) {
+                            ForEach(voltagePresets, id: \.self) { volts in
+                                let active = fg.map { abs($0.demandVoltage - volts) < 0.15 } ?? false
+                                Button {
+                                    fullglowVoltageDraft = Self.formatCompactDecimal(volts)
+                                    fullglowVoltageError = nil
+                                    Task { await store.setFullglowVoltage(volts) }
+                                } label: {
+                                    Text("\(Self.formatCompactDecimal(volts))V")
+                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 30)
+                                        .foregroundStyle(active ? .white : Theme.label)
+                                        .background(
+                                            active ? Theme.brand : Theme.surfaceAlt,
+                                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        )
+                                }
+                                .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                                .disabled(!canWrite)
+                            }
+                        }
+                    }
+                }
+
+                Divider().opacity(0.5)
+
+                // 需求电流（cmd 0xF4，严格限制 2~60A）
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("需求电流")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(Theme.label)
+                        Text(String(format: "%.0f~%.0fA", iRange.lowerBound, iRange.upperBound))
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Theme.tertiary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Theme.surfaceAlt, in: Capsule())
+                        Spacer()
+                        Text(fg.map { String(format: "%.1f A", $0.demandCurrent) } ?? "--")
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.brand)
+                    }
+                    HStack(spacing: 8) {
+                        TextField(
+                            String(format: "%.0f~%.0f A", iRange.lowerBound, iRange.upperBound),
+                            text: $fullglowCurrentDraft
+                        )
+                        .keyboardType(.decimalPad)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .onChange(of: fullglowCurrentDraft) { _, _ in
+                            fullglowCurrentError = nil
+                        }
+
+                        Button("设定") {
+                            guard let val = Self.parseDecimalInput(fullglowCurrentDraft), iRange.contains(val) else {
+                                fullglowCurrentError = String(format: "需求电流必须限制在 %.0f ~ %.0f A 之间", iRange.lowerBound, iRange.upperBound)
+                                return
+                            }
+                            fullglowCurrentError = nil
+                            Task { await store.setFullglowCurrent(val) }
+                        }
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
+                        .background(canWrite ? Theme.brand : Theme.secondary.opacity(0.4), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .disabled(!canWrite || fullglowCurrentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    if let fullglowCurrentError {
+                        Text(fullglowCurrentError)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(Theme.red)
+                    }
+                    if !currentPresets.isEmpty {
+                        HStack(spacing: 6) {
+                            ForEach(currentPresets, id: \.self) { amps in
+                                let active = fg.map { abs($0.demandCurrent - amps) < 0.2 } ?? false
+                                Button {
+                                    fullglowCurrentDraft = Self.formatCompactDecimal(amps)
+                                    fullglowCurrentError = nil
+                                    Task { await store.setFullglowCurrent(amps) }
+                                } label: {
+                                    Text("\(Self.formatCompactDecimal(amps))A")
+                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 30)
+                                        .foregroundStyle(active ? .white : Theme.label)
+                                        .background(
+                                            active ? Theme.brand : Theme.surfaceAlt,
+                                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        )
+                                }
+                                .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                                .disabled(!canWrite)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var fullglowControlCard: some View {
+        let fg = store.fullglow
+        let canWrite = connected && store.isFullglowUnlocked
+        return AppleCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle(isOn: Binding(
+                    get: { fg?.autoShutdownOnFull ?? false },
+                    set: { newVal in Task { await store.setFullglowAutoShutdown(newVal) } }
+                )) {
+                    Text("充满关机")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Theme.label)
+                }
+                .tint(Theme.green)
+                .disabled(!canWrite)
+
+                Toggle(isOn: Binding(
+                    get: { fg?.nightMode ?? false },
+                    set: { newVal in Task { await store.setFullglowNightMode(newVal) } }
+                )) {
+                    Text("夜间模式")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Theme.label)
+                }
+                .tint(Theme.brand)
+                .disabled(!canWrite)
+
+                Toggle(isOn: Binding(
+                    get: { fg?.forceOutput ?? false },
+                    set: { newVal in
+                        if newVal {
+                            confirmFullglowForceOutput = true
+                        } else {
+                            Task { await store.setFullglowForceOutput(false) }
+                        }
+                    }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("强制输出")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Theme.label)
+                        Text("未接电池时强制建压输出，开启需确认")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.tertiary)
+                    }
+                }
+                .tint(Theme.orange)
+                .disabled(!canWrite)
+
+                Toggle(isOn: Binding(
+                    get: { fg?.chargingAnimationEnabled ?? false },
+                    set: { newVal in Task { await store.setFullglowChargingAnimation(newVal) } }
+                )) {
+                    Text("充电动图")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Theme.label)
+                }
+                .tint(Theme.brand)
+                .disabled(!canWrite)
+            }
+        }
+    }
+
+    private var fullglowRealtimeCard: some View {
+        let fg = store.fullglow
+        return AppleCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                metricLine("电池连接状态", fg.map { $0.batteryConnected ? "已连接" : "电池未连接" } ?? "--")
+                metricLine("输出状态", fg?.outputStateText ?? "--")
+                metricLine("输出电压", fg.map { String(format: "%.2f V", $0.outputVoltage) } ?? "--")
+                metricLine("输出电流", fg.map { String(format: "%.2f A", $0.outputCurrent) } ?? "--")
+                metricLine("内部电压", fg.map { String(format: "%.2f V", $0.internalVoltage) } ?? "--")
+                metricLine("充电功率", fg.map { String(format: "%.0f W", $0.outputPowerW) } ?? "--")
+                metricLine("充入电量", fg.map { String(format: "%.2f Ah", $0.chargedAh) } ?? "--")
+                metricLine("工作温度", fg.map { String(format: "%.0f ℃", $0.workTempC) } ?? "--")
+            }
+        }
+    }
+
+    private var fullglowInputCard: some View {
+        let fg = store.fullglow
+        return AppleCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                metricLine("输入状态", fg?.inputStateText ?? "--")
+                metricLine("输入电源", fg?.inputSourceText ?? "--")
+                metricLine("输入电压", fg.map { String(format: "%.1f V", $0.inputVoltage) } ?? "--")
+                metricLine("输入电流", fg.map { String(format: "%.1f A", $0.inputCurrent) } ?? "--")
+                metricLine("输入端温度", fg.map { String(format: "%.0f ℃", $0.inputTempC) } ?? "--")
+                metricLine("PFC 母线电压", fg.map { String(format: "%.0f V", $0.pfcBusVoltage) } ?? "--")
+            }
         }
     }
 

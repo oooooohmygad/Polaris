@@ -59,7 +59,7 @@ struct RangeLearner {
 
         var manualPackWh: Double? {
             guard let v = manualPackVoltageV, let ah = manualPackCapacityAh,
-                  v >= 24, v <= 150, ah >= 5, ah <= 400 else { return nil }
+                  v >= 24, v <= 150, ah >= 5, ah <= 500 else { return nil }
             let wh = v * ah
             return RangeLearner.plausiblePackWh.contains(wh) ? wh : nil
         }
@@ -219,7 +219,7 @@ struct RangeLearner {
                   let spec = try? JSONDecoder().decode(BatterySettingsSpec.self, from: data),
                   spec.batteryCapacityAh.isFinite,
                   spec.batteryCapacityAh >= 5,
-                  spec.batteryCapacityAh <= 400 else { return nil }
+                  spec.batteryCapacityAh <= 500 else { return nil }
             return spec
         }
 
@@ -227,7 +227,7 @@ struct RangeLearner {
         /// 若电压平台已显式选定（如 72V）直接采用；若为自动电压平台且用户已改过容量（≠默认32Ah）则结合实测电压推导标称电压。
         func resolvedPack(measuredVoltageV: Double?) -> (voltageV: Double, capacityAh: Double, wh: Double)? {
             let ah = batteryCapacityAh
-            guard ah >= 5, ah <= 400 else { return nil }
+            guard ah >= 5, ah <= 500 else { return nil }
             if let fixedV = fixedNominalVoltageV {
                 let wh = fixedV * ah
                 return RangeLearner.plausiblePackWh.contains(wh) ? (fixedV, ah, wh) : nil
@@ -280,10 +280,10 @@ struct RangeLearner {
 
     /// 物理电耗合理区间（Wh/km）：两轮电动车实测约 12–90 Wh/km，放宽至 10–120 兜底极端工况
     private static let plausibleWhPerKm = 10.0...120.0
-    /// 每 1% 电量可行驶公里数合理区间（对应满电 15–400 km）
-    private static let plausibleKmPerPercent = 0.15...4.0
-    /// 电池包可用能量合理区间（Wh）：覆盖 48V12Ah (~576Wh) 到 96V150Ah (~14400Wh) 改装大锂电
-    static let plausiblePackWh = 300.0...15000.0
+    /// 每 1% 电量可行驶公里数合理区间（对应满电 15–800 km）
+    private static let plausibleKmPerPercent = 0.15...8.0
+    /// 电池包可用能量合理区间（Wh）：覆盖 48V12Ah (~576Wh) 到 96V500Ah 改装大锂电
+    static let plausiblePackWh = 300.0...50000.0
     private static let keyPrefix = "polaris.range.profile."
 
     private(set) var profile: Profile
@@ -327,7 +327,7 @@ struct RangeLearner {
         guard wh.isFinite, Self.plausiblePackWh.contains(wh) else { return }
         profile.bmsPackWh = wh
         if let voltageV, voltageV >= 24, voltageV <= 150 { profile.bmsPackVoltageV = voltageV }
-        if let capacityAh, capacityAh >= 5, capacityAh <= 400 { profile.bmsPackCapacityAh = capacityAh }
+        if let capacityAh, capacityAh >= 5, capacityAh <= 500 { profile.bmsPackCapacityAh = capacityAh }
         profile.packWhSchemaVersion = 2
         profile.updatedAt = now
         save()
@@ -340,7 +340,7 @@ struct RangeLearner {
         at now: TimeInterval = Date().timeIntervalSince1970
     ) {
         if let v = voltageV, let ah = capacityAh,
-           v >= 24, v <= 150, ah >= 5, ah <= 400,
+           v >= 24, v <= 150, ah >= 5, ah <= 500,
            Self.plausiblePackWh.contains(v * ah) {
             profile.manualPackVoltageV = v
             profile.manualPackCapacityAh = ah
@@ -738,7 +738,7 @@ struct RangeLearner {
            whPerKm > 0 {
             let remainWh = packWh * (clampedSOC / 100.0)
             let km = remainWh / whPerKm
-            if km.isFinite, km > 0.5, km <= 400 {
+            if km.isFinite, km > 0.5, km <= 800 {
                 return km
             }
         }
@@ -746,7 +746,7 @@ struct RangeLearner {
         // 兜底轨道 B：通用 SOC 轨（km/%）
         if let kmPerPct = Self.kmPerPercent(at: speedKmh, profile: profile) {
             let km = kmPerPct * clampedSOC
-            if km.isFinite, km > 0.5, km <= 400 {
+            if km.isFinite, km > 0.5, km <= 800 {
                 return km
             }
         }

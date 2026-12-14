@@ -10,6 +10,7 @@ struct MultiBrandChargerTests {
         testYingmengModbusVersionAndRealtime()
         testHWSmartAuthAndRealtime()
         testCanBluetoothPassive()
+        testFullglowRealCaptureAndSetCurrent()
         print("POLARIS multi-brand charger protocol contracts passed")
     }
 
@@ -35,9 +36,11 @@ struct MultiBrandChargerTests {
         precondition(ChargerBrand.detect(name: "MLC-7210") == .mlcB)
         precondition(ChargerBrand.detect(name: "JC-01", serviceUUIDs: ["00010203-0405-0607-0809-0A0B0C0D1910"]) == .yingmeng)
         precondition(ChargerBrand.detect(name: "HW_CHARGER_01") == .hwSmart)
+        precondition(ChargerBrand.detect(name: "FULLGLOW") == .fullglow)
         precondition(ChargerBrand.detect(name: "", manufacturerData: Data([0x90, 0x13, 0x01])) == .ant)
         precondition(!ChargerBrand.ant.isReadOnly)
-        for brand in ChargerBrand.allCases where brand != .ant {
+        precondition(!ChargerBrand.fullglow.isReadOnly)
+        for brand in ChargerBrand.allCases where brand != .ant && brand != .fullglow {
             precondition(brand.isReadOnly, "\(brand) must stay read-only")
         }
     }
@@ -194,5 +197,90 @@ struct MultiBrandChargerTests {
         let events = session.feed(Data(frame), now: 100)
         guard case .telemetry(let r)? = events.first else { fatalError("Expected CAN_v133 telemetry") }
         precondition(approx(r.voltage, 76.8) && approx(r.current, 9.5) && approx(r.effectivePower, 729.6))
+    }
+
+    private static func hexData(_ hex: String) -> Data {
+        var bytes: [UInt8] = []
+        var idx = hex.startIndex
+        while idx < hex.endIndex {
+            let next = hex.index(idx, offsetBy: 2)
+            bytes.append(UInt8(hex[idx..<next], radix: 16)!)
+            idx = next
+        }
+        return Data(bytes)
+    }
+
+    private static func testFullglowRealCaptureAndSetCurrent() {
+        let session = MultiBrandChargerSession(brand: .fullglow)
+        precondition(session.nextPollRequest() == nil, "FULLGLOW telemetry is passive")
+        precondition(ChargerBrand.fullglow.serviceID == "FFE0")
+        precondition(ChargerBrand.fullglow.notifyID == "FFE1")
+        precondition(ChargerBrand.fullglow.writeID == "FFE2")
+        precondition(ChargerBrand.fullglow.prefersWriteWithResponse)
+
+        // 忽略 9B "FULLGLOW\0" 心跳
+        precondition(session.feed(hexData("46554c4c474c4f5700"), now: 100).isEmpty)
+
+        // 实机抓包帧 1：待机（电池未连接，需求 84V/10A，输入 223.8V/0.1A，21°C/21°C，允许 66~101V / 2~60A）
+        let standbyHex = "fe000020d003e890435802000000003d0508be0001017f3d01090000030000000001210000209e01f401006401140019c8277400c81770001b5823f0000000000000000000000000"
+        let standbyEvents = session.feed(hexData(standbyHex), now: 101)
+        guard case .telemetry(let r1)? = standbyEvents.first, let fg1 = r1.fullglow else {
+            fatalError("Expected FULLGLOW standby telemetry")
+        }
+        precondition(!fg1.batteryConnected)
+        precondition(fg1.devicePassword == "904358")
+        precondition(fg1.autoShutdownOnFull && !fg1.nightMode && !fg1.forceOutput && fg1.chargingAnimationEnabled)
+        precondition(approx(fg1.demandVoltage, 84.0) && approx(fg1.demandCurrent, 10.0))
+        precondition(fg1.outputStateCode == 2 && fg1.outputStateText == "待机")
+        precondition(approx(fg1.outputVoltage, 0.0) && approx(fg1.outputCurrent, 0.0))
+        precondition(approx(fg1.inputVoltage, 223.8) && approx(fg1.inputCurrent, 0.1))
+        precondition(approx(fg1.workTempC, 21.0) && approx(fg1.inputTempC, 21.0))
+        precondition(approx(fg1.minVoltage, 66.0) && approx(fg1.maxVoltage, 101.0))
+        precondition(approx(fg1.minCurrent, 2.0) && approx(fg1.maxCurrent, 60.0))
+
+        // 实机抓包帧 2：13A 充电中（81.41V / 12.87A，内部 81.70V，输入 221.1V / 5.2A，22°C/21°C，已充 0.12Ah）
+        let chargingHex = "fe010020d00514904358051fcd05073e0508a3003401c13d000900000500011fea01210000209e01f401006401140019c8277400c81770001b5823f00000000c0000000000000000"
+        // 测试低 MTU 分片重组
+        let chargingData = hexData(chargingHex)
+        precondition(session.feed(chargingData.prefix(20), now: 102).isEmpty)
+        let chargingEvents = session.feed(chargingData.dropFirst(20), now: 102.05)
+        guard case .telemetry(let r2)? = chargingEvents.first, let fg2 = r2.fullglow else {
+            fatalError("Expected FULLGLOW charging telemetry")
+        }
+        precondition(fg2.batteryConnected && fg2.outputStateCode == 5 && fg2.outputStateText == "充电中")
+        precondition(fg2.devicePassword == "904358")
+        precondition(approx(fg2.demandVoltage, 84.0) && approx(fg2.demandCurrent, 13.0))
+        precondition(approx(fg2.outputVoltage, 81.41) && approx(fg2.outputCurrent, 12.87))
+        precondition(approx(fg2.internalVoltage, 81.70))
+        precondition(approx(fg2.inputVoltage, 221.1) && approx(fg2.inputCurrent, 5.2))
+        precondition(approx(fg2.pfcBusVoltage, 449.0))
+        precondition(approx(fg2.workTempC, 22.0) && approx(fg2.inputTempC, 21.0))
+        precondition(approx(fg2.chargedAh, 0.12))
+
+        // 校验全部写帧与两次实机抓包逐字节完全一致
+        precondition(MultiBrandChargerSession.fullglowHandshakeFrame() == hexData("ef470f0f060f1919eb000074345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowUnlockFrame() == hexData("ef470f0f060f191902000174345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetVoltageFrame(volts: 80.0) == hexData("ef470f0f060f1919f31f4074345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetVoltageFrame(volts: 66.0) == hexData("ef470f0f060f1919f319c874345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetVoltageFrame(volts: 100.0) == hexData("ef470f0f060f1919f3271074345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetVoltageFrame(volts: 65.9) == nil)
+        precondition(MultiBrandChargerSession.fullglowSetVoltageFrame(volts: 101.1) == nil)
+        precondition(MultiBrandChargerSession.fullglowSetVoltageFrame(volts: 101.0) != nil)
+        precondition(MultiBrandChargerSession.fullglowSetCurrentFrame(amps: 10.0) == hexData("ef470f0f060f1919f403e874345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetCurrentFrame(amps: 8.0) == hexData("ef470f0f060f1919f4032074345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetCurrentFrame(amps: 12.0) == hexData("ef470f0f060f1919f404b074345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetCurrentFrame(amps: 13.0) == hexData("ef470f0f060f1919f4051474345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetCurrentFrame(amps: 2.0) != nil)
+        precondition(MultiBrandChargerSession.fullglowSetCurrentFrame(amps: 60.0) != nil)
+        precondition(MultiBrandChargerSession.fullglowSetCurrentFrame(amps: 1.9) == nil)
+        precondition(MultiBrandChargerSession.fullglowSetCurrentFrame(amps: 60.1) == nil)
+        precondition(MultiBrandChargerSession.fullglowSetAutoShutdownFrame(false) == hexData("ef470f0f060f1919e1000074345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetAutoShutdownFrame(true) == hexData("ef470f0f060f1919e1000174345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetNightModeFrame(true) == hexData("ef470f0f060f1919f2000174345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetNightModeFrame(false) == hexData("ef470f0f060f1919f2000074345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetForceOutputFrame(true) == hexData("ef470f0f060f1919f7000174345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetForceOutputFrame(false) == hexData("ef470f0f060f1919f7000074345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetChargingAnimationFrame(false) == hexData("ef470f0f060f1919fb000074345957215cdd3a16"))
+        precondition(MultiBrandChargerSession.fullglowSetChargingAnimationFrame(true) == hexData("ef470f0f060f1919fb000174345957215cdd3a16"))
     }
 }
