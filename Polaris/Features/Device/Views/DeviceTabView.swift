@@ -602,10 +602,30 @@ struct DeviceTabView: View {
             })
         case .waterCooler:
             return AnyView(HStack(spacing: 8) {
-                summaryTile(value: "\(waterCoolerStore.services.count)", unit: "个", label: "服务", color: PolarisDeviceStyle.waterCoolerTint)
-                summaryTile(value: "\(waterCoolerStore.subscribedCount)", unit: "路", label: "已订阅", color: Theme.green)
-                summaryTile(value: "\(waterCoolerStore.packetCount)", unit: "条", label: "原始报文", color: Theme.orange)
-                summaryTile(value: "导出", unit: "", label: "日志", color: Theme.brand)
+                summaryTile(
+                    value: waterCoolerStore.temperatureC.map { String(format: "%.1f", $0) } ?? "--",
+                    unit: "℃",
+                    label: "温度",
+                    color: PolarisDeviceStyle.waterCoolerTint
+                )
+                summaryTile(
+                    value: waterCoolerStore.outputPercent.map(String.init) ?? "--",
+                    unit: "%",
+                    label: "输出",
+                    color: Theme.green
+                )
+                summaryTile(
+                    value: waterCoolerStore.averageRPM.map(String.init) ?? "--",
+                    unit: "RPM",
+                    label: "平均转速",
+                    color: Theme.brand
+                )
+                summaryTile(
+                    value: waterCoolerStore.currentMode?.shortTitle ?? waterCoolerStore.runningStatusText,
+                    unit: "",
+                    label: "模式",
+                    color: Theme.orange
+                )
             })
         }
     }

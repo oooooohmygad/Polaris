@@ -61,7 +61,58 @@ final class WaterCoolerStore: ObservableObject {
     @Published private(set) var lastPacketAt: Date?
     @Published private(set) var entries: [LogEntry] = []
 
+    // MARK: - 潘驴科技水冷实时遥测与四模式状态（FFE0 / FFE1 Modbus RTU）
+
+    @Published private(set) var temperatureC: Double?
+    @Published private(set) var outputPercent: Int?
+    @Published private(set) var reportedRPM: Int?
+    @Published private(set) var currentMode: PanlvWaterCoolerMode?
+    @Published private(set) var startTempC: Int?
+    @Published private(set) var fullSpeedTempC: Int?
+    @Published private(set) var stopTempC: Int?
+    @Published private(set) var fixedSpeedPercent: Int = 100
+    @Published private(set) var initialSpeedPercent: Int?
+    @Published private(set) var isPolling = false
+    @Published private(set) var isBusyCommand = false
+    @Published private(set) var lastAckAt: Date?
+    @Published var controlToast: String?
+
+    /// 满速额定转速（RPM），用于将实时输出百分比换算为平均转速（默认 17000 RPM，对齐实机 100% 转速，可在设置页校准）
+    @Published var ratedMaxRPM: Int = {
+        let saved = UserDefaults.standard.integer(forKey: "device.waterCooler.ratedMaxRPM")
+        return (1000...30000).contains(saved) ? saved : PanlvWaterCoolerProtocol.defaultRatedMaxRPM
+    }() {
+        didSet {
+            let clamped = min(max(ratedMaxRPM, 1000), 30000)
+            if clamped != ratedMaxRPM { ratedMaxRPM = clamped; return }
+            UserDefaults.standard.set(clamped, forKey: "device.waterCooler.ratedMaxRPM")
+        }
+    }
+
+    var hasLiveTelemetry: Bool { temperatureC != nil || outputPercent != nil }
+
+    var averageRPM: Int? {
+        guard let outputPercent else { return nil }
+        return PanlvWaterCoolerProtocol.effectiveRPM(
+            outputPercent: outputPercent,
+            ratedMaxRPM: ratedMaxRPM,
+            reportedRPM: reportedRPM
+        )
+    }
+
+    var runningStatusText: String {
+        guard let temp = temperatureC else { return "等待数据" }
+        if temp >= 85 { return "高温告警" }
+        if (outputPercent ?? 0) > 0 { return "运转中" }
+        return "正常"
+    }
+
     private weak var ble: DeviceBLEManager?
+    private let decoder = PanlvWaterCoolerDecoder()
+    private let pollLoop = DevicePollLoop()
+    private var pollTick = 0
+    private var needsFullSync = true
+    private var pendingAckContinuation: CheckedContinuation<Bool, Never>?
     private static let maxEntries = 3000
 
     static let timeFormatter: DateFormatter = {
@@ -89,13 +140,45 @@ final class WaterCoolerStore: ObservableObject {
             deviceID = dev.id.uuidString
         }
         ble.registerWaterCoolerObserver(self)
+        if ble.isConnected(.waterCooler) {
+            startPolling()
+        }
     }
 
     func deactivate() {
-        // 保持观察者注册直到断开或清缓存，避免离页丢包；由 BLE 连接态驱动
+        // 断开时停轮询；仍处于蓝牙连接态时保持观察者与轮询，切页不丢遥测
+        if ble?.isConnected(.waterCooler) != true {
+            stopPolling()
+        }
+    }
+
+    func startPolling() {
+        guard !pollLoop.isRunning else { isPolling = true; return }
+        isPolling = true
+        needsFullSync = true
+        pollTick = 0
+        pollLoop.start(
+            interval: { 2.0 },
+            bootstrap: { [weak self] in
+                // 稍等 350ms 待 FFE1 Notify 订阅完成再发首条 24 寄存器全量查询
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                await self?.pollFullRegisters()
+            },
+            tick: { [weak self] in
+                await self?.pollOnce()
+            }
+        )
+    }
+
+    func stopPolling() {
+        pollLoop.stop()
+        isPolling = false
+        resolvePendingAck(false)
     }
 
     func clearCache() {
+        stopPolling()
+        decoder.reset()
         deviceName = ""
         deviceID = ""
         advertisementSummary = ""
@@ -104,12 +187,136 @@ final class WaterCoolerStore: ObservableObject {
         packetCount = 0
         lastPacketAt = nil
         entries = []
+        temperatureC = nil
+        outputPercent = nil
+        reportedRPM = nil
+        currentMode = nil
+        startTempC = nil
+        fullSpeedTempC = nil
+        stopTempC = nil
+        fixedSpeedPercent = 100
+        initialSpeedPercent = nil
+        lastAckAt = nil
+        controlToast = nil
     }
 
     func clearLogsOnly() {
         entries = []
         packetCount = 0
         lastPacketAt = nil
+    }
+
+    /// 切换水冷四模式（温控=1 / 转把=2 / 玩家=3 / 定速=0）
+    func switchMode(_ mode: PanlvWaterCoolerMode) async {
+        guard let ble, ble.isConnected(.waterCooler) else {
+            showToast("水冷未连接")
+            return
+        }
+        guard !isBusyCommand else { return }
+        isBusyCommand = true
+        defer { isBusyCommand = false }
+
+        let frame = PanlvWaterCoolerProtocol.setModeFrame(mode)
+        let ok = await writeCommandAndAwaitAck(frame, ble: ble, label: "切换\(mode.title)")
+        if ok {
+            currentMode = mode
+            showToast("已切换至\(mode.title)")
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            await pollRealtimeRegisters()
+        } else {
+            showToast("切换\(mode.title)未收到回执")
+        }
+    }
+
+    /// 定速模式下设置目标输出百分比（0~100%，写入寄存器 0x0006）
+    func setFixedSpeed(_ percent: Int) async {
+        guard let ble, ble.isConnected(.waterCooler) else {
+            showToast("水冷未连接")
+            return
+        }
+        guard !isBusyCommand else { return }
+        isBusyCommand = true
+        defer { isBusyCommand = false }
+
+        let clamped = min(max(percent, 0), 100)
+        let frame = PanlvWaterCoolerProtocol.setFixedSpeedFrame(clamped)
+        let ok = await writeCommandAndAwaitAck(frame, ble: ble, label: "设置定速输出 \(clamped)%")
+        if ok {
+            fixedSpeedPercent = clamped
+            showToast("定速输出已设为 \(clamped)%")
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            await pollRealtimeRegisters()
+        } else {
+            showToast("定速输出写入未确认")
+        }
+    }
+
+    func refreshAllNow() {
+        Task { await pollFullRegisters() }
+    }
+
+    // MARK: - 轮询与写命令
+
+    private func pollOnce() async {
+        guard !isBusyCommand else { return }
+        pollTick += 1
+        if needsFullSync || currentMode == nil || pollTick % 15 == 0 {
+            await pollFullRegisters()
+        } else {
+            await pollRealtimeRegisters()
+        }
+    }
+
+    private func pollFullRegisters() async {
+        guard let ble, ble.isConnected(.waterCooler) else { return }
+        do {
+            try await ble.write(PanlvWaterCoolerProtocol.fullReadFrame, kind: .waterCooler, useResponse: true)
+            needsFullSync = false
+        } catch {
+            append(tag: "TX-ERR", serviceUUID: "FFE0", characteristicUUID: "FFE1", message: "全量查询失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func pollRealtimeRegisters() async {
+        guard let ble, ble.isConnected(.waterCooler) else { return }
+        do {
+            try await ble.write(PanlvWaterCoolerProtocol.realtimeReadFrame, kind: .waterCooler, useResponse: true)
+        } catch {
+            append(tag: "TX-ERR", serviceUUID: "FFE0", characteristicUUID: "FFE1", message: "实时查询失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func writeCommandAndAwaitAck(_ frame: Data, ble: DeviceBLEManager, label: String) async -> Bool {
+        let hex = frame.map { String(format: "%02X", $0) }.joined(separator: " ")
+        append(tag: "TX-CMD", serviceUUID: "FFE0", characteristicUUID: "FFE1", message: label, hex: hex, byteCount: frame.count)
+        do {
+            try await ble.write(frame, kind: .waterCooler, useResponse: true)
+        } catch {
+            append(tag: "TX-ERR", serviceUUID: "FFE0", characteristicUUID: "FFE1", message: "\(label)失败：\(error.localizedDescription)")
+            return false
+        }
+        return await withCheckedContinuation { continuation in
+            resolvePendingAck(false)
+            pendingAckContinuation = continuation
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                self?.resolvePendingAck(false)
+            }
+        }
+    }
+
+    private func resolvePendingAck(_ ok: Bool) {
+        guard let cont = pendingAckContinuation else { return }
+        pendingAckContinuation = nil
+        cont.resume(returning: ok)
+    }
+
+    private func showToast(_ text: String) {
+        controlToast = text
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if self?.controlToast == text { self?.controlToast = nil }
+        }
     }
 
     /// 安全只读：重新读取水冷设备全部带 `.read` 属性的特征值，方便观察状态变化
@@ -176,6 +383,27 @@ final class WaterCoolerStore: ObservableObject {
             ascii: ascii,
             byteCount: data.count
         )
+
+        // 解码潘驴水冷 FFE0/FFE1 实时遥测与 "OK" 写入回执
+        if (serviceUUID == "FFE0" || characteristicUUID == "FFE1"), !data.isEmpty {
+            for event in decoder.feed(data) {
+                switch event {
+                case .writeAck:
+                    lastAckAt = now
+                    resolvePendingAck(true)
+                case .snapshot(let snap):
+                    temperatureC = snap.temperatureC
+                    outputPercent = snap.outputPercent
+                    if let mode = snap.mode { currentMode = mode }
+                    if let v = snap.startTempC { startTempC = v }
+                    if let v = snap.fullSpeedTempC { fullSpeedTempC = v }
+                    if let v = snap.stopTempC { stopTempC = v }
+                    if let v = snap.fixedSpeedPercent { fixedSpeedPercent = v }
+                    if let v = snap.initialSpeedPercent { initialSpeedPercent = v }
+                    if let rpm = snap.reportedRPM { reportedRPM = rpm }
+                }
+            }
+        }
     }
 
     func recordEvent(tag: String, message: String) {

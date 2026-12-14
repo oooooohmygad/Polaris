@@ -70,7 +70,7 @@ enum DeviceKind: String, CaseIterable, Identifiable {
         case .meterZX: return "XDWL 电量显示"
         case .meterBlueBabe: return "BlueBabe 电量计"
         case .meterDL: return "达锂电量计"
-        case .waterCooler: return "常驻蓝牙 · 全特征抓包与日志导出"
+        case .waterCooler: return "潘驴水冷 · 温度/输出/转速与四模式切换"
         }
     }
 

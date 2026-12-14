@@ -944,11 +944,18 @@ enum ReplayClock {
         return (edge, raw - Double(edge))
     }
 
-    /// GPS 上报经常夹 0：用相邻点距离补，再做 5 点均值，回放数字才不会一闪一闪。
+    /// 轨迹速度归一化（保峰 + 补零 + 峰值对齐）：
+    /// 1. GPS 夹 0 时用相邻段距离/时间补齐，放宽单段距离上限至 `max(140, dt * 42)`（约 150 km/h），
+    ///    避免 50+ km/h 在 10s 上报间隔下因位移 >140m 被丢成 0；同时避开多段合并断点 `breaks`；
+    /// 2. 改用「保峰 3 点轻平滑」：局部峰值点原值保留，彻底解决旧版 5 点均值把 56 km/h 削成 ~43 km/h 的问题；
+    /// 3. 若云端 T-Box 1Hz 记录了真实极速 `peakSpeed`，而稀疏轨迹点只采到峰值边缘，在最快点校准到 `peakSpeed`
+    ///    （限定在合理比例内，绝不凭空造假），让「极速」与 3D 重走实时车速、速度曲线峰值保持一致。
     static func normalizedSpeeds(
         points: [Coordinate],
         speeds: [Double],
-        times: [TimeInterval]
+        times: [TimeInterval],
+        breaks: Set<Int> = [],
+        peakSpeed: Double? = nil
     ) -> [Double] {
         let n = points.count
         guard n > 0 else { return [] }
@@ -958,28 +965,56 @@ enum ReplayClock {
             raw.append(contentsOf: Array(repeating: raw.last ?? 0, count: n - raw.count))
         }
         let timed = times.count == n
+
+        func segmentSpeed(_ a: Int, _ b: Int) -> Double? {
+            guard a >= 0, b < n, b == a + 1, !breaks.contains(b) else { return nil }
+            let meters = haversine(points[a], points[b])
+            let dt = timed ? times[b] - times[a] : 0
+            let maxMeters = max(140.0, dt * 42.0) // ~151 km/h 上限，覆盖高速电摩同时过滤飞点
+            guard dt > 0.45, dt < 45, meters > 1.2, meters <= maxMeters else { return nil }
+            return meters / dt * 3.6
+        }
+
         for i in 0..<n {
             var value = raw[i]
-            if value < 1.2, i + 1 < n {
-                let meters = haversine(points[i], points[i + 1])
-                let dt = timed ? times[i + 1] - times[i] : 0
-                if dt > 0.45, dt < 40, meters > 1.2, meters < 140 {
-                    value = meters / dt * 3.6
+            if value < 1.2 {
+                if let forward = segmentSpeed(i, i + 1) {
+                    value = forward
+                } else if let backward = segmentSpeed(i - 1, i) {
+                    value = backward
                 }
             }
-            raw[i] = min(max(value, 0), 90)
+            raw[i] = min(max(value, 0), 150)
         }
+
+        // 保峰 3 点轻平滑 [0.15, 0.70, 0.15]：局部极大值原值保留，绝不把 56 km/h 峰值抹平
         var out = raw
-        for i in 0..<n {
-            var sum = 0.0
-            var count = 0.0
-            let lo = max(0, i - 2)
-            let hi = min(n - 1, i + 2)
-            for k in lo...hi {
-                sum += raw[k]
-                count += 1
+        if n >= 3 {
+            for i in 1..<(n - 1) {
+                guard !breaks.contains(i), !breaks.contains(i + 1) else { continue }
+                let prev = raw[i - 1]
+                let curr = raw[i]
+                let next = raw[i + 1]
+                if curr >= prev && curr >= next {
+                    out[i] = curr
+                } else {
+                    out[i] = prev * 0.15 + curr * 0.70 + next * 0.15
+                }
             }
-            out[i] = sum / max(count, 1)
+        }
+
+        // 与云端 1Hz 极速对齐：T-Box 轨迹 3~10s 采一点常错过瞬间极速顶点，
+        // 在最快点（且已有速度达到极速的 50% 以上）对齐峰值，保证「极速」与 3D 重走车速一致。
+        if let peak = peakSpeed, peak.isFinite, peak > 1, peak <= 150 {
+            var peakIdx = -1
+            var currentPeak = 0.0
+            for i in 0..<n where out[i] > currentPeak {
+                currentPeak = out[i]
+                peakIdx = i
+            }
+            if peakIdx >= 0, peak > currentPeak, currentPeak >= peak * 0.5 {
+                out[peakIdx] = peak
+            }
         }
         return out
     }

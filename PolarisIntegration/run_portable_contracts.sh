@@ -62,3 +62,7 @@ swiftc -swift-version 5 Polaris/Core/Range/RangeLearner.swift PolarisIntegration
 # Multi-brand read-only charger protocols (Benfu, LXY, MLC-B, Yingmeng, HW Smart, CAN_v133).
 swiftc -swift-version 5 Polaris/Features/Device/BLE/MultiBrandChargerProtocols.swift PolarisIntegration/Tests/MultiBrandChargerTests.swift -o "$WORK/multi-brand-charger"
 "$WORK/multi-brand-charger"
+
+# Panlv water cooler Modbus RTU protocol (BLE FFE0/FFE1, CRC16-LE, 4 modes, fixed speed).
+swiftc -swift-version 5 Polaris/Features/Device/BLE/PanlvWaterCoolerProtocol.swift PolarisIntegration/Tests/PanlvWaterCoolerTests.swift -o "$WORK/panlv-water-cooler"
+"$WORK/panlv-water-cooler"

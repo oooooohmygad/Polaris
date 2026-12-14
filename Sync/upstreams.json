@@ -325,19 +325,16 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.0.8",
-      "build": 9,
-      "tag": "v1.0.8",
-      "name": "Polaris v1.0.8",
-      "ipa": "Polaris-1.0.8.ipa",
-      "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 9\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "version": "1.0.9",
+      "build": 10,
+      "tag": "v1.0.9",
+      "name": "Polaris v1.0.9",
+      "ipa": "Polaris-1.0.9.ipa",
+      "state": "ready",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 10\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "Fix CarPlay battery telemetry feed by preserving connected BMS/meter polling and extending freshness window",
-        "Remove duplicate controller settings card at bottom of controller overview",
-        "Remove 2.5km minimum threshold from dual-track range self-learning for immediate per-ride learning",
-        "Add vehicle power-gated, scenario-adaptive CarPlay and native dashboard reconnect with Back-exit detection and anti-freeze cooldown",
-        "Explicitly log LEN=0 for empty water cooler BLE packets"
+        "接入潘驴科技蓝牙水冷（FFE0/FFE1 Modbus RTU）：实时温度、当前输出百分比、平均转速（默认满速 17000 RPM 可校准）与温控/转把/玩家/定速四模式切换及定速滑块",
+        "修复骑行记录 3D 重走极速峰值被过度平滑导致与骑行摘要极速不匹配的问题"
       ]
     }
   },
