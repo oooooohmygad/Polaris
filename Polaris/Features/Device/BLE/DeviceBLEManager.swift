@@ -1481,7 +1481,6 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         case .shilanLight: preferred = "FFF2"
         case .charger:
             let brand = resolvedChargerBrand(session)
-            if brand.isPassive { return nil }
             guard let writeID = brand.writeID else { return nil }
             let isWritable: (CBCharacteristic) -> Bool = {
                 $0.properties.contains(.write) || $0.properties.contains(.writeWithoutResponse)

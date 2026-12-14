@@ -13,6 +13,8 @@ struct RangeLearningStatusCard: View {
     @State private var showBatterySpecSheet = false
     @State private var draftVoltageV: Double = 72
     @State private var draftCapacityAh: Double = 60
+    @State private var draftCapacityText: String = "60"
+    @State private var capacityInputError: String? = nil
 
     private var progress: RangeLearner.LearningProgress { service.progress }
     private var officialKm: Int { officialRangeKmOverride ?? service.officialRangeKm }
@@ -267,18 +269,33 @@ struct RangeLearningStatusCard: View {
         }
     }
 
+    private static func formatCapacityAh(_ ah: Double) -> String {
+        let rounded = (ah * 100).rounded() / 100
+        if abs(rounded - rounded.rounded()) < 0.005 {
+            return String(format: "%.0f", rounded)
+        }
+        if abs(rounded * 10 - (rounded * 10).rounded()) < 0.05 {
+            return String(format: "%.1f", rounded)
+        }
+        return String(format: "%.2f", rounded)
+    }
+
+    private static func formatVoltageV(_ v: Double) -> String {
+        abs(v - v.rounded()) < 0.05 ? String(format: "%.0f", v) : String(format: "%.1f", v)
+    }
+
     private var packSpecSubtitle: String {
         let whText = progress.estimatedPackWh.map { String(format: "%.0f Wh", $0) }
         switch progress.packEnergySource {
         case .manual(let v, let ah):
-            return String(format: "%.0fV · %.0fAh（%@）· 已手动覆盖", v, ah, whText ?? "--")
+            return "\(Self.formatVoltageV(v))V · \(Self.formatCapacityAh(ah))Ah（\(whText ?? "--")）· 已手动覆盖"
         case .bms(let v, let ah):
             if let v, let ah {
-                return String(format: "%.0fV · %.0fAh（%@）· 来自蓝牙保护板/计量模块", v, ah, whText ?? "--")
+                return "\(Self.formatVoltageV(v))V · \(Self.formatCapacityAh(ah))Ah（\(whText ?? "--")）· 来自蓝牙保护板/计量模块"
             }
             return "\(whText ?? "--") · 来自蓝牙保护板/计量模块"
         case .batterySettings(let v, let ah):
-            return String(format: "%.0fV · %.0fAh（%@）· 自动同步自电量源设置", v, ah, whText ?? "--")
+            return "\(Self.formatVoltageV(v))V · \(Self.formatCapacityAh(ah))Ah（\(whText ?? "--")）· 自动同步自电量源设置"
         case .cloudOrInferred:
             return "\(whText ?? "--") · 如改装锂电请点此设定实际电压与安时"
         case .unknown:
@@ -306,19 +323,43 @@ struct RangeLearningStatusCard: View {
             if let ah = service.profile.manualPackCapacityAh ?? service.profile.bmsPackCapacityAh {
                 draftCapacityAh = ah
             } else if let wh = progress.estimatedPackWh, wh >= 500 {
-                draftCapacityAh = max(10, min(200, (wh / draftVoltageV).rounded()))
+                draftCapacityAh = max(5, min(500, (wh / draftVoltageV * 10).rounded() / 10))
             } else {
                 draftCapacityAh = 60
             }
         }
+        draftCapacityText = Self.formatCapacityAh(draftCapacityAh)
+        capacityInputError = nil
+    }
+
+    private func parseDraftCapacityAh() -> Double? {
+        let normalized = draftCapacityText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "，", with: ".")
+            .replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(normalized), value.isFinite, (5.0...500.0).contains(value) else {
+            return nil
+        }
+        return (value * 100).rounded() / 100
     }
 
     private var batterySpecSheet: some View {
-        let totalWh = draftVoltageV * draftCapacityAh
+        let effectiveAh = parseDraftCapacityAh() ?? draftCapacityAh
+        let totalWh = draftVoltageV * effectiveAh
         let previewFullKm: Double? = {
             guard let whPerKm = progress.effectiveWhPerKm, whPerKm > 0 else { return nil }
             return totalWh / whPerKm
         }()
+        let sliderBinding = Binding<Double>(
+            get: { min(max(effectiveAh, 10), 250) },
+            set: { newVal in
+                let rounded = newVal.rounded()
+                draftCapacityAh = rounded
+                draftCapacityText = Self.formatCapacityAh(rounded)
+                capacityInputError = nil
+            }
+        )
+        let capacityPresets: [Double] = [20, 32, 45, 60, 80, 100, 120, 140]
 
         return NavigationStack {
             ScrollView(showsIndicators: false) {
@@ -352,26 +393,57 @@ struct RangeLearningStatusCard: View {
 
                     AppleCard(padding: 14) {
                         VStack(alignment: .leading, spacing: 10) {
-                            HStack {
+                            HStack(spacing: 10) {
                                 Text("电池容量")
                                     .font(Theme.headline)
                                     .foregroundStyle(Theme.label)
                                 Spacer()
-                                Text("\(Int(draftCapacityAh.rounded())) Ah")
-                                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Theme.brand)
+                                HStack(spacing: 6) {
+                                    TextField("如 116.9", text: $draftCapacityText)
+                                        .keyboardType(.decimalPad)
+                                        .multilineTextAlignment(.trailing)
+                                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Theme.brand)
+                                        .frame(width: 96)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        .onChange(of: draftCapacityText) { _, newValue in
+                                            let normalized = newValue
+                                                .trimmingCharacters(in: .whitespacesAndNewlines)
+                                                .replacingOccurrences(of: "，", with: ".")
+                                                .replacingOccurrences(of: ",", with: ".")
+                                            if let parsed = Double(normalized), parsed.isFinite, (5.0...500.0).contains(parsed) {
+                                                draftCapacityAh = (parsed * 100).rounded() / 100
+                                                capacityInputError = nil
+                                            }
+                                        }
+                                    Text("Ah")
+                                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                                        .foregroundStyle(Theme.secondary)
+                                }
                             }
-                            Slider(value: $draftCapacityAh, in: 10...200, step: 1)
+                            Text("支持自定义输入任意整数或小数（5 ~ 500 Ah，如 116.9、117、120、140）")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Theme.tertiary)
+                            if let capacityInputError {
+                                Text(capacityInputError)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(Theme.red)
+                            }
+                            Slider(value: sliderBinding, in: 10...250, step: 1)
                                 .tint(Theme.brand)
-                            HStack(spacing: 6) {
-                                ForEach([20.0, 32.0, 45.0, 60.0, 80.0, 100.0], id: \.self) { ah in
-                                    let selected = abs(draftCapacityAh - ah) < 0.5
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                                ForEach(capacityPresets, id: \.self) { ah in
+                                    let selected = abs(effectiveAh - ah) < 0.05
                                     Button {
                                         draftCapacityAh = ah
+                                        draftCapacityText = Self.formatCapacityAh(ah)
+                                        capacityInputError = nil
                                     } label: {
                                         Text("\(Int(ah))Ah")
-                                            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                                             .frame(maxWidth: .infinity)
                                             .frame(height: 30)
                                             .foregroundStyle(selected ? .white : Theme.label)
@@ -414,9 +486,14 @@ struct RangeLearningStatusCard: View {
                     }
 
                     Button {
+                        guard let parsedAh = parseDraftCapacityAh() else {
+                            capacityInputError = "请输入 5 ~ 500 之间的有效数字（支持小数，如 116.9）"
+                            return
+                        }
+                        draftCapacityAh = parsedAh
                         service.setManualBatterySpec(
                             voltageV: draftVoltageV,
-                            capacityAh: draftCapacityAh.rounded()
+                            capacityAh: parsedAh
                         )
                         showBatterySpecSheet = false
                     } label: {

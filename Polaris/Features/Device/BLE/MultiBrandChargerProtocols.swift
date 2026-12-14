@@ -1,20 +1,19 @@
 import CryptoKit
 import Foundation
 
-// MARK: - 多品牌充电器协议（蚂蚁完整读写 + 6 套只读遥测协议）
+// MARK: - 多品牌充电器协议（蚂蚁完整读写 + 富格快充实机协议 + 6 套只读遥测协议）
 //
-// 6 套只读协议来源与帧定义均按 https://dash.yuanjinride.com/ 协议验证站移植：
 // 1. 本富（benfu）         : FF01 / FF11 被动通知，20~64B，大端 V/100、I/100、温度、Ah/100
 // 2. 力芯源（lxy）         : FFF0 / FFF1 / FFF2，5E5E020406 轮询，XOR 校验，20B 0x84 帧 V/10、I/10、双温度
 // 3. 脉力诚 B（mlcB）      : FFE0 / FFE2 / FFE1，5E5E020406 轮询，XOR 校验，27B 0x84 帧 V/100、I/100
 // 4. 极冲 / 英盟（yingmeng）: Telink 1910/2b10/2b11，Modbus RTU CRC16-LE，先查版本 0x001A 再读 26/35/36 寄存器
 // 5. HW 智能（hwSmart）    : FFE1 / FFE2 / FFE3，LEN+CMD+SUM8，先 CMD 0x02(MD5大写密码) 再 CMD 0x06 读 49B Float32LE
 // 6. CAN_ / v133          : FFF0 / FFF1 被动通知，名称以 CAN_ 开头，25B 0xFA + 6×Float32LE(V/I/P)
-//
-// 安全边界：除蚂蚁充电机 3.0.2 外，新增 6 套协议均严格保持只读遥测，不拼接也不发送任何写控制命令。
+// 7. 富格快充（fullglow）   : 实机 HCI 抓包确认（FULLGLOW）：FFE0 / FFE1 72B 0xFE 被动遥测 + FFE2 20B EF47 写入（0xF4 设定电流）
 
 enum ChargerBrand: String, CaseIterable, Identifiable, Codable {
     case ant
+    case fullglow
     case benfu
     case lxy
     case mlcB
@@ -27,6 +26,7 @@ enum ChargerBrand: String, CaseIterable, Identifiable, Codable {
     var title: String {
         switch self {
         case .ant: return "蚂蚁充电机"
+        case .fullglow: return "富格快充"
         case .benfu: return "本富"
         case .lxy: return "力芯源"
         case .mlcB: return "脉力诚 B"
@@ -39,6 +39,7 @@ enum ChargerBrand: String, CaseIterable, Identifiable, Codable {
     var shortTitle: String {
         switch self {
         case .ant: return "蚂蚁"
+        case .fullglow: return "富格"
         case .benfu: return "本富"
         case .lxy: return "力芯源"
         case .mlcB: return "脉力诚B"
@@ -51,6 +52,7 @@ enum ChargerBrand: String, CaseIterable, Identifiable, Codable {
     var protocolSummary: String {
         switch self {
         case .ant: return "7E C1 协议 3.0.2 · 完整读写与控制"
+        case .fullglow: return "FFE0 72B 实时遥测 · 密码校验 + 压流与开关控制"
         case .benfu: return "FF01/FF11 被动实时通知 · 只读"
         case .lxy: return "FFF0 5E5E XOR 轮询 · 只读"
         case .mlcB: return "FFE0 5E5E 0x84 XOR 轮询 · 只读"
@@ -60,19 +62,19 @@ enum ChargerBrand: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// 只有蚂蚁充电机开放参数写入与控制，其余 6 款严格只读遥测
-    var isReadOnly: Bool { self != .ant }
+    /// 蚂蚁充电机与富格快充开放已验证写入，其余 6 款严格只读遥测
+    var isReadOnly: Bool { self != .ant && self != .fullglow }
 
-    /// 被动通知型充电器（无需发轮询帧）
-    var isPassive: Bool { self == .benfu || self == .canBluetooth }
+    /// 被动通知型充电器（无需发轮询帧；富格快充遥测被动上报，仅在连接握手与调参时写入）
+    var isPassive: Bool { self == .benfu || self == .canBluetooth || self == .fullglow }
 
     /// 是否需要设备密码鉴权（HW 智能充电器）
     var requiresCredential: Bool { self == .hwSmart }
 
-    /// 写入模式：新增主动轮询协议均要求带应答写入（writeWithResponse）
+    /// 写入模式：主动轮询与富格快充均要求带应答写入（writeWithResponse）
     var prefersWriteWithResponse: Bool {
         switch self {
-        case .lxy, .mlcB, .yingmeng, .hwSmart: return true
+        case .fullglow, .lxy, .mlcB, .yingmeng, .hwSmart: return true
         case .ant, .benfu, .canBluetooth: return false
         }
     }
@@ -81,6 +83,7 @@ enum ChargerBrand: String, CaseIterable, Identifiable, Codable {
     var serviceID: String? {
         switch self {
         case .ant: return nil
+        case .fullglow: return "FFE0"
         case .benfu: return "FF01"
         case .lxy: return "FFF0"
         case .mlcB: return "FFE0"
@@ -94,6 +97,7 @@ enum ChargerBrand: String, CaseIterable, Identifiable, Codable {
     var notifyID: String {
         switch self {
         case .ant: return "FFE1"
+        case .fullglow: return "FFE1"
         case .benfu: return "FF11"
         case .lxy: return "FFF1"
         case .mlcB: return "FFE2"
@@ -103,10 +107,11 @@ enum ChargerBrand: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// 优先写入特征 UUID（被动协议为 nil）
+    /// 优先写入特征 UUID（纯被动只读协议为 nil）
     var writeID: String? {
         switch self {
         case .ant: return "FFE1"
+        case .fullglow: return "FFE2"
         case .benfu: return nil
         case .lxy: return "FFF2"
         case .mlcB: return "FFE1"
@@ -144,6 +149,10 @@ enum ChargerBrand: String, CaseIterable, Identifiable, Codable {
         let upper = trimmed.uppercased()
         let services = Set(serviceUUIDs.map { $0.uppercased() })
 
+        // 富格快充（FULLGLOW 大炮充电器）
+        if upper.hasPrefix("FULLGLOW") || trimmed.contains("富格") {
+            return .fullglow
+        }
         // CAN_ / v133：严格区分大小写的 CAN_ 前缀
         if trimmed.hasPrefix("CAN_") { return .canBluetooth }
         // 本富：BF_Charger_ 或 FF01 服务
@@ -176,6 +185,81 @@ enum ChargerBrand: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+// MARK: - 富格快充（FULLGLOW）72B 实时遥测模型
+
+struct FullglowChargerTelemetry: Equatable {
+    var batteryConnected: Bool
+    var demandVoltage: Double
+    var demandCurrent: Double
+    /// 设备上报的 6 位 BCD 密码（bytes[7..9]，例如 90 43 58 -> "904358"）
+    var devicePassword: String
+    var outputStateCode: Int
+    var outputVoltage: Double
+    var outputCurrent: Double
+    var workTempC: Double
+    var inputStateCode: Int
+    var inputVoltage: Double
+    var inputCurrent: Double
+    var pfcBusVoltage: Double
+    var inputTempC: Double
+    var internalVoltage: Double
+    var minVoltage: Double
+    var maxVoltage: Double
+    var minCurrent: Double
+    var maxCurrent: Double
+    var chargedAh: Double
+    var uptimeMinutes: Int
+    /// 控制开关状态（均经实机抓包验证）
+    var autoShutdownOnFull: Bool       // byte[44]，cmd 0xE1（充满关机）
+    var nightMode: Bool                // byte[29]，cmd 0xF2（夜间模式）
+    var forceOutput: Bool              // byte[35]，cmd 0xF7（强制输出）
+    var chargingAnimationEnabled: Bool // byte[41]，cmd 0xFB（充电动图开关）
+    var rawHex: String
+
+    var outputPowerW: Double { outputVoltage * outputCurrent }
+
+    var outputStateText: String {
+        switch outputStateCode {
+        case 2: return "待机"
+        case 3: return "启动"
+        case 4: return "软启动"
+        case 5: return "充电中"
+        default: return "状态 \(outputStateCode)"
+        }
+    }
+
+    var inputStateText: String {
+        switch inputStateCode {
+        case 5: return "正常"
+        case 1: return "断开"
+        default: return "状态 \(inputStateCode)"
+        }
+    }
+
+    var inputSourceText: String {
+        inputStateCode == 5 ? "交流" : "--"
+    }
+
+    static let hardVoltageRange: ClosedRange<Double> = 66.0...101.0
+    static let hardCurrentRange: ClosedRange<Double> = 2.0...60.0
+
+    var validVoltageRange: ClosedRange<Double> {
+        let lo = (minVoltage >= Self.hardVoltageRange.lowerBound && minVoltage < maxVoltage)
+            ? minVoltage : Self.hardVoltageRange.lowerBound
+        let hi = (maxVoltage > lo && maxVoltage <= Self.hardVoltageRange.upperBound)
+            ? maxVoltage : Self.hardVoltageRange.upperBound
+        return lo...hi
+    }
+
+    var validCurrentRange: ClosedRange<Double> {
+        let lo = (minCurrent >= Self.hardCurrentRange.lowerBound && minCurrent < maxCurrent)
+            ? minCurrent : Self.hardCurrentRange.lowerBound
+        let hi = (maxCurrent > lo && maxCurrent <= Self.hardCurrentRange.upperBound)
+            ? maxCurrent : Self.hardCurrentRange.upperBound
+        return lo...hi
+    }
+}
+
 // MARK: - 通用只读遥测快照
 
 struct ChargerTelemetryReading: Equatable {
@@ -188,6 +272,7 @@ struct ChargerTelemetryReading: Equatable {
     var stateCode: Int?
     var detail: String = ""
     var rawHex: String = ""
+    var fullglow: FullglowChargerTelemetry? = nil
 
     var effectivePower: Double {
         if let power, power.isFinite { return power }
@@ -252,7 +337,7 @@ final class MultiBrandChargerSession {
 
     func nextPollRequest() -> (tag: String, data: Data)? {
         switch brand {
-        case .ant, .benfu, .canBluetooth:
+        case .ant, .fullglow, .benfu, .canBluetooth:
             return nil
         case .lxy:
             return ("lxy:realtime", Self.lxyQueryFrame)
@@ -298,6 +383,8 @@ final class MultiBrandChargerSession {
         switch brand {
         case .ant:
             return []
+        case .fullglow:
+            return feedFullglow(bytes)
         case .benfu:
             return decodeBenfu(bytes)
         case .canBluetooth:
@@ -650,10 +737,195 @@ final class MultiBrandChargerSession {
         ))]
     }
 
+    // MARK: - 7. 富格快充（FULLGLOW：FFE1 72B 0xFE 通知 + FFE2 20B EF47 写入）
+
+    private static let fullglowTxPrefix: [UInt8] = [0xEF, 0x47, 0x0F, 0x0F, 0x06, 0x0F, 0x19, 0x19]
+    private static let fullglowTxTrailer: [UInt8] = [0x74, 0x34, 0x59, 0x57, 0x21, 0x5C, 0xDD, 0x3A, 0x16]
+
+    /// 构造富格快充 20 字节写入帧（经实机 HCI 抓包确认，通过 FFE2 带应答写入）
+    static func fullglowCommandFrame(command: UInt8, rawValue: UInt16) -> Data {
+        var bytes = fullglowTxPrefix
+        bytes.append(command)
+        bytes.append(UInt8((rawValue >> 8) & 0xFF))
+        bytes.append(UInt8(rawValue & 0xFF))
+        bytes.append(contentsOf: fullglowTxTrailer)
+        return Data(bytes)
+    }
+
+    /// 连接后自动初始化握手帧（实机抓包：cmd 0xEB, val 0x0000）
+    static func fullglowHandshakeFrame() -> Data {
+        fullglowCommandFrame(command: 0xEB, rawValue: 0x0000)
+    }
+
+    /// 鉴权/解锁确认帧（实机抓包：cmd 0x02, val 0x0001）
+    static func fullglowUnlockFrame() -> Data {
+        fullglowCommandFrame(command: 0x02, rawValue: 0x0001)
+    }
+
+    /// 设定需求电压（实机 3 次抓包验证：cmd 0xF3, val = round(V × 100)，硬限制 66~101V）
+    static func fullglowSetVoltageFrame(
+        volts: Double,
+        allowedRange: ClosedRange<Double> = FullglowChargerTelemetry.hardVoltageRange
+    ) -> Data? {
+        guard volts.isFinite,
+              FullglowChargerTelemetry.hardVoltageRange.contains(volts),
+              allowedRange.contains(volts) else { return nil }
+        let raw = UInt16(max(0, min(65535, Int((volts * 100.0).rounded()))))
+        return fullglowCommandFrame(command: 0xF3, rawValue: raw)
+    }
+
+    /// 设定需求电流（实机 4 次抓包验证：cmd 0xF4, val = round(A × 100)，硬限制 2~60A）
+    static func fullglowSetCurrentFrame(
+        amps: Double,
+        allowedRange: ClosedRange<Double> = FullglowChargerTelemetry.hardCurrentRange
+    ) -> Data? {
+        guard amps.isFinite,
+              FullglowChargerTelemetry.hardCurrentRange.contains(amps),
+              allowedRange.contains(amps) else { return nil }
+        let raw = UInt16(max(0, min(65535, Int((amps * 100.0).rounded()))))
+        return fullglowCommandFrame(command: 0xF4, rawValue: raw)
+    }
+
+    /// 充满关机开关（实机抓包验证：cmd 0xE1, 0=关 / 1=开，回显 byte[44]）
+    static func fullglowSetAutoShutdownFrame(_ enabled: Bool) -> Data {
+        fullglowCommandFrame(command: 0xE1, rawValue: enabled ? 1 : 0)
+    }
+
+    /// 夜间模式开关（实机抓包验证：cmd 0xF2, 0=关 / 1=开，回显 byte[29]）
+    static func fullglowSetNightModeFrame(_ enabled: Bool) -> Data {
+        fullglowCommandFrame(command: 0xF2, rawValue: enabled ? 1 : 0)
+    }
+
+    /// 强制输出开关（实机抓包验证：cmd 0xF7, 0=关 / 1=开，回显 byte[35]）
+    static func fullglowSetForceOutputFrame(_ enabled: Bool) -> Data {
+        fullglowCommandFrame(command: 0xF7, rawValue: enabled ? 1 : 0)
+    }
+
+    /// 充电动图开关（实机抓包验证：cmd 0xFB, 0=关 / 1=开，回显 byte[41]）
+    static func fullglowSetChargingAnimationFrame(_ enabled: Bool) -> Data {
+        fullglowCommandFrame(command: 0xFB, rawValue: enabled ? 1 : 0)
+    }
+
+    private func feedFullglow(_ bytes: [UInt8]) -> [MultiBrandChargerEvent] {
+        // 忽略设备周期穿插的 9 字节名称心跳帧 "FULLGLOW\0"
+        if bytes.count == 9, bytes.prefix(8).elementsEqual(Array("FULLGLOW".utf8)) {
+            return []
+        }
+        // 完整单包 72B 0xFE 帧直接解码，避免缓冲残留干扰
+        if bytes.count == 72, bytes[0] == 0xFE {
+            streamBuffer.removeAll()
+            return decodeFullglowFrame(bytes)
+        }
+        // 兼容低 MTU 分片重组
+        var events: [MultiBrandChargerEvent] = []
+        streamBuffer.append(contentsOf: bytes)
+        if streamBuffer.count > 256 {
+            streamBuffer.removeAll()
+            return [.diagnostic("富格快充接收缓冲溢出已重置")]
+        }
+        while !streamBuffer.isEmpty {
+            if streamBuffer[0] != 0xFE {
+                streamBuffer.removeFirst()
+                continue
+            }
+            guard streamBuffer.count >= 72 else { break }
+            let frame = Array(streamBuffer.prefix(72))
+            streamBuffer.removeFirst(72)
+            events.append(contentsOf: decodeFullglowFrame(frame))
+        }
+        return events
+    }
+
+    private func decodeFullglowFrame(_ bytes: [UInt8]) -> [MultiBrandChargerEvent] {
+        guard bytes.count == 72, bytes[0] == 0xFE else {
+            return [.diagnostic("富格快充帧头或长度无效（\(bytes.count)B）")]
+        }
+        let batteryConnected = bytes[1] != 0
+        let demandVoltage = Double(Self.u16BE(bytes, 3)) / 100.0
+        let demandCurrent = Double(Self.u16BE(bytes, 5)) / 100.0
+        let devicePassword = String(format: "%02X%02X%02X", bytes[7], bytes[8], bytes[9])
+        let outputStateCode = Int(bytes[10])
+        let outputVoltage = Double(Self.u16BE(bytes, 11)) / 100.0
+        let outputCurrent = Double(Self.u16BE(bytes, 13)) / 100.0
+        let workTempC = Double(Int(bytes[15]) - 40)
+        let inputStateCode = Int(bytes[16])
+        let inputVoltage = Double(Self.u16BE(bytes, 17)) / 10.0
+        let inputCurrent = Double(Self.u16BE(bytes, 19)) / 10.0
+        let pfcBusVoltage = Double(Self.u16BE(bytes, 21))
+        let inputTempC = Double(Int(bytes[23]) - 40)
+        let uptimeMinutes = Int(Self.u16BE(bytes, 27))
+        let nightMode = bytes[29] != 0
+        let internalVoltage = Double(Self.u16BE(bytes, 31)) / 100.0
+        let forceOutput = bytes[35] != 0
+        let chargingAnimationEnabled = bytes[41] != 0
+        let autoShutdownOnFull = bytes[44] != 0
+        let minVoltage = Double(Self.u16BE(bytes, 47)) / 100.0
+        let maxVoltage = Double(Self.u16BE(bytes, 49)) / 100.0
+        let minCurrent = Double(Self.u16BE(bytes, 51)) / 100.0
+        let maxCurrent = Double(Self.u16BE(bytes, 53)) / 100.0
+        let chargedAh = Double(Self.u32BE(bytes, 60)) / 100.0
+
+        guard (0...250).contains(outputVoltage),
+              (0...300).contains(outputCurrent),
+              (0...400).contains(inputVoltage),
+              (-40...150).contains(workTempC),
+              (-40...150).contains(inputTempC) else {
+            return [.diagnostic("富格快充遥测超出合理范围")]
+        }
+
+        let fg = FullglowChargerTelemetry(
+            batteryConnected: batteryConnected,
+            demandVoltage: demandVoltage,
+            demandCurrent: demandCurrent,
+            devicePassword: devicePassword,
+            outputStateCode: outputStateCode,
+            outputVoltage: outputVoltage,
+            outputCurrent: outputCurrent,
+            workTempC: workTempC,
+            inputStateCode: inputStateCode,
+            inputVoltage: inputVoltage,
+            inputCurrent: inputCurrent,
+            pfcBusVoltage: pfcBusVoltage,
+            inputTempC: inputTempC,
+            internalVoltage: internalVoltage,
+            minVoltage: minVoltage,
+            maxVoltage: maxVoltage,
+            minCurrent: minCurrent,
+            maxCurrent: maxCurrent,
+            chargedAh: chargedAh,
+            uptimeMinutes: uptimeMinutes,
+            autoShutdownOnFull: autoShutdownOnFull,
+            nightMode: nightMode,
+            forceOutput: forceOutput,
+            chargingAnimationEnabled: chargingAnimationEnabled,
+            rawHex: Self.hex(bytes)
+        )
+        let detail = "\(fg.outputStateText) · 设定 \(String(format: "%.1fV / %.1fA", demandVoltage, demandCurrent)) · 输入 \(String(format: "%.1fV", inputVoltage))"
+        return [.telemetry(ChargerTelemetryReading(
+            brand: .fullglow,
+            voltage: outputVoltage,
+            current: outputCurrent,
+            power: fg.outputPowerW,
+            temperatures: [workTempC, inputTempC],
+            chargedAh: chargedAh,
+            stateCode: outputStateCode,
+            detail: detail,
+            rawHex: fg.rawHex,
+            fullglow: fg
+        ))]
+    }
+
     // MARK: - 字节工具
 
     static func u16BE(_ b: [UInt8], _ offset: Int) -> UInt16 {
         (UInt16(b[offset]) << 8) | UInt16(b[offset + 1])
+    }
+
+    static func u32BE(_ b: [UInt8], _ offset: Int) -> UInt32 {
+        (UInt32(b[offset]) << 24)
+            | (UInt32(b[offset + 1]) << 16)
+            | (UInt32(b[offset + 2]) << 8)
+            | UInt32(b[offset + 3])
     }
 
     static func i16BE(_ b: [UInt8], _ offset: Int) -> Int16 {

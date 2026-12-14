@@ -63,7 +63,7 @@ enum DeviceKind: String, CaseIterable, Identifiable {
         switch self {
         case .bms: return "蚂蚁 / 彦阳 / 极空 / 嘉佰达 / 达锂 / 黄金锂电"
         case .shilanLight: return "石栏协议"
-        case .charger: return "蚂蚁 / 本富 / 力芯源 / 脉力诚 / 极冲·英盟 / HW / CAN_"
+        case .charger: return "蚂蚁、富格等多品牌充电机"
         case .dianjingMeter: return "点睛仪表"
         case .lamp: return "日行灯"
         case .dashcam: return "WiFi 直连"

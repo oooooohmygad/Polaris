@@ -111,6 +111,15 @@ struct ChargerRealtime {
         if let state = reading.stateCode {
             snapshot.values["workingStatusRead"] = Double(state)
         }
+        if let fg = reading.fullglow {
+            snapshot.values["inputVoltageRead"] = fg.inputVoltage
+            snapshot.values["inputCurrentRead"] = fg.inputCurrent
+            snapshot.values["inputPowerRead"] = fg.inputVoltage * fg.inputCurrent
+            snapshot.values["busVoltageRead"] = fg.pfcBusVoltage
+            snapshot.values["portVoltageRead"] = fg.internalVoltage
+            snapshot.values["requestVoltageRead"] = fg.demandVoltage
+            snapshot.values["requestCurrentRead"] = fg.demandCurrent
+        }
         snapshot.rawHex = reading.rawHex
         snapshot.parsed = true
         snapshot.updatedAt = Date()
@@ -184,6 +193,7 @@ struct ChargerStageSettings {
 final class ChargerStore: ObservableObject {
     private static let selectedBrandKey = "device.charger.selectedBrand"
     private static let hwCredentialKey = "device.charger.hwCredential"
+    private static let fullglowPasswordKey = "device.charger.fullglowPassword"
 
     /// 当前启用的充电机协议品牌（默认蚂蚁，连接时按设备品牌同步，也可手动切换）
     @Published var activeBrand: ChargerBrand = {
@@ -207,7 +217,22 @@ final class ChargerStore: ObservableObject {
             multiSession?.setCredential(hwCredential)
         }
     }
+    /// 富格快充（FULLGLOW）本地记忆的 6 位设备密码（与设备 72B 帧 bytes[7..9] BCD 密码比对，校验通过后自动记住免重输）
+    @Published var fullglowPassword: String = UserDefaults.standard.string(forKey: "device.charger.fullglowPassword") ?? "" {
+        didSet {
+            UserDefaults.standard.set(fullglowPassword, forKey: Self.fullglowPasswordKey)
+        }
+    }
+    @Published private(set) var fullglowPasswordError: String? = nil
     @Published private(set) var multiReading: ChargerTelemetryReading?
+    /// 富格快充（FULLGLOW）专属 72B 实时遥测快照
+    var fullglow: FullglowChargerTelemetry? { multiReading?.fullglow }
+    /// 富格快充控制是否已通过密码校验（密码全 0 表示未设密；已设密须与设备帧 bytes[7..9] 一致）
+    var isFullglowUnlocked: Bool {
+        guard let fg = fullglow else { return false }
+        if fg.devicePassword == "000000" { return true }
+        return fullglowPassword == fg.devicePassword
+    }
     @Published private(set) var brandStatusText = ""
     @Published private(set) var realtime: ChargerRealtime?
     @Published private(set) var powerSettings: ChargerPowerSettings?
@@ -244,6 +269,7 @@ final class ChargerStore: ObservableObject {
 
     private let decoder = ChargerFrameDecoder()
     private var multiSession: MultiBrandChargerSession?
+    private var fullglowHandshakeSent = false
     private weak var ble: DeviceBLEManager?
     private let pollLoop = DevicePollLoop()
     /// 待接收的设置块（发送顺序对应，ack 0x12 时按 key 归位）
@@ -289,13 +315,16 @@ final class ChargerStore: ObservableObject {
     private func rebuildBrandSession() {
         realtime = nil
         multiReading = nil
+        fullglowHandshakeSent = false
         lastAck = ""
         if activeBrand == .ant {
             multiSession = nil
             brandStatusText = ""
         } else {
             multiSession = MultiBrandChargerSession(brand: activeBrand, credential: hwCredential)
-            if activeBrand.isPassive {
+            if activeBrand == .fullglow {
+                brandStatusText = "富格快充被动监听中 · 支持需求电流设定"
+            } else if activeBrand.isPassive {
                 brandStatusText = "被动监听中 · 等待设备主动上报"
             } else if activeBrand.requiresCredential && hwCredential.isEmpty {
                 brandStatusText = "请先输入 HW 智能设备密码以发起只读鉴权"
@@ -309,10 +338,17 @@ final class ChargerStore: ObservableObject {
         ble?.unregisterDataHandler("charger")
         pollLoop.stop()
         isPolling = false
+        fullglowHandshakeSent = false
     }
 
     func startPolling() {
         isPolling = true
+        if activeBrand == .fullglow {
+            pollLoop.stop()
+            brandStatusText = "富格快充实时监听中"
+            Task { [weak self] in await self?.sendFullglowHandshakeIfNeeded() }
+            return
+        }
         if activeBrand.isPassive {
             pollLoop.stop()
             brandStatusText = "被动监听中 · 零发送只读"
@@ -388,6 +424,138 @@ final class ChargerStore: ObservableObject {
         multiSession?.setCredential(hwCredential)
         brandStatusText = "正在校验密码…"
         await pollOnce()
+    }
+
+    /// 富格快充（FULLGLOW）：校验 6 位设备密码（匹配 72B 帧 bytes[7..9] BCD 密码），通过后本机持久化记住
+    @discardableResult
+    func verifyFullglowPassword(_ input: String) -> Bool {
+        let cleaned = input.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard let fg = fullglow else {
+            fullglowPasswordError = "请等待设备上报实时数据后再校验"
+            return false
+        }
+        guard cleaned == fg.devicePassword else {
+            fullglowPasswordError = "密码不正确，请检查设备密码"
+            controlToast = "密码错误"
+            return false
+        }
+        fullglowPassword = cleaned
+        fullglowPasswordError = nil
+        controlToast = "密码验证通过，已解锁控制"
+        Task { [weak self] in await self?.sendFullglowUnlockConfirm() }
+        return true
+    }
+
+    /// 富格快充（FULLGLOW）：发送已实机抓包验证的初始化握手帧（0xEB）
+    func sendFullglowHandshakeIfNeeded() async {
+        guard activeBrand == .fullglow, !fullglowHandshakeSent,
+              let ble, ble.isConnected(.charger) else { return }
+        fullglowHandshakeSent = true
+        do {
+            let initFrame = MultiBrandChargerSession.fullglowHandshakeFrame()
+            try await ble.write(initFrame, kind: .charger, useResponse: true)
+            appendLog("富格握手 [0xEB]：\(initFrame.hexString)")
+        } catch {
+            fullglowHandshakeSent = false
+            appendLog("富格握手失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func sendFullglowUnlockConfirm() async {
+        guard activeBrand == .fullglow, let ble, ble.isConnected(.charger) else { return }
+        await sendFullglowHandshakeIfNeeded()
+        do {
+            let unlockFrame = MultiBrandChargerSession.fullglowUnlockFrame()
+            try await ble.write(unlockFrame, kind: .charger, useResponse: true)
+            appendLog("富格解锁确认 [0x02]：\(unlockFrame.hexString)")
+        } catch {
+            appendLog("富格解锁确认失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func writeFullglowFrame(_ frame: Data, tag: String, successToast: String) async {
+        guard activeBrand == .fullglow else { return }
+        guard let ble, ble.isConnected(.charger) else {
+            controlToast = "请先连接富格快充"
+            return
+        }
+        guard isFullglowUnlocked else {
+            controlToast = "请先输入设备密码解锁控制"
+            return
+        }
+        await sendFullglowHandshakeIfNeeded()
+        do {
+            try await ble.write(frame, kind: .charger, useResponse: true)
+            controlToast = successToast
+            appendLog("富格写入 [\(tag)]：\(frame.hexString)")
+        } catch {
+            controlToast = "\(tag)失败：\(error.localizedDescription)"
+            appendLog("富格写入失败 [\(tag)]：\(error.localizedDescription)")
+        }
+    }
+
+    /// 富格快充（FULLGLOW）：设定需求电压（实机抓包验证：FFE2 cmd 0xF3, val = round(V × 100)）
+    func setFullglowVoltage(_ volts: Double) async {
+        let range = fullglow?.validVoltageRange ?? (66.0...101.0)
+        guard let frame = MultiBrandChargerSession.fullglowSetVoltageFrame(volts: volts, allowedRange: range) else {
+            controlToast = String(format: "电压须在 %.0f ~ %.0f V 之间", range.lowerBound, range.upperBound)
+            return
+        }
+        await writeFullglowFrame(
+            frame,
+            tag: String(format: "0xF3 %.2fV", volts),
+            successToast: String(format: "已设定需求电压 %.1f V", volts)
+        )
+    }
+
+    /// 富格快充（FULLGLOW）：设定需求电流（实机抓包验证：FFE2 cmd 0xF4, val = round(A × 100)）
+    func setFullglowCurrent(_ amps: Double) async {
+        let range = fullglow?.validCurrentRange ?? (2.0...60.0)
+        guard let frame = MultiBrandChargerSession.fullglowSetCurrentFrame(amps: amps, allowedRange: range) else {
+            controlToast = String(format: "电流须在 %.0f ~ %.0f A 之间", range.lowerBound, range.upperBound)
+            return
+        }
+        await writeFullglowFrame(
+            frame,
+            tag: String(format: "0xF4 %.2fA", amps),
+            successToast: String(format: "已设定需求电流 %.1f A", amps)
+        )
+    }
+
+    /// 富格快充：充满关机（cmd 0xE1）
+    func setFullglowAutoShutdown(_ enabled: Bool) async {
+        await writeFullglowFrame(
+            MultiBrandChargerSession.fullglowSetAutoShutdownFrame(enabled),
+            tag: "0xE1 充满关机=\(enabled ? 1 : 0)",
+            successToast: enabled ? "已开启充满关机" : "已关闭充满关机"
+        )
+    }
+
+    /// 富格快充：夜间模式（cmd 0xF2）
+    func setFullglowNightMode(_ enabled: Bool) async {
+        await writeFullglowFrame(
+            MultiBrandChargerSession.fullglowSetNightModeFrame(enabled),
+            tag: "0xF2 夜间模式=\(enabled ? 1 : 0)",
+            successToast: enabled ? "已开启夜间模式" : "已关闭夜间模式"
+        )
+    }
+
+    /// 富格快充：强制输出（cmd 0xF7）
+    func setFullglowForceOutput(_ enabled: Bool) async {
+        await writeFullglowFrame(
+            MultiBrandChargerSession.fullglowSetForceOutputFrame(enabled),
+            tag: "0xF7 强制输出=\(enabled ? 1 : 0)",
+            successToast: enabled ? "已开启强制输出" : "已关闭强制输出"
+        )
+    }
+
+    /// 富格快充：充电动图开关（cmd 0xFB，回显 byte[41]）
+    func setFullglowChargingAnimation(_ enabled: Bool) async {
+        await writeFullglowFrame(
+            MultiBrandChargerSession.fullglowSetChargingAnimationFrame(enabled),
+            tag: "0xFB 充电动图=\(enabled ? 1 : 0)",
+            successToast: enabled ? "已开启充电动图" : "已关闭充电动图"
+        )
     }
 
     // MARK: - 帧分发
