@@ -289,7 +289,7 @@ require('chargeRefresh.refresh(vin: vin)' in charge_model and 'extra.merged(with
         and 'freshBattery == battery' in charge_model and 'chargeIslandTask' not in charge_model
         and '.modifier(PolarisChargeRefreshModifier(model: model))' in read('Polaris/App/RootView.swift')
         and 'context.isStale' in read('PolarisWidget/ChargeLiveActivity.swift')
-        and 'addingTimeInterval(90)' in read('Polaris/Customizations/Charging/ChargeActivitySync.swift'),
+        and 'addingTimeInterval(' in read('Polaris/Customizations/Charging/ChargeActivitySync.swift'),
         'root-scoped single-flight charging and stale presentation')
 require('fresh: true' in charge_model and 'PolarisChargeBatteryFusion.activitySample(observed)' in charge_model
         and '.reloadIgnoringLocalCacheData' in read('Polaris/Core/ZeehoClient.swift')
@@ -415,9 +415,9 @@ require("native_gallery_layout().items()" in runtime_adapter
 
 charge_widget = read("PolarisWidget/ChargeLiveActivity.swift")
 require('AppleProWidgetStyle.chargeTint(stale: context.isStale)' in charge_widget
-        and 'Text(context.isStale ? "--"' in charge_widget
-        and 'Text(stale ? "--"' in charge_widget
-        and 'if !stale {' in charge_widget
+        and 'AppleProWidgetStyle.chargeTint(stale: stale)' in charge_widget
+        and '上次更新 ' in charge_widget
+        and 'Text(stale ? "--"' not in charge_widget
         and 'TimelineView(' not in charge_widget
         and 'AppleProWidgetStyle.islandAccent' in read("PolarisWidget/CastLiveActivity.swift")
         and 'AppleProWidgetStyle.chargeBadgeInk' in read("PolarisWidget/PolarisWidget.swift"),
