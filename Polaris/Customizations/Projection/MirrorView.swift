@@ -26,12 +26,14 @@ struct MirrorView: View {
     @State var showVehicleModelPicker = false
     /// 自动投屏看护任务：App 前台时周期检测是否连上已存 Wi-Fi
     @State private var autoStartTask: Task<Void, Never>?
-    /// 车机断电/离车重连时的稳定起始时刻、离网确认、退避重试计数与下次允许重连时刻
+    /// 车机断电/离车重连时的 10930 端口就绪时刻、退避重试计数与下次允许重连时刻
     @State private var dashReconnectSubnetSince: TimeInterval?
     @State private var dashReconnectSawOffline = false
-    @State private var dashReconnectSawPowerOff = false
+    @State private var dashReconnectSawPortDown = false
     @State private var dashReconnectAttempts = 0
     @State private var dashReconnectNextRetryAt: TimeInterval = 0
+    @State private var dashReconnectLastProbeAt: TimeInterval = 0
+    @State private var dashReconnectProbing = false
     @State private var mirrorStartTask: Task<Void, Never>?
     /// 调试模式（全局开关在「我的」右上角瓢虫图标）：开了才显示运行日志入口
     @ObservedObject var debugMode = DebugModeStore.shared
@@ -101,6 +103,12 @@ struct MirrorView: View {
                 store.recheckIdentity()
                 overlaySource.synchronizeEnabled()
                 bmsOverlayCustom = BMSOverlayConfig.customPoint != nil
+                if !controller.phase.isRunning,
+                   !controller.shouldAutoResumeAfterReconnect,
+                   ProjectionSessionGate.shared.owner == nil,
+                   ProjectionResumePolicy.loadIntent(for: .carPlay) != nil {
+                    controller.armPersistedAutoResume()
+                }
                 startAutoStartWatcherIfNeeded()
             }
             .onDisappear {
@@ -168,7 +176,8 @@ struct MirrorView: View {
             }
             .onChange(of: controller.shouldAutoResumeAfterReconnect) { _, pending in
                 dashReconnectSubnetSince = nil
-                dashReconnectSawPowerOff = false
+                dashReconnectSawPortDown = false
+                dashReconnectLastProbeAt = 0
                 if pending {
                     dashReconnectSawOffline = !CPUserFacing.onDashboardSubnet(store.dashboardIP)
                     dashReconnectAttempts = 0
@@ -239,53 +248,58 @@ struct MirrorView: View {
         guard model.isLoggedIn, scenePhase == .active, !runningChecks, mirrorStartTask == nil else { return }
         guard ProjectionSessionGate.shared.owner == nil else { return }
         if controller.shouldAutoResumeAfterReconnect, !controller.phase.isRunning {
-            VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.5)
-            let power = VehiclePowerMonitor.shared.freshState()
             let onDashNet = CPUserFacing.onDashboardSubnet(store.dashboardIP) || store.isOnSavedWiFi
             if !onDashNet {
                 dashReconnectSawOffline = true
-                if power == .poweredOff { dashReconnectSawPowerOff = true }
                 dashReconnectSubnetSince = nil
                 dashReconnectAttempts = 0
                 dashReconnectNextRetryAt = 0
+                dashReconnectLastProbeAt = 0
                 return
             }
-            // 仅在热点尚未断开时尊重云端关机态；一旦经历过「热点断开 → 重连回车机 Wi-Fi」，
-            // 不再被滞后的云端已关机状态死锁。
-            if power == .poweredOff && !dashReconnectSawOffline {
-                dashReconnectSawPowerOff = true
-                dashReconnectSubnetSince = nil
-                return
-            }
-            guard dashReconnectAttempts < 6 else { return }
             let now = ProcessInfo.processInfo.systemUptime
-            guard now >= dashReconnectNextRetryAt else { return }
-            let settleSec: TimeInterval = {
-                if power == .poweredOn { return dashReconnectSawPowerOff ? 5 : 3 }
-                return 6
-            }()
+            guard now >= dashReconnectNextRetryAt, !dashReconnectProbing else { return }
+            let dropAt = controller.lastAutoResumeDropUptime
+            let oldSessionReadyAt = dropAt > 0 ? dropAt + ProjectionResumePolicy.oldSessionCooldownSec : now
+            guard now >= oldSessionReadyAt else { return }
+
+            // 统一由纯 TCP 10930 轻探活判定车机是否真正开机就绪，不被滞后云端状态或 Wi-Fi 常驻锁死
+            let elapsed = dropAt > 0 ? max(0, now - dropAt) : 0
+            let probeGap = ProjectionResumePolicy.probeIntervalSec(elapsedSinceDrop: elapsed)
             if dashReconnectSubnetSince == nil {
-                dashReconnectSubnetSince = now
-                controller.appendLog(power == .poweredOn
-                    ? (dashReconnectSawPowerOff
-                        ? "车辆已开机并连回车机 Wi-Fi，\(Int(settleSec)) 秒后自动恢复投屏"
-                        : "已回到车机旁（车辆在线），\(Int(settleSec)) 秒后快速恢复投屏")
-                    : (power == .poweredOff
-                        ? "车机热点已重新上线（云端车况同步延迟），等待 \(Int(settleSec)) 秒后自动恢复投屏"
-                        : "车机热点已回连（车况未知），等待 \(Int(settleSec)) 秒后恢复投屏"))
+                guard dashReconnectLastProbeAt == 0 || now - dashReconnectLastProbeAt >= probeGap else { return }
+                dashReconnectLastProbeAt = now
+                dashReconnectProbing = true
+                let targetIP = store.dashboardIP
+                Task { @MainActor in
+                    let reachable = await ProjectionResumePolicy.probeTCPPort(
+                        host: targetIP,
+                        port: ProjectionResumePolicy.defaultDashboardPort,
+                        timeoutSec: 1.5
+                    )
+                    dashReconnectProbing = false
+                    guard controller.shouldAutoResumeAfterReconnect, !controller.phase.isRunning else { return }
+                    if !reachable {
+                        dashReconnectSawPortDown = true
+                        dashReconnectSubnetSince = nil
+                        dashReconnectAttempts = 0
+                        return
+                    }
+                    let readyNow = ProcessInfo.processInfo.systemUptime
+                    dashReconnectSubnetSince = readyNow
+                    let settle = ProjectionResumePolicy.settleAfterPortReadySec(sawPortDown: dashReconnectSawPortDown)
+                    controller.appendLog("车机 10930 服务已就绪，\(Int(settle)) 秒后自动恢复 CarPlay 与仪表投屏")
+                }
                 return
             }
-            // 动态扣减旧会话剩余冷却（上限 11s）：离开 ≥11s 回来只需等 3s/5s/6s
-            let dropAt = controller.lastAutoResumeDropUptime
-            let oldSessionReadyAt = dropAt > 0 ? dropAt + 11 : now
-            let readyAt = max(oldSessionReadyAt, (dashReconnectSubnetSince ?? now) + settleSec)
-            guard now >= readyAt else { return }
+
+            let settleSec = ProjectionResumePolicy.settleAfterPortReadySec(sawPortDown: dashReconnectSawPortDown)
+            guard now >= (dashReconnectSubnetSince ?? now) + settleSec else { return }
             dashReconnectAttempts += 1
-            let backoffSchedule: [TimeInterval] = [8, 10, 12, 15, 20]
-            let backoff = backoffSchedule[min(dashReconnectAttempts - 1, backoffSchedule.count - 1)]
+            let backoff = ProjectionResumePolicy.handshakeRetryBackoffSec(attempt: dashReconnectAttempts)
             dashReconnectNextRetryAt = now + backoff
             dashReconnectSubnetSince = nil
-            controller.appendLog("车机热点已就绪，发起第 \(dashReconnectAttempts)/6 次自动恢复 CarPlay 与仪表投屏")
+            controller.appendLog("10930 已就绪，发起第 \(dashReconnectAttempts) 次自动恢复 CarPlay 与仪表投屏")
             startMirror(automatic: true)
             return
         }
@@ -681,7 +695,8 @@ struct MirrorView: View {
             dashReconnectAttempts = 0
             dashReconnectNextRetryAt = 0
             dashReconnectSawOffline = false
-            dashReconnectSawPowerOff = false
+            dashReconnectSawPortDown = false
+            dashReconnectLastProbeAt = 0
         default:
             break
         }
@@ -746,7 +761,9 @@ struct MirrorView: View {
                 dashReconnectAttempts = 0
                 dashReconnectNextRetryAt = 0
                 dashReconnectSawOffline = false
-                dashReconnectSawPowerOff = false
+                dashReconnectSawPortDown = false
+                dashReconnectLastProbeAt = 0
+                ProjectionResumePolicy.clearIntent(onlyIfMode: .carPlay)
                 store.noteUserStoppedMirror()
                 controller.stop()
             } else {

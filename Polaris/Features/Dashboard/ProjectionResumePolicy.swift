@@ -1,0 +1,187 @@
+import Foundation
+#if canImport(Network)
+import Network
+#endif
+
+/// 投屏三场景自动续投的纯策略、持久化意图与轻量 10930 端口探活。
+///
+/// 覆盖三大真实场景与两个退出边界：
+/// - 场景 1（人没离开、热点常驻、车机关机→开机）：不依赖 Wi-Fi 断联或滞后云端状态，用纯 TCP 10930 轻探活判断开机就绪；
+/// - 场景 2（人走远超 90 秒 / App 重启）：超 90 秒停保活省电并持久化续投意图（4 小时有效），回来进 App 自动续投；
+/// - 场景 3（车没关机、人短走开 <90 秒买水回来）：保留 90 秒短保活窗，锁屏揣兜回来 2～3 秒直接自动续投；
+/// - 边界（车机按 Back 退主页）：断开 3 秒后轻探 10930 仍通畅则确认人为退出不抢屏；手动点停止则清除全部续投意图。
+enum ProjectionResumePolicy {
+    enum Mode: String, Codable, Equatable {
+        case carPlay
+        case nativeDashboard
+    }
+
+    struct Intent: Codable, Equatable {
+        let mode: Mode
+        let subnet: String
+        let dashboardIP: String
+        let savedAt: TimeInterval
+    }
+
+    // MARK: - 时序参数（纯常量，供单元测试与双端状态机共享）
+
+    /// 车机侧异常断流后旧会话约 10s 超时回收：至少等满 11s 再发完整投屏握手，防止撞卡死
+    static let oldSessionCooldownSec: TimeInterval = 11.0
+    /// 离车短保活宽限期（秒）：90s 内走回来不掏手机直接自动续投；超过 90s 停保活省电并靠持久化续投
+    static let awayKeepAliveGraceSec: TimeInterval = 90.0
+    /// 收到对端断开（peerExited / dashboardExit）后等待 3s 再轻探 10930，精准区分「车机关机」与「按 Back 退主页」
+    static let peerExitVerifyDelaySec: TimeInterval = 3.0
+    /// 持久化续投意图有效期（4 小时），避免隔天在家同网段路由器误触发
+    static let intentMaxAgeSec: TimeInterval = 4.0 * 3600.0
+    /// 极核 PXC 投屏公告服务端口
+    static let defaultDashboardPort: UInt16 = 10930
+
+    private static let intentStorageKey = "polaris.projection.resumeIntent.v1"
+
+    /// 端口未就绪时的渐进探活间隔（只做纯 TCP SYN 连通检测，不发 PXC 协议包，绝不伤害启动中车机）
+    static func probeIntervalSec(elapsedSinceDrop: TimeInterval) -> TimeInterval {
+        if elapsedSinceDrop < 120 { return 5.0 }
+        if elapsedSinceDrop < 600 { return 12.0 }
+        return 20.0
+    }
+
+    /// 10930 端口就绪后等待的稳定期：刚从不通恢复（车机冷启动）等 3s；本就一直在线（人短走开回来）等 2s
+    static func settleAfterPortReadySec(sawPortDown: Bool) -> TimeInterval {
+        sawPortDown ? 3.0 : 2.0
+    }
+
+    /// 10930 已通但完整握手仍失败时的退避间隔（永不永久锁死，封顶 30s）
+    static func handshakeRetryBackoffSec(attempt: Int) -> TimeInterval {
+        let schedule: [TimeInterval] = [6.0, 10.0, 15.0, 20.0, 30.0]
+        guard attempt >= 1 else { return 6.0 }
+        return schedule[min(attempt - 1, schedule.count - 1)]
+    }
+
+    /// 判断是否已超过 90 秒短离车保活宽限期（仅当离网或后台车机持续不可达时停保活省电；前台守候车机开机不中断）
+    static func shouldReleaseKeepAlive(
+        awayElapsedSec: TimeInterval?,
+        portDownElapsedSec: TimeInterval?,
+        isAppActive: Bool
+    ) -> Bool {
+        if let away = awayElapsedSec, away >= awayKeepAliveGraceSec {
+            return true
+        }
+        if !isAppActive, let down = portDownElapsedSec, down >= awayKeepAliveGraceSec {
+            return true
+        }
+        return false
+    }
+
+    /// 提取 IPv4 的 /24 网段前缀（如 `"192.168.0."`），非合法点分 IPv4 返回空串
+    static func subnetPrefix(_ ip: String) -> String {
+        let parts = ip.split(separator: ".")
+        guard parts.count == 4, parts.allSatisfy({ UInt8($0) != nil }) else { return "" }
+        return "\(parts[0]).\(parts[1]).\(parts[2])."
+    }
+
+    // MARK: - 持久化续投意图（场景 2：App 挂起/被杀重开仍记得上次投屏模式）
+
+    static func saveIntent(
+        mode: Mode,
+        subnet: String,
+        dashboardIP: String,
+        now: TimeInterval = Date().timeIntervalSince1970,
+        defaults: UserDefaults = .standard
+    ) {
+        let cleanedIP = dashboardIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedSubnet = subnet.isEmpty ? subnetPrefix(cleanedIP) : subnet
+        guard !resolvedSubnet.isEmpty || !cleanedIP.isEmpty else { return }
+        let intent = Intent(mode: mode, subnet: resolvedSubnet, dashboardIP: cleanedIP, savedAt: now)
+        if let data = try? JSONEncoder().encode(intent) {
+            defaults.set(data, forKey: intentStorageKey)
+        }
+    }
+
+    static func loadIntent(
+        for mode: Mode? = nil,
+        now: TimeInterval = Date().timeIntervalSince1970,
+        defaults: UserDefaults = .standard
+    ) -> Intent? {
+        guard let data = defaults.data(forKey: intentStorageKey),
+              let intent = try? JSONDecoder().decode(Intent.self, from: data) else {
+            return nil
+        }
+        let age = now - intent.savedAt
+        guard age >= -60, age <= intentMaxAgeSec else {
+            defaults.removeObject(forKey: intentStorageKey)
+            return nil
+        }
+        if let mode, intent.mode != mode {
+            return nil
+        }
+        return intent
+    }
+
+    static func clearIntent(
+        onlyIfMode mode: Mode? = nil,
+        defaults: UserDefaults = .standard
+    ) {
+        if let mode,
+           let data = defaults.data(forKey: intentStorageKey),
+           let existing = try? JSONDecoder().decode(Intent.self, from: data),
+           existing.mode != mode {
+            return
+        }
+        defaults.removeObject(forKey: intentStorageKey)
+    }
+
+    // MARK: - 轻量 TCP 端口探活（不发送任何应用层握手包，对启动中的车机零冲击）
+
+    #if canImport(Network)
+    private final class ProbeGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var finished = false
+        private let connection: NWConnection
+        private let continuation: CheckedContinuation<Bool, Never>
+
+        init(connection: NWConnection, continuation: CheckedContinuation<Bool, Never>) {
+            self.connection = connection
+            self.continuation = continuation
+        }
+
+        func resolve(_ reachable: Bool) {
+            lock.lock()
+            let already = finished
+            finished = true
+            lock.unlock()
+            guard !already else { return }
+            connection.stateUpdateHandler = nil
+            connection.cancel()
+            continuation.resume(returning: reachable)
+        }
+    }
+
+    static func probeTCPPort(
+        host: String,
+        port: UInt16 = defaultDashboardPort,
+        timeoutSec: TimeInterval = 1.5
+    ) async -> Bool {
+        let cleaned = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, let nwPort = NWEndpoint.Port(rawValue: port) else { return false }
+        return await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            let connection = NWConnection(host: NWEndpoint.Host(cleaned), port: nwPort, using: .tcp)
+            let gate = ProbeGate(connection: connection, continuation: cont)
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    gate.resolve(true)
+                case .failed, .cancelled:
+                    gate.resolve(false)
+                default:
+                    break
+                }
+            }
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + max(0.3, timeoutSec)) {
+                gate.resolve(false)
+            }
+        }
+    }
+    #endif
+}

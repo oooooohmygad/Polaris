@@ -66,3 +66,7 @@ swiftc -swift-version 5 Polaris/Features/Device/BLE/MultiBrandChargerProtocols.s
 # Panlv water cooler Modbus RTU protocol (BLE FFE0/FFE1, CRC16-LE, 4 modes, fixed speed).
 swiftc -swift-version 5 Polaris/Features/Device/BLE/PanlvWaterCoolerProtocol.swift PolarisIntegration/Tests/PanlvWaterCoolerTests.swift -o "$WORK/panlv-water-cooler"
 "$WORK/panlv-water-cooler"
+
+# 3-scenario projection auto-resume policy (10930 probe backoff, 90s short-away grace, 4h persisted intent).
+swiftc -swift-version 5 Polaris/Features/Dashboard/ProjectionResumePolicy.swift PolarisIntegration/Tests/ProjectionResumePolicyTests.swift -o "$WORK/projection-resume-policy"
+"$WORK/projection-resume-policy"

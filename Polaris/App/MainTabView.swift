@@ -41,6 +41,7 @@ struct MainTabView: View {
     // without starting a new unconfigured user's BLE/GPS runtime on login.
     @StateObject private var sharedInstrumentRuntime = SharedInstrumentDeviceRuntime()
     @State private var instrumentMounted = UserDefaults.standard.bool(forKey: "polaris.instrument.hasUsed")
+        || ProjectionResumePolicy.loadIntent(for: .nativeDashboard) != nil
         || (UserDefaults.standard.bool(forKey: "nd_has_ever_connected_ble")
             && UserDefaults.standard.bool(forKey: "nd_auto_cast_on_dash_wifi"))
     #endif
