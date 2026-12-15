@@ -27,6 +27,7 @@ struct PolarisChargeRefreshModifier: ViewModifier {
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active, keepBackgroundCharging {
                     PolarisChargeBackgroundKeepAlive.shared.renewBackgroundTaskIfNeeded()
+                    PolarisChargeLiveActivityController.extendStaleForBackground()
                 }
             }
             .onChange(of: model.isLoggedIn) { _, loggedIn in

@@ -33,6 +33,7 @@ final class PolarisChargeBackgroundKeepAlive {
     private var player: AVAudioPlayer?
     private var watchdog: Timer?
     private var bgTask: UIBackgroundTaskIdentifier = .invalid
+    private var resignRevive: DispatchWorkItem?
     private var observing = false
     private var isInterrupted = false
 
@@ -54,6 +55,8 @@ final class PolarisChargeBackgroundKeepAlive {
             guard isActive || player != nil || bgTask != .invalid else { return }
             isActive = false
             isInterrupted = false
+            resignRevive?.cancel()
+            resignRevive = nil
             watchdog?.invalidate()
             watchdog = nil
             player?.stop()
@@ -94,7 +97,10 @@ final class PolarisChargeBackgroundKeepAlive {
             player = nil
             return
         }
-        if player?.isPlaying == true { return }
+        if player?.isPlaying == true,
+           (AVAudioSession.sharedInstance().category == .playback || AVAudioSession.sharedInstance().category == .playAndRecord) {
+            return
+        }
         let session = AVAudioSession.sharedInstance()
         do {
             if session.category != .playback, session.category != .playAndRecord {
@@ -106,11 +112,13 @@ final class PolarisChargeBackgroundKeepAlive {
             try session.setActive(true)
             let p = try player ?? Self.makeSilentPlayer()
             p.numberOfLoops = -1
-            // 人耳不可闻（20Hz 极低幅），但非全零 PCM 避免被系统当空静音挂起
-            p.volume = 0.002
+            // 人耳不可闻（18Hz 极低频非零波形），确保硬件量化后非全零，避免被 iOS 当空静音 30s 挂起
+            p.volume = 0.015
             p.prepareToPlay()
             player = p
-            _ = p.play()
+            if !p.play() {
+                player = nil
+            }
         } catch {
             player = nil
         }
@@ -149,15 +157,47 @@ final class PolarisChargeBackgroundKeepAlive {
                 }
             }
         }
-        nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let reasonRaw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
             Task { @MainActor [weak self] in
                 guard let self, self.isActive else { return }
+                // 首页动态视频等组件把音频类别改成 .ambient 会导致锁屏立即断保活：检测到 categoryChange 立刻夺回 .playback
+                if let reasonRaw,
+                   let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw),
+                   reason == .categoryChange {
+                    self.player?.stop()
+                    self.player = nil
+                }
                 self.ensurePlayingIfNeeded()
+            }
+        }
+        nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isActive else { return }
+                self.player = nil
+                self.ensurePlayingIfNeeded()
+            }
+        }
+        nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isActive, !self.isInterrupted else { return }
+                self.renewBackgroundTaskIfNeeded()
+                self.resignRevive?.cancel()
+                let work = DispatchWorkItem { [weak self] in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.isActive, !self.isInterrupted else { return }
+                        self.ensurePlayingIfNeeded()
+                    }
+                }
+                self.resignRevive = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
             }
         }
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.isActive else { return }
+                self.resignRevive?.cancel()
+                self.resignRevive = nil
                 self.renewBackgroundTaskIfNeeded()
                 self.ensurePlayingIfNeeded()
             }
@@ -197,9 +237,9 @@ final class PolarisChargeBackgroundKeepAlive {
         appendLE16(16)
         wav.append("data".data(using: .ascii)!)
         appendLE32(UInt32(dataBytes))
-        let omega = 2.0 * Double.pi * 20.0 / Double(sampleRate)
+        let omega = 2.0 * Double.pi * 18.0 / Double(sampleRate)
         for i in 0..<count {
-            let sample = Int16((sin(Double(i) * omega) * 3.0).rounded())
+            let sample = Int16((sin(Double(i) * omega) * 40.0).rounded())
             appendLE16(UInt16(bitPattern: sample))
         }
         return try AVAudioPlayer(data: wav, fileTypeHint: AVFileType.wav.rawValue)

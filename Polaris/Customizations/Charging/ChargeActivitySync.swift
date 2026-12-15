@@ -10,8 +10,23 @@ enum PolarisChargeLiveActivityController {
     private static var lastPushAt = Date.distantPast
     private static var lastObservationMarker: String?
 
+    private static let foregroundStaleInterval: TimeInterval = 300
+    private static let backgroundStaleInterval: TimeInterval = 900
+
     static func hasActiveActivity(for vin: String) -> Bool {
         Activity<ChargeActivityAttributes>.activities.contains { $0.attributes.vin == vin }
+    }
+
+    /// 锁屏/切后台瞬间立刻把现有充电活动的 staleDate 续长至后台宽限（15 分钟），
+    /// 避免前台刚推送的 5 分钟过期时间在切后台后过早翻黄。
+    static func extendStaleForBackground() {
+        let extended = Date().addingTimeInterval(backgroundStaleInterval)
+        for activity in Activity<ChargeActivityAttributes>.activities {
+            let state = activity.content.state
+            guard state.charging, state.soc < 100 else { continue }
+            let content = ActivityContent(state: state, staleDate: extended)
+            Task { await activity.update(content) }
+        }
     }
 
     static func endAll() {
@@ -60,9 +75,9 @@ enum PolarisChargeLiveActivityController {
             powerWatts: (soc >= 100) ? nil : powerWatts,
             updatedAt: Date()
         )
-        // 前台 90s / 锁屏后台 180s 宽限（后台 20s 轮询 + 45s 心跳持续续期，不会因 4G 短抖动变待刷新）
+        // 前台 5 分钟 / 锁屏后台 15 分钟宽限（配合后台 20s 轮询与 45s 心跳续期，避免锁屏或短暂 4G 抖动即变待刷新）
         let isBackground = UIApplication.shared.applicationState != .active
-        let stale = isBackground ? Date().addingTimeInterval(180) : Date().addingTimeInterval(90)
+        let stale = Date().addingTimeInterval(isBackground ? backgroundStaleInterval : foregroundStaleInterval)
         let content = ActivityContent(state: state, staleDate: stale)
 
         let vin = vehicle.vinNo
