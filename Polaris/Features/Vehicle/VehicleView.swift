@@ -237,10 +237,6 @@ struct VehicleView: View {
                 battery: model.liveBatteryOfSelected,
                 todayKm: rideExtra?.todayKm
             )
-            if !RangeLearningService.shared.hasLearnedModel,
-               let recentTracks = await RideTrackService.tracks(vin: vin, days: 30, page: 1, pageSize: 20) {
-                RangeLearningService.shared.ingestCloudTracks(vin: vin, tracks: recentTracks)
-            }
             await signin.syncWidget(model: model, ride: rideExtra)
             model.markUpdated()
 

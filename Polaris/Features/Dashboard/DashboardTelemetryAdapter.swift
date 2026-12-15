@@ -214,7 +214,8 @@ enum DashboardTelemetryAdapter {
         case .bms:
             guard ble.isConnected(.bms), let rt = currentBMSRealtime(now: now),
                   rt.totalVoltage > 10, rt.totalVoltage < 320 else { return nil }
-            if rt.brand == .daly {
+            switch rt.brand {
+            case .daly:
                 let p = abs(rt.totalVoltage * rt.current)
                 guard p.isFinite, p < 25_000 else { return nil }
                 switch rt.state {
@@ -222,8 +223,14 @@ enum DashboardTelemetryAdapter {
                 case 2: return p  // 放电
                 default: return abs(rt.current) <= 0.15 ? 0 : nil
                 }
+            case .jbd, .jikong:
+                // JBD / 极空协议已实锤：电流 >0 为充电/回充，电流 <0 为放电
+                if abs(rt.current) <= 0.05 { return 0 }
+                let discharge = -(rt.totalVoltage * rt.current)
+                return (discharge.isFinite && abs(discharge) < 25_000) ? discharge : nil
+            default:
+                return nil
             }
-            return nil
         case .nativeBMS:
             #if POLARIS_FULL_RUNTIME
             if let p = SharedInstrumentDeviceRuntime.active?.session?.nativeBatteryPackSpec(now: now)?.dischargePowerWatts,

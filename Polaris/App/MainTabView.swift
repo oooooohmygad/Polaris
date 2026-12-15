@@ -40,8 +40,9 @@ struct MainTabView: View {
     // behavior for an already-paired vehicle with explicitly enabled auto-cast,
     // without starting a new unconfigured user's BLE/GPS runtime on login.
     @StateObject private var sharedInstrumentRuntime = SharedInstrumentDeviceRuntime()
-    @State private var instrumentMounted = UserDefaults.standard.bool(forKey: "nd_has_ever_connected_ble")
-        && UserDefaults.standard.bool(forKey: "nd_auto_cast_on_dash_wifi")
+    @State private var instrumentMounted = UserDefaults.standard.bool(forKey: "polaris.instrument.hasUsed")
+        || (UserDefaults.standard.bool(forKey: "nd_has_ever_connected_ble")
+            && UserDefaults.standard.bool(forKey: "nd_auto_cast_on_dash_wifi"))
     #endif
     /// 设备详情页已推入：隐藏 Tab 栏，把边缘手势还给系统返回
     @State private var detailActive = false

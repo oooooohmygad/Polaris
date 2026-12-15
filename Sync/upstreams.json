@@ -325,13 +325,13 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.1.2",
-      "build": 13,
-      "tag": "v1.1.2",
-      "name": "Polaris v1.1.2",
-      "ipa": "Polaris-1.1.2.ipa",
+      "version": "1.1.3",
+      "build": 14,
+      "tag": "v1.1.3",
+      "name": "Polaris v1.1.3",
+      "ipa": "Polaris-1.1.3.ipa",
       "state": "ready",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 13\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 14\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
         "续航自学习重构：自动读取电量源设置/BMS串数与容量，杜绝72V60Ah被算成606Wh的8km错误；纳入滑行与EABS动能回收净能耗；修复250ms与1s重复计距；串数×电芯标称压精确推导标称电压（满电83V不误判84V）；旧版中毒容量升级自愈",
         "潘驴水冷满速额定转速由17000修正为17500 RPM（含旧值一次性迁移），定速预设对齐停止/25%/50%/75%/100%"
