@@ -263,8 +263,10 @@ final class CPMirrorController: ObservableObject {
     /// 仪表链路断开后的退避重连计数（出画即清零，最多 3 次）
     /// 待执行的退避重连任务：Wi-Fi 掉线/手动重试/停止时要能取消掉
     private var reconnectWork: DispatchWorkItem?
-    /// 车机关机离网后的持续看护任务：严格遵守旧会话冷却与车机开机稳定期后再自动恢复仪表投屏
+    /// 车机关机离网后的持续看护任务：三场景自适应（90s 短离车保活 + 10930 轻探活 + 持久化续投）
     private var dashboardReturnTask: Task<Void, Never>?
+    /// 收到 peerExited 后延迟 3s 轻探 10930，精准区分「车机关机重启」与「用户按 Back 退回主页」
+    private var peerExitVerifyTask: Task<Void, Never>?
     /// 进后台后延迟再决定要不要停会话：Siri 会让静音播放先停、中断通知后到，
     /// 立刻按「没在播」停掉会把呼叫 Siri 变成结束投屏。
     private var backgroundHoldWork: DispatchWorkItem?
@@ -273,20 +275,13 @@ final class CPMirrorController: ObservableObject {
     private var initiatedByAutoResume = false
     /// 最近一次仪表链路断开的单调时间戳（用于强制等待车机旧会话 10s 有效期彻底释放，防车机卡死）
     private var dashboardDroppedAtUptime: TimeInterval = 0
-    /// 极核车机场景自适应重连参数（兼顾冷启动可靠续投与防车机卡死）：
-    /// 1) 旧会话回收上限 11s（略大于车机侧 ~10s 异常超时；按已离开时长动态扣除）
-    /// 2) 车机一直开机、人走开后回来：回网防抖 3s 即连
-    /// 3) 车机曾关机后重新开机：稳定 5s（云端未知/延迟 6s）后连
-    /// 4) 单轮最多 6 次渐进退避（8/10/12/15/20s），覆盖车机慢冷启动 10930 服务就绪窗口，出帧即清零
-    private static let dashboardSessionCooldownSec: TimeInterval = 11
-    private static let dashboardWalkBackSettleSec: TimeInterval = 3
-    private static let dashboardPowerOnSettleSec: TimeInterval = 5
-    private static let dashboardUnknownBootSettleSec: TimeInterval = 6
-    private static let dashboardMaxAutoAttempts = 6
-    private static func dashboardRetryIntervalSec(attempt: Int) -> TimeInterval {
-        let schedule: [TimeInterval] = [8, 10, 12, 15, 20]
-        guard attempt >= 1 else { return 8 }
-        return schedule[min(attempt - 1, schedule.count - 1)]
+
+    /// 从持久化续投意图恢复待续投状态（场景 2：App 挂起/被杀重开后在 4 小时有效期内自动续投）。
+    func armPersistedAutoResume() {
+        guard !phase.isRunning, !shouldAutoResumeAfterReconnect else { return }
+        shouldAutoResumeAfterReconnect = true
+        lastAutoResumeDropUptime = 0
+        appendLog("检测到上次 CarPlay 投屏未手动停止，连回车机热点且 10930 就绪后将自动续投")
     }
 
     // MARK: - 启动 / 停止
@@ -516,9 +511,12 @@ final class CPMirrorController: ObservableObject {
         dashboardDroppedAtUptime = 0
         dashboardReturnTask?.cancel()
         dashboardReturnTask = nil
+        peerExitVerifyTask?.cancel()
+        peerExitVerifyTask = nil
         if !failed {
             shouldAutoResumeAfterReconnect = false
             initiatedByAutoResume = false
+            ProjectionResumePolicy.clearIntent(onlyIfMode: .carPlay)
         } else if initiatedByAutoResume && castToZeeho {
             // 自动恢复尝试在出画前失败（如车机刚启动尚未就绪）：保留自动续投标记继续退避重试
             shouldAutoResumeAfterReconnect = true
@@ -688,13 +686,23 @@ final class CPMirrorController: ObservableObject {
                         if missingIP >= 4 {
                             await MainActor.run {
                                 guard self.startToken == token, self.phase.isRunning else { return }
-                                if self.castToZeeho && self.localVideoReceived {
-                                    self.shouldAutoResumeAfterReconnect = true
-                                    self.lastAutoResumeDropUptime = ProcessInfo.processInfo.systemUptime
+                                if self.castToZeeho && (self.localVideoReceived || self.hadLocalVideoInSession) {
+                                    // 场景 3（短离车 <90s）：不立即杀掉 CarPlay 与后台保活，
+                                    // 交给 dashboardReturnWatcher 持有 90 秒宽限窗；90 秒内走回来不掏手机直接秒连，
+                                    // 超过 90 秒由 watcher 统一停保活省电并落盘续投意图。
+                                    if self.dashboardActive {
+                                        self.appendLog("车机 Wi-Fi 暂时断开，暂停仪表推流并保持 90 秒短离车保活")
+                                        self.dashboardLinkDropped()
+                                    } else if self.dashboardReturnTask == nil {
+                                        self.scheduleDashboardReconnect()
+                                    }
+                                    return
                                 }
                                 self.stop(reason: "Wi-Fi 已断开", failed: true)
                             }
-                            return
+                            if !(await MainActor.run { self.castToZeeho && (self.localVideoReceived || self.hadLocalVideoInSession) }) {
+                                return
+                            }
                         }
                     }
                 } else {
@@ -704,15 +712,32 @@ final class CPMirrorController: ObservableObject {
                     if self.localVideoReceived, !bound.isEmpty, ip != bound {
                         shiftedIP += 1
                         if shiftedIP >= 3 {
-                            await MainActor.run {
-                                guard self.startToken == token, self.phase.isRunning else { return }
+                            let shouldStop = await MainActor.run { () -> Bool in
+                                guard self.startToken == token, self.phase.isRunning else { return true }
                                 if self.castToZeeho {
+                                    // 切到了非车机网段（如家里/公司 Wi-Fi）：先走 90s 短离车保活观察，不立刻杀会话；
+                                    // 若已回到车机网段但 DHCP 分配了新 IP：CarPlay 绑定地址变了，保存续投意图并停掉让其立即按新 IP 恢复。
+                                    if !self.dashboardNetworkAlive() {
+                                        if self.dashboardActive {
+                                            self.appendLog("手机已切换到其他 Wi-Fi，暂停仪表推流并等待回到车机热点")
+                                            self.dashboardLinkDropped()
+                                        } else if self.dashboardReturnTask == nil {
+                                            self.scheduleDashboardReconnect()
+                                        }
+                                        return false
+                                    }
+                                    ProjectionResumePolicy.saveIntent(
+                                        mode: .carPlay,
+                                        subnet: ProjectionResumePolicy.subnetPrefix(ip),
+                                        dashboardIP: self.dashboardIP
+                                    )
                                     self.shouldAutoResumeAfterReconnect = true
                                     self.lastAutoResumeDropUptime = ProcessInfo.processInfo.systemUptime
                                 }
-                                self.stop(reason: "Wi-Fi 已切换，CarPlay 会话已失效", failed: true)
+                                self.stop(reason: "Wi-Fi 地址已变化，正在按新地址自动恢复", failed: true)
+                                return true
                             }
-                            return
+                            if shouldStop { return }
                         }
                     } else {
                         shiftedIP = 0
@@ -910,6 +935,13 @@ final class CPMirrorController: ObservableObject {
                 self.dashboardReconnects = 0
                 self.initiatedByAutoResume = false
                 self.shouldAutoResumeAfterReconnect = false
+                self.peerExitVerifyTask?.cancel()
+                self.peerExitVerifyTask = nil
+                ProjectionResumePolicy.saveIntent(
+                    mode: .carPlay,
+                    subnet: ProjectionResumePolicy.subnetPrefix(self.localIP),
+                    dashboardIP: self.dashboardIP
+                )
                 if self.localVideoReceived { self.setPhase(.streaming) }
             case .ready:
                 self.zeehoStatus = "协商完成"
@@ -918,28 +950,26 @@ final class CPMirrorController: ObservableObject {
                 self.zeehoSpecText = "\(link.negotiatedName) \(size.width)×\(size.height) · H.264"
                 self.appendLog("仪表协商 \(link.negotiatedName) \(size.width)×\(size.height)，按仪表尺寸输出")
             case .peerExited:
-                // 若车机已关机或已离开车机网段（关机前发出的 TCP FIN），按关机/离车断联处理，绝不锁死在「已退回主页」
-                if VehiclePowerMonitor.shared.freshState() == .poweredOff || !self.dashboardNetworkAlive() {
-                    self.dashboardActive = false
-                    if self.localVideoReceived, self.phase == .streaming {
-                        self.setPhase(.localStreaming)
-                    }
-                    self.syncCastIsland()
-                    self.appendLog("车机断开投屏通道且已关机/离网，进入等待开机自动重连")
-                    self.scheduleDashboardReconnect()
+                // 热点常驻场景下，不能仅靠 Wi-Fi 是否存在或滞后云端状态判断是「关机」还是「按 Back 退回主页」：
+                // 统一先收尾仪表通道，延迟 3 秒轻探 10930 端口——
+                // 探不通 = 车机确实关机/重启（立即进自动守候）；探得通 = 车机仍在运行（确认为人为按 Back 退出，不抢屏）。
+                self.dashboardActive = false
+                self.feederTask?.cancel()
+                self.feederTask = nil
+                self.zeehoLink?.stop()
+                self.zeehoLink = nil
+                if self.localVideoReceived, self.phase == .streaming {
+                    self.setPhase(.localStreaming)
+                }
+                self.syncCastIsland()
+                self.dashboardDroppedAtUptime = ProcessInfo.processInfo.systemUptime
+                if !self.dashboardNetworkAlive() {
+                    self.appendLog("车机断开投屏且已离开车机网段，进入 90 秒短离车自动续投守候")
+                    self.scheduleDashboardReconnect(sawPortDown: true)
                 } else {
-                    // 车机主动退出（如按 Back 返回主页）：立即退出「投屏中」，不强抢屏幕，
-                    // 保留一键「恢复投屏」；若后续离车/关机再回来，会自动恢复。
-                    self.dashboardActive = false
-                    self.dashboardReconnects = 0
-                    self.dashboardDroppedAtUptime = 0
-                    self.zeehoStatus = "车机已退回主页"
-                    if self.localVideoReceived, self.phase == .streaming {
-                        self.setPhase(.localStreaming)
-                    }
-                    self.syncCastIsland()
-                    self.appendLog("车机已退出投屏返回主页（不自动抢屏；点「恢复投屏」可秒连，离车回来或重启后也会自动恢复）")
-                    self.startDashboardReturnWatcher(token: self.startToken, requireNetworkDropFirst: true, minDelaySec: Self.dashboardWalkBackSettleSec)
+                    self.zeehoStatus = "检测车机状态中…"
+                    self.appendLog("车机断开投屏通道，3 秒后轻探 10930 区分关机重启或按 Back 退出…")
+                    self.verifyPeerExitAfterDelay(token: self.startToken)
                 }
             case .failed(let reason):
                 self.zeehoStatus = "失败：\(reason)"
@@ -1069,63 +1099,84 @@ final class CPMirrorController: ObservableObject {
         scheduleDashboardReconnect()
     }
 
-    /// 排一次防车机卡死的延迟重连：
-    /// - 绝不在旧会话 10s 有效期内（强制冷却 15s）或车机刚开机热点初起时（稳定期 12s）撞击 10930；
-    /// - 每轮最多自动尝试 2 次（间隔 20s），失败即停手，直到车机再次完整断电开机或用户手动点「重试」。
-    private func scheduleDashboardReconnect() {
+    /// 收到 peerExited 后延迟 3 秒纯 TCP 轻探 10930，精准区分「车机关机重启（热点常驻不断）」与「用户按 Back 退回主页」。
+    private func verifyPeerExitAfterDelay(token: UUID) {
+        peerExitVerifyTask?.cancel()
+        let ip = dashboardIP
+        peerExitVerifyTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(ProjectionResumePolicy.peerExitVerifyDelaySec * 1_000_000_000))
+            guard !Task.isCancelled, let self,
+                  self.startToken == token, self.phase.isRunning,
+                  self.castToZeeho, !self.dashboardActive else { return }
+            let networkAlive = self.dashboardNetworkAlive()
+            let portStillUp = networkAlive && (await ProjectionResumePolicy.probeTCPPort(host: ip, port: ProjectionResumePolicy.defaultDashboardPort, timeoutSec: 1.5))
+            guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
+            if !networkAlive || !portStillUp {
+                self.appendLog("断开 3 秒后 10930 不可达，确认为车机关机/重启，进入自动续投守候")
+                self.scheduleDashboardReconnect(sawPortDown: true)
+            } else {
+                self.dashboardReconnects = 0
+                self.zeehoStatus = "车机已退回主页"
+                self.appendLog("断开 3 秒后 10930 仍在线，确认为车机主动退回主页（不强抢屏幕；点「恢复投屏」可秒连，离车或关机重启后将自动恢复）")
+                self.startDashboardReturnWatcher(
+                    token: token,
+                    requireExitReset: true,
+                    minDelaySec: ProjectionResumePolicy.settleAfterPortReadySec(sawPortDown: false),
+                    initialSawPortDown: false
+                )
+            }
+        }
+    }
+
+    /// 排一次三场景自适应自动重连：
+    /// - 严格遵守旧会话 11s 回收冷却，防撞卡死；
+    /// - 绝不因 6 次耗尽或 Wi-Fi 没断就永久锁死，改由 10930 纯 TCP 轻探活驱动；
+    /// - 离车时持有 90s 短保活宽限窗（不立刻杀 CarPlay），90s 内走回来不掏手机即可秒连。
+    private func scheduleDashboardReconnect(sawPortDown: Bool = false) {
         guard phase.isRunning, castToZeeho else { return }
         if localVideoReceived, phase == .streaming {
             setPhase(.localStreaming)
         }
         syncCastIsland()
         let now = ProcessInfo.processInfo.systemUptime
-        dashboardDroppedAtUptime = now
-
-        // 手机彻底无 Wi-Fi（车机关机或人走远且无其他 Wi-Fi）：停 CarPlay 并记录断联时刻，回来/开机后动态冷却秒连
-        if !dashboardNetworkAlive(), CPMirrorDiagnostics.localIPv4() == nil {
-            if localVideoReceived {
-                shouldAutoResumeAfterReconnect = true
-                lastAutoResumeDropUptime = now
-            }
-            stop(reason: "Wi-Fi 已断开", failed: true)
-            return
-        }
-
-        if dashboardReconnects >= Self.dashboardMaxAutoAttempts {
-            zeehoStatus = "自动重连已暂停（防车机卡死）"
-            appendLog("仪表自动重连已达 \(Self.dashboardMaxAutoAttempts) 次上限，已停止自动探测以防车机卡死；确认车机就绪后可手动点「重试投屏」")
-            // 仅在车机后续真的离网又重新开机时才解锁下一轮，绝不在当前在线态继续轰炸 10930
-            startDashboardReturnWatcher(token: startToken, requireNetworkDropFirst: true)
-            return
+        if dashboardDroppedAtUptime == 0 {
+            dashboardDroppedAtUptime = now
         }
 
         let cooldown = dashboardReconnects == 0
-            ? Self.dashboardSessionCooldownSec
-            : Self.dashboardRetryIntervalSec(attempt: dashboardReconnects)
-        zeehoStatus = dashboardNetworkAlive() ? "冷却保护中，稍后自动重连" : "等待车机开机稳定后重连"
-        appendLog("仪表链路已断开，进入 \(Int(cooldown)) 秒防卡死冷却（等待车机释放旧会话/完成重启）")
-        startDashboardReturnWatcher(token: startToken, requireNetworkDropFirst: false, minDelaySec: cooldown)
+            ? ProjectionResumePolicy.oldSessionCooldownSec
+            : ProjectionResumePolicy.handshakeRetryBackoffSec(attempt: dashboardReconnects)
+        zeehoStatus = dashboardNetworkAlive() ? "等待车机投屏服务就绪…" : "已离车 · 90 秒内回来自动续投"
+        appendLog("仪表链路已断开，\(Int(cooldown)) 秒后起由 10930 轻探活自动续投")
+        startDashboardReturnWatcher(
+            token: startToken,
+            requireExitReset: false,
+            minDelaySec: cooldown,
+            initialSawPortDown: sawPortDown
+        )
     }
 
-    /// 场景自适应守候器：
-    /// 1) 动态扣减旧会话剩余冷却（11s）：人走开 ≥11s 回来无需额外等旧会话冷却；
-    /// 2) 车机热点物理断开并重新上线后，不被滞后的云端已关机状态死锁；
-    /// 3) 车机按 Back 主动退出后（requireNetworkDropFirst=true）：不强抢当前屏幕，等下次离车/关机重来才自动连；
-    /// 4) 每轮最多 6 次渐进退避（8/10/12/15/20s），覆盖车机慢冷启动，出帧即清零。
+    /// 三场景自适应守候器：
+    /// 1) 场景 1（人没走、Wi-Fi 常驻、车机关机→开机）：直接用纯 TCP 轻探 10930，关机期间不发握手包，端口恢复通畅稳 3s 自动重连；
+    /// 2) 场景 2（人离开超 90s / 后台车机持续关机超 90s）：停 CarPlay 与保活省电，并持久化续投意图（4h 有效），回来进 App 自动续投；
+    /// 3) 场景 3（车没关机、人短离车 <90s 回来）：90s 内保持保活，锁屏揣兜回来 2～3s 直接自动重连；
+    /// 4) 边界（车机按 Back 退回主页）：`requireExitReset=true` 静默不抢屏，直到离车或后续 10930 下线（关机）才解锁自动续投。
     private func startDashboardReturnWatcher(
         token: UUID,
-        requireNetworkDropFirst: Bool = false,
-        minDelaySec: TimeInterval = dashboardSessionCooldownSec
+        requireExitReset: Bool = false,
+        minDelaySec: TimeInterval = ProjectionResumePolicy.oldSessionCooldownSec,
+        initialSawPortDown: Bool = false
     ) {
         dashboardReturnTask?.cancel()
         let baseDrop = dashboardDroppedAtUptime > 0 ? dashboardDroppedAtUptime : ProcessInfo.processInfo.systemUptime
         let earliestUptime = baseDrop + minDelaySec
         dashboardReturnTask = Task { @MainActor [weak self] in
-            var sawNetworkDrop = !(self?.dashboardNetworkAlive() ?? false)
-            var sawPoweredOff = (VehiclePowerMonitor.shared.freshState() == .poweredOff)
-            var waitingForDrop = requireNetworkDropFirst
-            var subnetOnlineSince: TimeInterval? = sawNetworkDrop ? nil : ProcessInfo.processInfo.systemUptime
-            var awaySinceUptime: TimeInterval? = (sawNetworkDrop || sawPoweredOff) ? ProcessInfo.processInfo.systemUptime : nil
+            var sawPortDown = initialSawPortDown
+            var waitingForExitReset = requireExitReset
+            var portOnlineSince: TimeInterval? = nil
+            var awaySinceUptime: TimeInterval? = (self?.dashboardNetworkAlive() ?? false) ? nil : ProcessInfo.processInfo.systemUptime
+            var portDownSinceUptime: TimeInterval? = initialSawPortDown ? ProcessInfo.processInfo.systemUptime : nil
+            var lastProbeAt: TimeInterval = 0
 
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1134,91 +1185,140 @@ final class CPMirrorController: ObservableObject {
                       self.castToZeeho, !self.dashboardActive else { return }
 
                 let now = ProcessInfo.processInfo.systemUptime
-                let powerState = await VehiclePowerMonitor.shared.refreshIfNeeded(minInterval: 2.5)
                 let networkAlive = self.dashboardNetworkAlive()
+                let isAppActive = UIApplication.shared.applicationState == .active
 
                 if !networkAlive {
-                    sawNetworkDrop = true
-                    if powerState == .poweredOff { sawPoweredOff = true }
-                    subnetOnlineSince = nil
+                    portOnlineSince = nil
                     if awaySinceUptime == nil { awaySinceUptime = now }
-                    if waitingForDrop {
-                        waitingForDrop = false
-                        // 已离开车机网段：下次走回来或车机开机后允许新一轮安全回连
+                    if waitingForExitReset {
+                        waitingForExitReset = false
+                        self.dashboardReconnects = 0
+                        self.appendLog("已离开车机热点，解锁下次回到车旁自动续投")
+                    }
+                    if self.dashboardReconnects > 0 {
                         self.dashboardReconnects = 0
                     }
-                    if self.zeehoStatus != "等待车机开机重连" {
-                        self.zeehoStatus = "等待车机开机重连"
+                    let awaySec = now - (awaySinceUptime ?? now)
+                    if self.zeehoStatus != "已离车 · 90 秒内回来自动续投" {
+                        self.zeehoStatus = "已离车 · 90 秒内回来自动续投"
                     }
-                    // 已离开车机网段持续 ≥12 秒：主动收尾 CarPlay 释放后台音频与灵动岛，回来连回车机热点自动恢复
                     if (self.localVideoReceived || self.hadLocalVideoInSession),
-                       now - (awaySinceUptime ?? now) >= 12.0 {
+                       ProjectionResumePolicy.shouldReleaseKeepAlive(
+                           awayElapsedSec: awaySec,
+                           portDownElapsedSec: nil,
+                           isAppActive: isAppActive
+                       ) {
+                        ProjectionResumePolicy.saveIntent(
+                            mode: .carPlay,
+                            subnet: ProjectionResumePolicy.subnetPrefix(self.dashboardIP),
+                            dashboardIP: self.dashboardIP
+                        )
                         self.shouldAutoResumeAfterReconnect = true
                         self.lastAutoResumeDropUptime = baseDrop
-                        self.stop(reason: "已离开车机热点，投屏已自动暂停（回到车旁自动恢复）", failed: true)
+                        self.stop(reason: "已离开车机超过 90 秒，投屏已自动暂停（回来连网打开 App 自动恢复）", failed: true)
                         return
                     }
                     continue
                 }
 
-                // 热点尚未断开但云端明确已关机：静默等待热点断电，不抢连正在关机的车机；
-                // 若热点已确认经历「物理断开 → 重新连回」，说明车机已通电开机，不被滞后云端关机态死锁。
-                if powerState == .poweredOff && !sawNetworkDrop {
-                    sawPoweredOff = true
-                    subnetOnlineSince = nil
-                    if awaySinceUptime == nil { awaySinceUptime = now }
-                    if waitingForDrop {
-                        waitingForDrop = false
-                        self.dashboardReconnects = 0
-                    }
-                    if self.zeehoStatus != "车辆已关机 · 等待开机" {
-                        self.zeehoStatus = "车辆已关机 · 等待开机"
-                    }
-                    if (self.localVideoReceived || self.hadLocalVideoInSession),
-                       now - (awaySinceUptime ?? now) >= 12.0 {
-                        self.shouldAutoResumeAfterReconnect = true
-                        self.lastAutoResumeDropUptime = baseDrop
-                        self.stop(reason: "车辆已关机，投屏已自动暂停（开机连网后自动恢复）", failed: true)
-                        return
-                    }
-                    continue
-                }
-
+                // 手机仍在车机 Wi-Fi 旁
                 awaySinceUptime = nil
 
-                // 车机按 Back 返回主页或已达上限，且尚未离车/关机：保持静默，不强抢车机屏幕
-                if waitingForDrop { continue }
-
-                let settleSec: TimeInterval = {
-                    if powerState == .poweredOn {
-                        return sawPoweredOff ? Self.dashboardPowerOnSettleSec : Self.dashboardWalkBackSettleSec
+                // 按 Back 退回主页守候态：静默不抢屏；每 10 秒轻探一次 10930，若发现车机随后关机（端口下线）则自动解锁续投
+                if waitingForExitReset {
+                    if now - lastProbeAt >= 10.0 {
+                        lastProbeAt = now
+                        let stillUp = await ProjectionResumePolicy.probeTCPPort(
+                            host: self.dashboardIP,
+                            port: ProjectionResumePolicy.defaultDashboardPort,
+                            timeoutSec: 1.5
+                        )
+                        guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
+                        if !stillUp {
+                            waitingForExitReset = false
+                            sawPortDown = true
+                            portDownSinceUptime = now
+                            self.dashboardReconnects = 0
+                            self.zeehoStatus = "车机已关机 · 开机后自动续投"
+                            self.appendLog("检测到车机 10930 已下线（关机），下次开机将自动恢复投屏")
+                        }
                     }
-                    return Self.dashboardUnknownBootSettleSec
-                }()
+                    continue
+                }
 
-                if subnetOnlineSince == nil {
-                    subnetOnlineSince = now
-                    if powerState == .poweredOn {
-                        self.appendLog(sawPoweredOff
-                            ? "车辆已开机并连上车机 Wi-Fi，\(Int(settleSec)) 秒后自动投屏…"
-                            : "已回到车机旁（车辆在线），\(Int(settleSec)) 秒后快速回连…")
-                    } else if powerState == .poweredOff {
-                        self.appendLog("车机热点已重新上线（云端车况同步延迟），等待 \(Int(settleSec)) 秒后自动投屏…")
-                    } else {
-                        self.appendLog("车机热点已回连（车况未知），等待 \(Int(settleSec)) 秒后自动投屏…")
+                // 未到冷却时间前先不发探针，避免干扰旧会话释放
+                guard now >= earliestUptime else { continue }
+
+                // 端口尚未确认就绪时按渐进节奏轻探 10930（5s / 12s / 20s）；已就绪等待稳定期时直接计时
+                if portOnlineSince == nil {
+                    let probeGap = ProjectionResumePolicy.probeIntervalSec(elapsedSinceDrop: max(0, now - baseDrop))
+                    if lastProbeAt > 0, now - lastProbeAt < probeGap {
+                        // 后台持续车机关机超 90s：停保活省电并落盘续投意图；前台保持守候不中断
+                        if let downSince = portDownSinceUptime,
+                           (self.localVideoReceived || self.hadLocalVideoInSession),
+                           ProjectionResumePolicy.shouldReleaseKeepAlive(
+                               awayElapsedSec: nil,
+                               portDownElapsedSec: now - downSince,
+                               isAppActive: isAppActive
+                           ) {
+                            ProjectionResumePolicy.saveIntent(
+                                mode: .carPlay,
+                                subnet: ProjectionResumePolicy.subnetPrefix(self.dashboardIP),
+                                dashboardIP: self.dashboardIP
+                            )
+                            self.shouldAutoResumeAfterReconnect = true
+                            self.lastAutoResumeDropUptime = baseDrop
+                            self.stop(reason: "车机已关机超过 90 秒，投屏已自动暂停（开机打开 App 自动恢复）", failed: true)
+                            return
+                        }
+                        continue
                     }
+                    lastProbeAt = now
+                    let portReady = await ProjectionResumePolicy.probeTCPPort(
+                        host: self.dashboardIP,
+                        port: ProjectionResumePolicy.defaultDashboardPort,
+                        timeoutSec: 1.5
+                    )
+                    guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
+                    if !portReady {
+                        sawPortDown = true
+                        portOnlineSince = nil
+                        if portDownSinceUptime == nil { portDownSinceUptime = now }
+                        if self.dashboardReconnects > 0 { self.dashboardReconnects = 0 }
+                        if self.zeehoStatus != "车机未就绪 · 等待开机自动续投" {
+                            self.zeehoStatus = "车机未就绪 · 等待开机自动续投"
+                        }
+                        if (self.localVideoReceived || self.hadLocalVideoInSession),
+                           ProjectionResumePolicy.shouldReleaseKeepAlive(
+                               awayElapsedSec: nil,
+                               portDownElapsedSec: now - (portDownSinceUptime ?? now),
+                               isAppActive: isAppActive
+                           ) {
+                            ProjectionResumePolicy.saveIntent(
+                                mode: .carPlay,
+                                subnet: ProjectionResumePolicy.subnetPrefix(self.dashboardIP),
+                                dashboardIP: self.dashboardIP
+                            )
+                            self.shouldAutoResumeAfterReconnect = true
+                            self.lastAutoResumeDropUptime = baseDrop
+                            self.stop(reason: "车机已关机超过 90 秒，投屏已自动暂停（开机打开 App 自动恢复）", failed: true)
+                            return
+                        }
+                        continue
+                    }
+                    portDownSinceUptime = nil
+                    portOnlineSince = now
+                    let settleSec = ProjectionResumePolicy.settleAfterPortReadySec(sawPortDown: sawPortDown)
+                    self.appendLog("车机投屏服务（10930）已就绪，\(Int(settleSec)) 秒后自动续投…")
                     self.zeehoStatus = "车机就绪，即将重连…"
                 }
 
-                let bootReadyAt = sawNetworkDrop
-                    ? (subnetOnlineSince ?? now) + settleSec
-                    : earliestUptime
-                let readyAt = max(earliestUptime, bootReadyAt)
-                guard now >= readyAt else { continue }
+                let settleSec = ProjectionResumePolicy.settleAfterPortReadySec(sawPortDown: sawPortDown)
+                guard now >= (portOnlineSince ?? now) + settleSec else { continue }
 
-                guard self.dashboardReconnects < Self.dashboardMaxAutoAttempts else { return }
                 self.dashboardReconnects += 1
-                self.appendLog("冷却与稳定条件已满，发起第 \(self.dashboardReconnects)/\(Self.dashboardMaxAutoAttempts) 次安全回连")
+                self.appendLog("10930 就绪且冷却已满，发起第 \(self.dashboardReconnects) 次自动续投")
                 self.installZeehoLink()
                 self.startDashboardLink()
                 return
@@ -1228,6 +1328,8 @@ final class CPMirrorController: ObservableObject {
 
     /// 只拆仪表输出。本机接收端、预览和触控留着。
     private func releaseDashboard(status: String, log: String) {
+        peerExitVerifyTask?.cancel()
+        peerExitVerifyTask = nil
         reconnectWork?.cancel()
         reconnectWork = nil
         feederTask?.cancel()
@@ -1261,6 +1363,8 @@ final class CPMirrorController: ObservableObject {
         dashboardReconnects = 0
         dashboardReturnTask?.cancel()
         dashboardReturnTask = nil
+        peerExitVerifyTask?.cancel()
+        peerExitVerifyTask = nil
         reconnectWork?.cancel()
         reconnectWork = nil
         feederTask?.cancel()

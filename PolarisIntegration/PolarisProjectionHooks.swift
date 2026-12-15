@@ -10,14 +10,28 @@ public struct PolarisProjectionHooks {
     /// -1 = 未知（地库无网/未登录），0 = 车辆已关机（已锁车），1 = 车辆已开机（已解锁）
     public let vehiclePowerState: () -> Int
     public let refreshVehiclePowerState: () -> Void
+    /// 纯 TCP 端口探活（例如 10930）：不发送协议握手包，仅判断仪表投屏服务是否已监听
+    public let probeDashboardPort: (String, UInt16) async -> Bool
+    /// 持久化原生仪表待续投意图（跨后台挂起/重启保留，4 小时有效）
+    public let saveNativeResumeIntent: (String, String) -> Void
+    public let loadNativeResumeIntent: () -> (subnet: String, dashboardIP: String)?
+    public let clearNativeResumeIntent: () -> Void
     public init(
         acquire: @escaping () -> (() -> Void)?,
         vehiclePowerState: @escaping () -> Int = { -1 },
-        refreshVehiclePowerState: @escaping () -> Void = {}
+        refreshVehiclePowerState: @escaping () -> Void = {},
+        probeDashboardPort: @escaping (String, UInt16) async -> Bool = { _, _ in true },
+        saveNativeResumeIntent: @escaping (String, String) -> Void = { _, _ in },
+        loadNativeResumeIntent: @escaping () -> (subnet: String, dashboardIP: String)? = { nil },
+        clearNativeResumeIntent: @escaping () -> Void = {}
     ) {
         self.acquire = acquire
         self.vehiclePowerState = vehiclePowerState
         self.refreshVehiclePowerState = refreshVehiclePowerState
+        self.probeDashboardPort = probeDashboardPort
+        self.saveNativeResumeIntent = saveNativeResumeIntent
+        self.loadNativeResumeIntent = loadNativeResumeIntent
+        self.clearNativeResumeIntent = clearNativeResumeIntent
     }
 }
 #endif

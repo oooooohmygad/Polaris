@@ -20,7 +20,20 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
                 return { ProjectionSessionGate.shared.release(lease) }
             },
             vehiclePowerState: { VehiclePowerMonitor.shared.freshState().rawValue },
-            refreshVehiclePowerState: { VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.5) }
+            refreshVehiclePowerState: { VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.5) },
+            probeDashboardPort: { host, port in
+                await ProjectionResumePolicy.probeTCPPort(host: host, port: port, timeoutSec: 1.5)
+            },
+            saveNativeResumeIntent: { subnet, dashboardIP in
+                ProjectionResumePolicy.saveIntent(mode: .nativeDashboard, subnet: subnet, dashboardIP: dashboardIP)
+            },
+            loadNativeResumeIntent: {
+                guard let intent = ProjectionResumePolicy.loadIntent(for: .nativeDashboard) else { return nil }
+                return (subnet: intent.subnet, dashboardIP: intent.dashboardIP)
+            },
+            clearNativeResumeIntent: {
+                ProjectionResumePolicy.clearIntent(onlyIfMode: .nativeDashboard)
+            }
         ), hostBLE: PolarisBLEHooks(acquire: { id, owner in
             InstrumentPeripheralOwnership.shared.acquire(id, owner: owner)
         }, acquireBattery: { id, owner in
@@ -45,9 +58,12 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
         // 开机自动回连上次控制器，与保护板等设备保持一致。
         // 扫描页里「选中设备即连接」仍然保留，两条路径互不冲突：
         // 这里只负责恢复已配置过的控制器，扫描页负责首次或换机连接。
-        if DeviceBLEManager.autoReconnectEnabled, PolarisInstrumentSession.canReconnectSavedController {
+        if (DeviceBLEManager.autoReconnectEnabled && PolarisInstrumentSession.canReconnectSavedController)
+            || ProjectionResumePolicy.loadIntent(for: .nativeDashboard) != nil {
             ensureSession()
-            session?.reconnectSavedController()
+            if DeviceBLEManager.autoReconnectEnabled, PolarisInstrumentSession.canReconnectSavedController {
+                session?.reconnectSavedController()
+            }
         }
         while !Task.isCancelled {
             let now = Date()
