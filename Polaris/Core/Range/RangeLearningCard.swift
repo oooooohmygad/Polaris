@@ -1,14 +1,14 @@
 import SwiftUI
 
 /// 续航自学习完整状态卡片（用于电池详情页与独立详情弹窗）。
-/// 清晰呈现：启用状态、进度百分比、样本数、已学里程、当前生效来源（实测 / 官方回落）及 5 档速度桶明细。
+/// 真实呈现：0% → 100% 学习进度、已学里程、综合电耗（长期习惯 + 近期动态）、满电电池规格与重置入口。
 struct RangeLearningStatusCard: View {
     @ObservedObject private var service = RangeLearningService.shared
     @ObservedObject private var keepAlive = RideLearningKeepAlive.shared
     /// 可选传入当前页的官方表显续航（km），未传时读取服务内缓存的车辆首页官方续航
     var officialRangeKmOverride: Int? = nil
 
-    @State private var showBuckets = false
+    @State private var showDetails = false
     @State private var confirmReset = false
     @State private var showBatterySpecSheet = false
     @State private var draftVoltageV: Double = 72
@@ -19,7 +19,7 @@ struct RangeLearningStatusCard: View {
     private var progress: RangeLearner.LearningProgress { service.progress }
     private var officialKm: Int { officialRangeKmOverride ?? service.officialRangeKm }
     private var hasAnySample: Bool {
-        progress.totalSampleCount > 0 || progress.learnedEnergyKm > 0.05 || progress.learnedSOCKm > 0.05
+        progress.totalSampleCount > 0 || progress.effectiveLearnedKm > 0.05
     }
 
     var body: some View {
@@ -29,7 +29,7 @@ struct RangeLearningStatusCard: View {
             statsRow
             batterySpecRow
             backgroundLearningRow
-            bucketsDisclosure
+            detailsDisclosure
             if hasAnySample {
                 resetRow
             }
@@ -48,7 +48,7 @@ struct RangeLearningStatusCard: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将清除该车辆已累计的速度桶能耗与里程样本，清空后在产生新骑行数据前会暂用官方续航。")
+            Text("将清空骑行能耗样本并从 0% 重新学习（保留已设置的电池电压与容量），学满 100% 前暂用极核云端续航。")
         }
     }
 
@@ -68,12 +68,12 @@ struct RangeLearningStatusCard: View {
                 Text("续航自学习")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Theme.label)
-                Text(progress.isReady ? progress.activeTrackTitle : "骑行即刻学习 · 跑多少学多少")
+                Text(progress.activeTrackTitle)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
             }
             Spacer(minLength: 6)
-            Text(progress.isReady ? "已启用实测" : "暂用官方")
+            Text(progress.isReady ? "已启用实测" : "学习中 · 暂用云端")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(progress.isReady ? Theme.green : Theme.brand)
                 .padding(.horizontal, 8)
@@ -85,12 +85,12 @@ struct RangeLearningStatusCard: View {
         }
     }
 
-    // MARK: - 进度条与百分比
+    // MARK: - 进度条与百分比（真实 0% → 100%）
 
     private var progressBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(progress.isReady ? "启用进度" : "学习进度")
+                Text(progress.isReady ? "学习完成" : "学习进度")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.secondary)
                 Spacer()
@@ -119,36 +119,37 @@ struct RangeLearningStatusCard: View {
     }
 
     private var progressDetailText: String {
-        let totalKm = max(progress.learnedEnergyKm, progress.learnedSOCKm)
+        let learned = progress.effectiveLearnedKm
+        let kmStr = learned < 10 ? String(format: "%.2f", learned) : String(format: "%.1f", learned)
         if progress.isReady {
-            return totalKm < 10
-                ? String(format: "· 累计 %.2f km", totalKm)
-                : String(format: "· 累计 %.1f km", totalKm)
+            return "· 已累计 \(kmStr) km"
         }
-        return "· 等待首段骑行（无最低门槛）"
+        return String(format: "· %@ / %.0f km", kmStr, progress.requiredKm)
     }
 
-    // MARK: - 三列样本指标
+    // MARK: - 三列核心指标
 
     private var statsRow: some View {
         HStack(spacing: 0) {
             statCell(
-                title: "学习样本",
-                value: "\(progress.totalSampleCount) 段",
-                sub: sampleBreakdownText
-            )
-            Rectangle().fill(Theme.separator).frame(width: 1, height: 28)
-            statCell(
                 title: "已学里程",
                 value: {
-                    let km = max(progress.learnedEnergyKm, progress.learnedSOCKm)
+                    let km = progress.effectiveLearnedKm
                     return km > 0 && km < 10 ? String(format: "%.2f km", km) : String(format: "%.1f km", km)
                 }(),
-                sub: "\(progress.readyBucketCount)/\(progress.totalBucketCount) 速段已学"
+                sub: progress.isReady
+                    ? "已采 \(progress.liveSampleCount) 段"
+                    : String(format: "还差 %.1f km 达标", progress.remainingKmToReady)
             )
             Rectangle().fill(Theme.separator).frame(width: 1, height: 28)
             statCell(
-                title: progress.isReady ? "综合电耗" : "当前续航",
+                title: "综合电耗",
+                value: middleMetricValue,
+                sub: middleMetricSub
+            )
+            Rectangle().fill(Theme.separator).frame(width: 1, height: 28)
+            statCell(
+                title: progress.isReady ? "满电预估" : "当前兜底",
                 value: rightMetricValue,
                 sub: rightMetricSub
             )
@@ -157,21 +158,26 @@ struct RangeLearningStatusCard: View {
         .background(Theme.surfaceAlt.opacity(0.65), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
-    private var sampleBreakdownText: String {
-        if progress.liveSampleCount > 0 && progress.cloudRideCount > 0 {
-            return "实时\(progress.liveSampleCount) · 云端\(progress.cloudRideCount)"
-        }
-        if progress.liveSampleCount > 0 { return "实时采集 \(progress.liveSampleCount)" }
-        if progress.cloudRideCount > 0 { return "云端行程 \(progress.cloudRideCount)" }
-        return "骑行中自动采集"
-    }
-
-    private var rightMetricValue: String {
+    private var middleMetricValue: String {
         if let wh = progress.effectiveWhPerKm {
             return String(format: "%.1f Wh", wh)
         }
         if let kpp = progress.effectiveKmPerPercent {
             return String(format: "%.2f km/%%", kpp)
+        }
+        return "--"
+    }
+
+    private var middleMetricSub: String {
+        if let kpp = progress.effectiveKmPerPercent {
+            return String(format: "1%% 约 %.2f km", kpp)
+        }
+        return "骑行中自动采集"
+    }
+
+    private var rightMetricValue: String {
+        if progress.isReady, let full = progress.totalRangeKm, full > 0 {
+            return String(format: "%.0f km", full)
         }
         if let km = service.displayRangeKm, km > 0 {
             return String(format: "%.0f km", km)
@@ -183,11 +189,11 @@ struct RangeLearningStatusCard: View {
     }
 
     private var rightMetricSub: String {
-        if let full = progress.totalRangeKm, full > 0 {
-            return String(format: "满电约 %.0f km", full)
+        if progress.isReady {
+            return "100% 满电实测"
         }
-        if officialKm > 0 {
-            return "官方表显兜底"
+        if officialKm > 0 || (service.displayRangeKm ?? 0) > 0 {
+            return "极核云端兜底"
         }
         return "等待数据"
     }
@@ -212,7 +218,7 @@ struct RangeLearningStatusCard: View {
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: - 电池总容量规格（支持改装电池一键校准，优先于云端与反推估算）
+    // MARK: - 电池总容量规格（自动同步设置里的三元/铁锂 + 电压 + 容量，也支持手动覆盖）
 
     private var batterySpecRow: some View {
         Button {
@@ -222,7 +228,7 @@ struct RangeLearningStatusCard: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text("电池规格校准")
+                        Text("电池满电总容量")
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(Theme.label)
                         Text(packSourceBadgeText)
@@ -256,8 +262,8 @@ struct RangeLearningStatusCard: View {
         case .manual: return "手动校准"
         case .bms: return "保护板直读"
         case .batterySettings: return "电量源设置"
-        case .cloudOrInferred: return "自动估算"
-        case .unknown: return "待校准"
+        case .cloudOrInferred: return "云端参考"
+        case .unknown: return "待确认"
         }
     }
 
@@ -286,20 +292,22 @@ struct RangeLearningStatusCard: View {
 
     private var packSpecSubtitle: String {
         let whText = progress.estimatedPackWh.map { String(format: "%.0f Wh", $0) }
+        let chemPart = progress.batteryChemistryLabel.map { " · \($0)" } ?? ""
         switch progress.packEnergySource {
         case .manual(let v, let ah):
-            return "\(Self.formatVoltageV(v))V · \(Self.formatCapacityAh(ah))Ah（\(whText ?? "--")）· 已手动覆盖"
+            return "\(Self.formatVoltageV(v))V · \(Self.formatCapacityAh(ah))Ah\(chemPart)（\(whText ?? "--")）· 已手动覆盖"
         case .bms(let v, let ah):
             if let v, let ah {
-                return "\(Self.formatVoltageV(v))V · \(Self.formatCapacityAh(ah))Ah（\(whText ?? "--")）· 来自蓝牙保护板/计量模块"
+                return "\(Self.formatVoltageV(v))V · \(Self.formatCapacityAh(ah))Ah\(chemPart)（\(whText ?? "--")）· 来自蓝牙保护板/计量模块"
             }
-            return "\(whText ?? "--") · 来自蓝牙保护板/计量模块"
-        case .batterySettings(let v, let ah):
-            return "\(Self.formatVoltageV(v))V · \(Self.formatCapacityAh(ah))Ah（\(whText ?? "--")）· 自动同步自电量源设置"
+            return "\(whText ?? "--")\(chemPart) · 来自蓝牙保护板/计量模块"
+        case .batterySettings(let v, let ah, let chem):
+            let c = chem.map { " · \($0)" } ?? chemPart
+            return "\(Self.formatVoltageV(v))V · \(Self.formatCapacityAh(ah))Ah\(c)（\(whText ?? "--")）· 自动同步自电量源设置"
         case .cloudOrInferred:
-            return "\(whText ?? "--") · 如改装锂电请点此设定实际电压与安时"
+            return "\(whText ?? "--") · 如改装锂电请在电池设置或点此确认电压与安时"
         case .unknown:
-            return "未识别到电池容量 · 点此设定（如 72V 60Ah）或连保护板自动读取"
+            return "未识别到电池容量 · 请在电量源设置或点此设定电压与安时"
         }
     }
 
@@ -311,7 +319,7 @@ struct RangeLearningStatusCard: View {
         case .bms(let v, let ah):
             draftVoltageV = v ?? 72
             draftCapacityAh = ah ?? 60
-        case .batterySettings(let v, let ah):
+        case .batterySettings(let v, let ah, _):
             draftVoltageV = v
             draftCapacityAh = ah
         case .cloudOrInferred, .unknown:
@@ -347,7 +355,7 @@ struct RangeLearningStatusCard: View {
         let effectiveAh = parseDraftCapacityAh() ?? draftCapacityAh
         let totalWh = draftVoltageV * effectiveAh
         let previewFullKm: Double? = {
-            guard let whPerKm = progress.effectiveWhPerKm, whPerKm > 0 else { return nil }
+            guard progress.isReady, let whPerKm = progress.effectiveWhPerKm, whPerKm > 0 else { return nil }
             return totalWh / whPerKm
         }()
         let sliderBinding = Binding<Double>(
@@ -461,7 +469,7 @@ struct RangeLearningStatusCard: View {
                     AppleCard(padding: 14) {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Text("电池总能量")
+                                Text("满电总能量（0%～100%）")
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(Theme.secondary)
                                 Spacer()
@@ -472,7 +480,7 @@ struct RangeLearningStatusCard: View {
                             }
                             if let previewFullKm, let whPerKm = progress.effectiveWhPerKm {
                                 HStack {
-                                    Text(String(format: "按当前实测电耗 %.1f Wh/km", whPerKm))
+                                    Text(String(format: "按实测综合电耗 %.1f Wh/km", whPerKm))
                                         .font(.system(size: 12))
                                         .foregroundStyle(Theme.tertiary)
                                     Spacer()
@@ -511,7 +519,7 @@ struct RangeLearningStatusCard: View {
                             service.setManualBatterySpec(voltageV: nil, capacityAh: nil)
                             showBatterySpecSheet = false
                         } label: {
-                            Text("恢复自动读取（保护板 / 云端）")
+                            Text("恢复自动同步（保护板 / 电量源设置）")
                                 .font(.system(size: 13.5, weight: .semibold))
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 42)
@@ -523,7 +531,7 @@ struct RangeLearningStatusCard: View {
                 .padding(.vertical, 12)
             }
             .background(Theme.groupedBackground)
-            .navigationTitle("电池规格校准")
+            .navigationTitle("电池满电总容量")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -580,67 +588,67 @@ struct RangeLearningStatusCard: View {
         return "连上控制器或 BMS/计量模块后，切后台或锁屏继续采集，静置 10 分钟释放"
     }
 
-    // MARK: - 5 档速度桶明细
+    // MARK: - 能耗学习明细（长期习惯 + 近期动态窗口）
 
-    private var bucketsDisclosure: some View {
-        DisclosureGroup(isExpanded: $showBuckets) {
+    private var detailsDisclosure: some View {
+        DisclosureGroup(isExpanded: $showDetails) {
             VStack(spacing: 7) {
-                ForEach(progress.buckets) { bucket in
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(bucket.isReady ? Theme.green : Theme.tertiary.opacity(0.45))
-                            .frame(width: 6, height: 6)
-                        Text("\(bucket.label) km/h")
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(Theme.label)
-                            .frame(width: 84, alignment: .leading)
-                        Text(String(format: "%.1f km", max(bucket.energyKm, bucket.socKm)))
-                            .font(.system(size: 11.5, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(Theme.secondary)
-                        Spacer(minLength: 4)
-                        Text(bucketMetricText(bucket))
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(bucket.isReady ? Theme.label : Theme.tertiary)
-                    }
-                    .padding(.vertical, 2)
+                detailRow(
+                    title: "长期习惯电耗",
+                    value: progress.longTermWhPerKm.map { String(format: "%.1f Wh/km", $0) } ?? "待采集"
+                )
+                detailRow(
+                    title: "近期动态电耗（近 12 km）",
+                    value: progress.recentWhPerKm.map { String(format: "%.1f Wh/km", $0) } ?? "待采集"
+                )
+                detailRow(
+                    title: "每 1% 电量实测里程",
+                    value: progress.effectiveKmPerPercent.map { String(format: "%.2f km", $0) } ?? "待采集"
+                )
+                if progress.pendingKm >= 0.02 {
+                    detailRow(
+                        title: "进行中尾段缓冲",
+                        value: String(format: "%.2f km（自动续接不丢）", progress.pendingKm)
+                    )
                 }
                 if let packWh = progress.estimatedPackWh {
-                    HStack {
-                        Text("估算电池包能量")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Theme.tertiary)
-                        Spacer()
-                        Text(String(format: "%.0f Wh", packWh))
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(Theme.secondary)
-                    }
-                    .padding(.top, 4)
+                    detailRow(
+                        title: "满电总能量（0%～100%）",
+                        value: String(format: "%.0f Wh", packWh)
+                    )
                 }
+                Text("学满 20 km（100%）后正式启用实测续航；长期窗口记住你的日常风格，近期窗口自动适应临时载重与路况变化，无需手动切换。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 2)
             }
             .padding(.top, 8)
         } label: {
-            Text("各速度区间样本明细（\(progress.readyBucketCount)/\(progress.totalBucketCount) 档已就绪）")
+            Text("能耗模型明细（长期习惯 + 近期动态）")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
         }
         .tint(Theme.secondary)
     }
 
-    private func bucketMetricText(_ bucket: RangeLearner.BucketStatus) -> String {
-        if let wh = bucket.whPerKm {
-            return String(format: "%.1f Wh/km", wh)
+    private func detailRow(title: String, value: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Theme.secondary)
+            Spacer(minLength: 6)
+            Text(value)
+                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(Theme.label)
         }
-        if let kpp = bucket.kmPerPercent {
-            return String(format: "%.2f km/%%", kpp)
-        }
-        return "待采集"
+        .padding(.vertical, 1)
     }
 
     private var resetRow: some View {
         HStack {
-            Text("换电池或电耗异常时可重置重新学习")
+            Text("重置仅清空骑行样本，保留已设电池规格")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.tertiary)
             Spacer()
@@ -655,7 +663,7 @@ struct RangeLearningStatusCard: View {
 }
 
 /// 紧凑型续航自学习状态入口行（用于 CarPlay 叠画设置、BMS 设置、仪表电池设置）。
-/// 一眼可见进度%、样本数与当前续航来源（实测 / 暂用官方），点击弹出完整明细页。
+/// 一眼可见 0%→100% 学习进度与当前续航来源（实测 / 暂用云端），点击弹出完整明细页。
 struct RangeLearningSummaryRow: View {
     @ObservedObject private var service = RangeLearningService.shared
     @State private var showDetail = false
@@ -717,30 +725,30 @@ struct RangeLearningSummaryRow: View {
     }
 
     private var badgeText: String {
-        progress.isReady ? "已启用实测" : "等待骑行"
+        progress.isReady ? "已启用实测" : "学习中 \(progress.progressPercent)%"
     }
 
     private var summaryText: String {
-        let learnedKm = max(progress.learnedEnergyKm, progress.learnedSOCKm)
+        let learnedKm = progress.effectiveLearnedKm
+        let kmStr = learnedKm < 10 ? String(format: "%.2f", learnedKm) : String(format: "%.1f", learnedKm)
         if progress.isReady {
-            let kmStr = learnedKm < 10 ? String(format: "%.2f", learnedKm) : String(format: "%.1f", learnedKm)
             let rangePart = service.displayRangeKm.map { String(format: "当前实测 %.0f km", $0) } ?? "已启用实测续航"
-            return "已学 \(kmStr) km · \(progress.totalSampleCount) 个样本（\(progress.readyBucketCount)/\(progress.totalBucketCount) 速段）· \(rangePart)"
+            return "已学 \(kmStr) km · \(progress.liveSampleCount) 段实测 · \(rangePart)"
         }
         let fallbackPart: String = {
             if let km = service.displayRangeKm, km > 0 {
-                return String(format: "暂用官方续航 %.0f km", km)
+                return String(format: "暂用云端 %.0f km", km)
             }
             if service.officialRangeKm > 0 {
-                return "暂用官方续航 \(service.officialRangeKm) km"
+                return "暂用云端 \(service.officialRangeKm) km"
             }
-            return "暂无骑行样本时暂用车辆官方续航"
+            return "学满前暂用极核云端续航"
         }()
-        return "无最低里程门槛，骑行即刻学习 · \(fallbackPart)"
+        return String(format: "已学 %@ / %.0f km（%d%%）· %@", kmStr, progress.requiredKm, progress.progressPercent, fallbackPart)
     }
 }
 
-/// 续航自学习详情弹窗（从各设置页点入，查看完整进度、样本数与各速度桶实测电耗）
+/// 续航自学习详情弹窗（从各设置页点入，查看完整学习进度与长期/近期电耗）
 struct RangeLearningDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -754,9 +762,9 @@ struct RangeLearningDetailSheet: View {
                         Text("学习与回落说明")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(Theme.label)
-                        Text("• 不设最低里程门槛，跑多少学多少：骑出首段有效数据即刻启用实测续航，此前暂用车辆官方续航；")
-                        Text("• 骑行中连接 BMS / 计量模块 / 控制器即可实时采集（开启「后台持续学习」后切后台或锁屏同样持续积分，未连控制器时用手机 GPS 车速兜底）；")
-                        Text("• 优先按真实物理能耗（Wh/km）学习，无电流数据时自动降级为大窗口电量（km/%）按均速分桶学习。")
+                        Text("• 需累计真实有效骑行满 20 km（学习进度达 100%）后正式启用实测续航；未满 100% 或无法推算时自动回落极核云端续航；")
+                        Text("• 满电总能量直接同步自电池设置（三元锂/磷酸铁锂 + 电压 + 容量）与蓝牙保护板，按完整 0%～100% 计算，不扣低电余量；")
+                        Text("• 采用「长期习惯 + 近期动态窗口」双窗自学习，自动适应激烈满把、临时载重与季节变化，绝不混入极核云端旧数据。")
                     }
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.secondary)

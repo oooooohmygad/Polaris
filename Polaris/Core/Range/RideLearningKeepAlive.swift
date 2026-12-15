@@ -19,7 +19,7 @@ final class RideLearningKeepAlive: NSObject, ObservableObject, CLLocationManager
     private static let enabledKey = "polaris.range.backgroundLearning"
     private static let idleTimeout: TimeInterval = 600
     private static let movingThresholdKmh = 1.5
-    private static let activeDischargeWatts = 50.0
+    private static let activeDischargeWatts = 15.0
     private static let gpsFreshness: TimeInterval = 3
 
     /// 后台继续自学习开关（默认开启，可由续航自学习卡片切换）。
@@ -74,6 +74,7 @@ final class RideLearningKeepAlive: NSObject, ObservableObject, CLLocationManager
     }
 
     /// 由共享采集循环每帧调用：判断骑行状态并按需启停保活。
+    /// 当仅连上 BMS/计量模块且未连控制器时，只要前台已授权或监测到放电（>15W）即预热 GPS 车速，避免起步头几百米漏记。
     func observe(speedKmh: Double?, dischargeWatts: Double?, hasLiveDevice: Bool, now: Date = Date()) {
         self.hasLiveDevice = hasLiveDevice
         guard isEnabled else {
@@ -82,11 +83,19 @@ final class RideLearningKeepAlive: NSObject, ObservableObject, CLLocationManager
         }
         let speed = speedKmh ?? freshGPSSpeedKmh(now: now) ?? 0
         let riding = speed >= Self.movingThresholdKmh || (dischargeWatts ?? 0) > Self.activeDischargeWatts
+        let needsGPSWarmup = hasLiveDevice
+            && speedKmh == nil
+            && UIApplication.shared.applicationState == .active
+            && (authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways)
         if riding {
             lastActivityAt = now
             sawRidingDuringSession = true
             startedByBackgroundTransition = false
             if !isRunning { start(allowPrompt: true) }
+        } else if needsGPSWarmup && !isRunning {
+            lastActivityAt = now
+            startedByBackgroundTransition = false
+            start(allowPrompt: false)
         } else if isRunning, now.timeIntervalSince(lastActivityAt) > Self.idleTimeout {
             stop()
         }

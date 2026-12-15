@@ -1,48 +1,50 @@
 import Foundation
 import Combine
+#if canImport(UIKit)
+import UIKit
+#endif
 
-/// 双轨自学习续航服务：连接实时遥测（控制器 / GPS / BMS / 计量模块）与极核云端先验数据。
+/// 锂电池双轨自学习续航服务：连接实时遥测（控制器 / GPS / BMS / 计量模块）。
 ///
-/// 核心机制：
-/// - **行驶中实时积分**：车速 > 1.5 km/h 且未充电时累加真实里程与净放电能量（Wh），
-///   每满 0.5 km 以「段均速」写入 Wh/km 速度桶；同时按 ≥3% SOC 大窗口以「段均速」写入 SOC 轨；
-/// - **3 分钟滑动均速防抖**：预测骑行剩余续航时用近 3 分钟滑动巡航均速查桶，避免拧油门续航剧烈跳动；
-/// - **云端先验热身**：结合车辆标称电池包 Wh、今日用电及近期云端骑行记录，缩短冷启动周期；
-/// - **首页静置续航**：无实时车速时按历史各速度桶里程加权估算，拿到样本后自动替代官方表显续航。
+/// 核心原则：
+/// - **真正学满 100%（20 km）才启用实测推算**：未达 100% 前仅展示真实学习进度，统一回落极核云端官方续航；
+/// - **持久化尾段缓冲不丢里程**：未凑满单段的里程与 Wh 定期与切后台落盘，停车/重开 App 后无缝续接；
+/// - **极核云端旧数据严格仅作兜底**：绝不把云端历史行程或今日用电灌进本地自学习样本；
+/// - **完整 0%～100% 电池能量 + 长期/近期双窗自适应**：自动适配个人骑行风格（含激烈满把）与当下载重，无需手动切换。
 @MainActor
 final class RangeLearningService: ObservableObject {
     static let shared = RangeLearningService()
 
-    /// 骑行中实时预估剩余续航（km）；为 nil 表示当前无有效电量或样本不足
+    /// 骑行中实时预估剩余续航（km）；未学满 100% 或无法推算时为 nil
     @Published private(set) var remainingRangeKm: Double?
     /// 供仪表 / CarPlay / BMS 叠画统一展示的有效剩余续航（km）：
-    /// 样本充足时使用自学习实测续航；样本不足时自动回落为车辆首页官方续航（按实时 SOC 等比修正）。
+    /// 自学习学满 100% 且可推算时使用实测续航；否则回落极核云端官方续航。
     @Published private(set) var displayRangeKm: Double?
-    /// `displayRangeKm` 是否来自自学习实测模型（false 表示当前回落使用官方续航）
+    /// `displayRangeKm` 是否来自自学习实测模型（false 表示当前回落使用云端官方续航）
     @Published private(set) var isDisplayRangeLearned: Bool = false
-    /// 当前车辆首页官方表显续航（km），样本不足时作为仪表/CarPlay 叠画兜底值
+    /// 当前车辆首页官方表显续航（km），仅在未学满 100% 或本地无法推算时兜底使用
     @Published private(set) var officialRangeKm: Int = 0
-    /// 满电综合预估总续航（km）
+    /// 满电综合预估总续航（km）；未学满 100% 前为 nil
     @Published private(set) var totalRangeKm: Double?
-    /// 当前综合电耗（Wh/km）
+    /// 当前综合电耗（Wh/km，长期 + 近期双窗融合）
     @Published private(set) var effectiveWhPerKm: Double?
     /// 累计学习里程（km，取整供展示）
     @Published private(set) var sampleCount: Int = 0
-    /// 是否已具备可用于上屏的自学习模型
+    /// 是否已真正学满 100% 并具备可用于上屏的自学习模型
     @Published private(set) var hasLearnedModel: Bool = false
-    /// 完整学习进度快照（进度%、样本数、已学里程、分速度桶状态），供 UI 直接展示
+    /// 完整学习进度快照（真实 0% → 100% 进度、已学里程、长期/近期电耗与满电预估）
     @Published private(set) var progress: RangeLearner.LearningProgress
 
     private static let movingThresholdKmh = 1.5
-    /// 前台 250ms 一帧；后台（定位保活）时系统可能把循环节流到数秒一帧，
-    /// 10 秒内的跨度用梯形积分照常累计，更长的跨度（进程被挂起后恢复）才丢弃。
+    /// 前台 250ms 一帧；后台定位保活时系统可能节流到数秒一帧，10 秒内均用梯形积分照常累计
     private static let maximumFrameGapSec: TimeInterval = 10
-    /// 冷启动首段 150m 即刻生效，常规骑行按 500m 结算，让加速/巡航/滑行/动能回收自然成对抵消
-    private static let energyColdStartFlushMinKm = 0.15
-    private static let energyFlushMinKm = 0.50
-    private static let energyMaxCarryKm = 3.0
+    /// 每满 300m 结算一段物理能耗（加速/巡航/滑行/动能回收充分抵消，同时减少未结算尾段滞留）
+    private static let energyFlushMinKm = 0.30
+    private static let energyTailFlushMinKm = 0.15
+    private static let energyMaxCarryKm = 5.0
     private static let socFlushMinDrop = 1.0
     private static let socFlushMinKm = 0.25
+    private static let pendingPersistIntervalSec: TimeInterval = 5.0
     private static let rollingSpeedWindowSec: TimeInterval = 180
 
     private var learner: RangeLearner
@@ -54,8 +56,9 @@ final class RangeLearningService: ObservableObject {
     private var lastFrameAt: TimeInterval?
     private var lastFrameSpeedKmh: Double?
     private var lastExternalDistanceKm: Double?
+    private var lastPendingPersistAt: TimeInterval = 0
 
-    // 轨 A（Wh/km）微段累计（含放电、滑行 0W 与 EABS 动能回收 <0W）
+    // 轨 A（Wh/km）微段累计（含放电、滑行 0W 与 EABS 动能回收 <0W），同步持久化到 learner.profile
     private var energySegKm: Double = 0
     private var energySegWh: Double = 0
     private var energySegMovingSec: Double = 0
@@ -67,30 +70,48 @@ final class RangeLearningService: ObservableObject {
     private var socSegStartSOC: Double?
     private var socSegAnchored: Bool = false
 
-    // 近 3 分钟滑动巡航均速窗口（防拧油门续航抖动）
+    // 近 3 分钟滑动巡航均速窗口
     private var speedWindow: [(time: TimeInterval, speedKmh: Double)] = []
     private var lastObservedSOC: Double?
+    /// 显示续航轻量防抖状态（避免拧油门瞬间数字剧烈跳动）
+    private var smoothedLiveRangeKm: Double?
+    private var lastSmoothedSOC: Double?
 
     private init() {
         let initial = RangeLearner(vin: "")
         self.learner = initial
         self.progress = initial.learningProgress()
+        #if canImport(UIKit)
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.persistPendingBuffersIfNeeded(force: true, now: Date().timeIntervalSince1970)
+            }
+        }
+        #endif
     }
 
-    /// 绑定当前车辆。换车后立即加载该车的学习档案并刷新发布态。
+    /// 绑定当前车辆。换车后立即加载该车的学习档案与未结算缓冲并刷新发布态。
     func bind(vin: String) {
         guard vin != self.vin else { return }
+        if !self.vin.isEmpty {
+            persistPendingBuffersIfNeeded(force: true, now: Date().timeIntervalSince1970)
+        }
         self.vin = vin
         learner = RangeLearner(vin: vin)
         lastKnownPackWh = learner.profile.bestPackWh
         officialRangeKm = 0
         officialRangeSOC = 0
         lastObservedSOC = nil
-        resetActiveSegments()
+        resetVolatileRuntimeState()
+        restorePendingBuffersFromProfile()
         refreshPublished(socPercent: nil)
     }
 
-    /// 同步当前车辆的官方首页续航与对应电量，作为样本不足时仪表 / CarPlay 叠画的兜底值。
+    /// 同步当前车辆的官方首页续航与对应电量，仅在未学满 100% 或本地无法推算时兜底使用。
     func updateOfficialVehicle(vin: String, rangeKm: Int, socPercent: Int) {
         guard !vin.isEmpty else { return }
         if vin != self.vin { bind(vin: vin) }
@@ -106,18 +127,19 @@ final class RangeLearningService: ObservableObject {
         refreshPublished(socPercent: lastObservedSOC)
     }
 
-    /// 清空当前车辆的自学习数据（换电池或重新校准时使用）
+    /// 清空当前车辆的骑行能耗学习样本（保留已配置的电池规格与保护板容量，从 0% 重新学习）
     func resetCurrentVehicleLearning() {
         learner.reset()
-        lastKnownPackWh = nil
-        resetActiveSegments()
+        lastKnownPackWh = learner.profile.bestPackWh
+        resetActiveSegments(clearPersistedPending: true)
+        smoothedLiveRangeKm = nil
+        lastSmoothedSOC = nil
         refreshPublished(socPercent: lastObservedSOC)
     }
 
-    /// 同步蓝牙保护板 / 计量模块直接读取的权威物理满容量（Wh），断链后持久化记忆，不会被云端原厂规格覆盖。
+    /// 同步蓝牙保护板 / 计量模块直接读取的权威物理满容量（Wh），断链后持久化记忆。
     func syncAuthoritativeBMSPack(voltageV: Double?, capacityAh: Double?, wh: Double) {
         guard !vin.isEmpty, wh.isFinite, RangeLearner.plausiblePackWh.contains(wh) else { return }
-        // 避免高频 250ms 循环里重复落盘同一规格
         if let existing = learner.profile.bmsPackWh, abs(existing - wh) < 5 {
             if lastKnownPackWh == nil {
                 lastKnownPackWh = learner.profile.bestPackWh
@@ -127,6 +149,7 @@ final class RangeLearningService: ObservableObject {
         }
         learner.updateBMSPackEnergyWh(voltageV: voltageV, capacityAh: capacityAh, wh: wh)
         lastKnownPackWh = learner.profile.bestPackWh
+        smoothedLiveRangeKm = nil
         refreshPublished(socPercent: lastObservedSOC)
     }
 
@@ -135,11 +158,13 @@ final class RangeLearningService: ObservableObject {
         guard !vin.isEmpty else { return }
         learner.setManualBatterySpec(voltageV: voltageV, capacityAh: capacityAh)
         lastKnownPackWh = learner.profile.bestPackWh
+        smoothedLiveRangeKm = nil
         refreshPublished(socPercent: lastObservedSOC)
     }
 
     /// 重新读取「电量源与 BMS / 计量模块」设置（`nd_battery_settings`）并刷新发布态。
     func reloadBatterySettings() {
+        smoothedLiveRangeKm = nil
         refreshPublished(socPercent: lastObservedSOC)
     }
 
@@ -178,17 +203,27 @@ final class RangeLearningService: ObservableObject {
         }
 
         let speedIsMoving = (speedKmh ?? 0) >= Self.movingThresholdKmh
-        // 仅在驻车（非行驶中）时将充电态视为插枪充电并重置活跃段；
-        // 行驶中出现负功率是 EABS 动能回收，必须纳入物理能耗净积分而不能当成插枪充电！
+        // 仅在驻车（非行驶中）时将充电态视为插枪充电：结算有效尾段并清零 SOC 起点，放开显示防抖；
+        // 行驶中出现负功率是 EABS 动能回收，必须纳入物理能耗净积分！
         if isCharging && !speedIsMoving {
-            flushPendingEnergyTail(socPercent: socPercent, now: now)
-            resetActiveSegments()
+            flushPendingEnergyTail(socPercent: socPercent, now: now, minKm: Self.energyTailFlushMinKm)
+            // 充电后重置 SOC 追踪段起点，但保留尚未结算的小尾段能量缓冲或已结算部分
+            socSegKm = 0
+            socSegMovingSec = 0
+            socSegStartSOC = nil
+            socSegAnchored = false
+            lastFrameAt = nil
+            lastFrameSpeedKmh = nil
+            lastExternalDistanceKm = nil
+            speedWindow.removeAll()
+            smoothedLiveRangeKm = nil
+            lastSmoothedSOC = nil
+            persistPendingBuffersIfNeeded(force: true, now: now)
             refreshPublished(socPercent: lastObservedSOC)
             return
         }
 
-        // 无有效车速来源（如仅连 BMS 未连控制器，此时可能由 GPS 回调独立喂速度）：
-        // 不覆盖 lastFrameAt，防止打断另一条速度链路的 Δt 积分。
+        // 无有效车速来源时，不覆盖 lastFrameAt，防止打断另一条速度链路的 Δt 积分
         guard let rawSpeed = speedKmh, rawSpeed.isFinite else {
             refreshPublished(socPercent: lastObservedSOC)
             return
@@ -205,13 +240,13 @@ final class RangeLearningService: ObservableObject {
         let speed = max(0, rawSpeed)
         let previousSpeed = lastFrameSpeedKmh
         lastFrameSpeedKmh = speed
-        // 梯形积分：用前后两帧均速，后台节流导致帧间隔变长时里程依然准确
         let integrationSpeed = previousSpeed.map { ($0 + speed) / 2 } ?? speed
         let moving = speed >= Self.movingThresholdKmh
 
-        // 停车/静止：结算已达到 50 米的有效物理能耗尾段（跑多少学多少），保留未满窗的 SOC 累计
+        // 停车/静止：先尝试结算有效物理能耗尾段；未能结算的短尾段或滑行段持久化保留，绝不丢弃
         guard moving else {
-            flushPendingEnergyTail(socPercent: socPercent, now: now)
+            flushPendingEnergyTail(socPercent: socPercent, now: now, minKm: Self.energyTailFlushMinKm)
+            persistPendingBuffersIfNeeded(force: true, now: now)
             if let distanceKm, distanceKm.isFinite, distanceKm >= 0 {
                 lastExternalDistanceKm = distanceKm
             }
@@ -229,7 +264,7 @@ final class RangeLearningService: ObservableObject {
             return
         }
 
-        // 计算本帧真实行驶增量 Δkm：优先受 dt 约束的外部里程增量，缺失或跨源混喂时统一按梯形车速积分，杜绝重复计距
+        // 计算本帧真实行驶增量 Δkm：优先受 dt 约束的外部里程增量，否则按梯形车速积分
         let speedDeltaKm = integrationSpeed * dt / 3600.0
         var deltaKm = speedDeltaKm
         if let distanceKm, distanceKm.isFinite, distanceKm >= 0 {
@@ -248,37 +283,33 @@ final class RangeLearningService: ObservableObject {
                 lastExternalDistanceKm = distanceKm
             }
         } else {
-            // 当前帧无外部里程基准时清零旧基准，防止下次外部帧把中间多帧的距离重复扣算一次
             lastExternalDistanceKm = nil
         }
 
         recordRollingSpeed(speed, at: now)
 
-        // 1) 轨 A：实时物理能耗净积分（包含放电 >0W、松油门滑行 0W、EABS 动能回收 <0W）
-        //    过去丢弃 ≤15W 会丢失滑行距离与回收能量，导致 Wh/km 虚高 30%~60%
+        // 1) 轨 A：实时物理能耗净积分（放电 >0W、滑行 0W、EABS 动能回收 <0W 全部纳入）
         if let watts = dischargeWatts, watts.isFinite, watts >= -15_000, watts < 25_000 {
             if energySegStartSOC == nil { energySegStartSOC = socPercent }
             energySegKm += deltaKm
             energySegWh += watts * dt / 3600.0
             energySegMovingSec += dt
 
-            let targetKm = hasLearnedModel ? Self.energyFlushMinKm : Self.energyColdStartFlushMinKm
-            if energySegKm >= targetKm, energySegMovingSec >= 5 {
+            if energySegKm >= Self.energyFlushMinKm, energySegMovingSec >= 5 {
                 let currentWhPerKm = energySegWh / energySegKm
                 if currentWhPerKm >= 10.0 && currentWhPerKm <= 120.0 {
-                    flushPendingEnergyTail(socPercent: socPercent, now: now, minKm: targetKm)
+                    flushPendingEnergyTail(socPercent: socPercent, now: now, minKm: Self.energyFlushMinKm)
                 } else if energySegKm >= Self.energyMaxCarryKm {
-                    // 连续长下坡/异常传感超 3 km 仍越界时清空缓冲，避免无限累积
+                    // 连续长下坡或异常传感超 5 km 仍越界时清空缓冲，避免无限累积
                     energySegKm = 0
                     energySegWh = 0
                     energySegMovingSec = 0
                     energySegStartSOC = socPercent
                 }
-                // 若因滑行/动能回收/短下坡暂低于 10 Wh/km，保留缓冲与下一段加速合并，不丢弃滑行里程
             }
         }
 
-        // 2) 轨 B：边界对齐 SOC 掉电累计（首次跳变用于对齐真实整数边缘，避免 0.1km 跨边误判为 1%）
+        // 2) 轨 B：边界对齐 SOC 掉电累计（仅真实本地骑行掉电）
         if let socPercent, socPercent.isFinite, socPercent > 0 {
             if socSegStartSOC == nil {
                 socSegStartSOC = socPercent
@@ -299,7 +330,7 @@ final class RangeLearningService: ObservableObject {
                     socSegAnchored = false
                 } else if drop >= Self.socFlushMinDrop {
                     if !socSegAnchored && socSegKm < 0.8 {
-                        // 首跳仅跨过不确定的小数残余（例如 73.1%→72.9%），以此刻为真实 1% 起点边界重计
+                        // 首跳仅跨过不确定的小数残余，以此刻为真实 1% 起点边界重计
                         socSegStartSOC = socPercent
                         socSegKm = 0
                         socSegMovingSec = 0
@@ -321,12 +352,13 @@ final class RangeLearningService: ObservableObject {
             }
         }
 
+        persistPendingBuffersIfNeeded(force: false, now: now)
         refreshPublished(socPercent: lastObservedSOC)
     }
 
-    // MARK: - 云端数据先验热身（电池包容量 + 今日用电 + 历史骑行）
+    // MARK: - 云端数据同步（严格隔离：绝不把极核云端旧数据灌进本地自学习样本）
 
-    /// 从极核云端电池详情与今日骑行里程同步电池包总能量并吸收单日用电先验。
+    /// 仅同步观测电压与（在无手动/保护板/电量源设置时的）兜底总容量参考；绝不把云端用电灌进自学习样本。
     func ingestCloudBattery(vin: String, battery: BatteryInfo?, todayKm: Double?) {
         guard !vin.isEmpty else { return }
         if vin != self.vin { bind(vin: vin) }
@@ -334,8 +366,6 @@ final class RangeLearningService: ObservableObject {
         if let v = battery?.voltage, v > 30, v < 130 {
             learner.recordObservedVoltage(v)
         }
-        // 估算电池包标称总能量（Wh = Ah × 标称电压）；
-        // 若已有手动规格或蓝牙保护板直读的权威容量，云端数据不再覆盖 lastKnownPackWh
         if let packWh = Self.inferredPackWh(from: battery) {
             learner.updatePackEnergyWh(packWh)
             if learner.profile.authoritativePackWh == nil {
@@ -344,53 +374,22 @@ final class RangeLearningService: ObservableObject {
                 lastKnownPackWh = learner.profile.bestPackWh
             }
         }
-
-        // 今日用电（kWh）+ 今日里程（km）作为单日级物理能耗先验（跑多少学多少，不设 2km 门槛）
-        if let km = todayKm, km >= 0.2,
-           let usedKWh = battery?.powerUseToday, usedKWh >= 0.01 {
-            let dayStr = Self.dayKeyFormatter.string(from: Date())
-            // 按里程每增加 5 km 形成一个新桶 key，避免同一天重复叠加同一份累计值
-            let stepBucket = Int((km / 5.0).rounded(.down))
-            let id = "cloud-day-\(dayStr)-\(stepBucket)"
-            _ = learner.observeCloudRide(
-                id: id,
-                distanceKm: km,
-                durationMinutes: 0,
-                socUsed: nil,
-                energyWh: usedKWh * 1000.0,
-                packNominalWh: lastKnownPackWh
-            )
-        }
-
+        _ = todayKm
         refreshPublished(socPercent: lastObservedSOC)
     }
 
-    /// 从极核云端历史骑行记录吸收先验样本（幂等按 rideId 去重，冷启动当天即可生效）。
+    /// 保留接口兼容，但 v3 起严禁将极核云端历史行程灌入本地自学习模型；
+    /// 云端数据只在未学满 100% 或本地无法推算时用于显示兜底。
     func ingestCloudTracks(vin: String, tracks: [RideTrack]) {
-        guard !vin.isEmpty, !tracks.isEmpty else { return }
+        guard !vin.isEmpty else { return }
         if vin != self.vin { bind(vin: vin) }
-
-        var changed = false
-        for track in tracks.prefix(40) {
-            if learner.observeCloudRide(
-                id: "ride-\(track.id)",
-                distanceKm: track.mileage,
-                durationMinutes: track.durationMinutes,
-                socUsed: track.socUsed,
-                energyWh: track.energyWh,
-                packNominalWh: lastKnownPackWh
-            ) {
-                changed = true
-            }
-        }
-        if changed {
-            refreshPublished(socPercent: lastObservedSOC)
-        }
+        _ = tracks
     }
 
     // MARK: - 车辆首页 / 电池详情静置预测
 
-    /// 车辆首页与电池详情专用：拿到有效样本后返回自学习剩余续航（km），样本不足时回落官方续航。
+    /// 车辆首页与电池详情专用：仅在自学习真正学满 100% 且可有效推算时返回实测续航，
+    /// 否则回落极核云端官方续航。
     func homeRange(
         forVin vin: String,
         socPercent: Int,
@@ -399,17 +398,17 @@ final class RangeLearningService: ObservableObject {
     ) -> (value: Int, isLearned: Bool) {
         guard socPercent > 0 else { return (officialRangeKm, false) }
         let activeLearner = (vin == self.vin && !vin.isEmpty) ? learner : RangeLearner(vin: vin)
-        guard activeLearner.hasLearnedModel else { return (officialRangeKm, false) }
         let pack = packNominalWh ?? (vin == self.vin ? lastKnownPackWh : nil)
-        guard let km = activeLearner.remainingRangeKm(
-            socPercent: Double(socPercent),
-            speedKmh: nil,
-            packNominalWh: pack
-        ) else {
+        guard activeLearner.isReady(packNominalWh: pack),
+              let km = activeLearner.remainingRangeKm(
+                socPercent: Double(socPercent),
+                speedKmh: nil,
+                packNominalWh: pack
+              ) else {
             return (officialRangeKm, false)
         }
         let rounded = Int(km.rounded())
-        guard rounded > 0, rounded <= 400 else { return (officialRangeKm, false) }
+        guard rounded > 0, rounded <= 600 else { return (officialRangeKm, false) }
         return (rounded, true)
     }
 
@@ -426,11 +425,36 @@ final class RangeLearningService: ObservableObject {
         }
     }
 
-    /// 近 3 分钟滑动巡航均速（用于骑行中查桶预测，平滑不随油门抖动）
     private var rollingCruiseSpeedKmh: Double? {
         guard !speedWindow.isEmpty else { return nil }
         let sum = speedWindow.reduce(0.0) { $0 + $1.speedKmh }
         return sum / Double(speedWindow.count)
+    }
+
+    private func applyLiveRangeSmoothing(raw: Double, soc: Double) -> Double {
+        guard let prev = smoothedLiveRangeKm else {
+            smoothedLiveRangeKm = raw
+            lastSmoothedSOC = soc
+            return raw
+        }
+        // 电量明显回升（充过电）或大幅跳变时直接刷新，不拖泥带水
+        if let prevSOC = lastSmoothedSOC, soc - prevSOC >= 2.0 {
+            smoothedLiveRangeKm = raw
+            lastSmoothedSOC = soc
+            return raw
+        }
+        // 非对称轻量防抖：允许更快反映高耗电下修，抑制瞬时滑行/回收引起的上跳
+        let delta = raw - prev
+        let clamped: Double
+        if delta < 0 {
+            clamped = max(delta, -1.5)
+        } else {
+            clamped = min(delta, 0.4)
+        }
+        let next = max(0.5, prev + clamped)
+        smoothedLiveRangeKm = next
+        lastSmoothedSOC = soc
+        return next
     }
 
     private func refreshPublished(socPercent: Double?) {
@@ -439,7 +463,7 @@ final class RangeLearningService: ObservableObject {
         hasLearnedModel = snap.isReady
         totalRangeKm = snap.totalRangeKm
         effectiveWhPerKm = snap.effectiveWhPerKm
-        sampleCount = Int(learner.totalLearnedKm.rounded())
+        sampleCount = Int(snap.effectiveLearnedKm.rounded())
 
         let effectiveSOC: Double? = {
             if let socPercent, socPercent.isFinite, socPercent > 0 { return socPercent }
@@ -447,18 +471,24 @@ final class RangeLearningService: ObservableObject {
             return nil
         }()
 
-        if let soc = effectiveSOC,
-           let learned = learner.remainingRangeKm(
+        if snap.isReady,
+           let soc = effectiveSOC,
+           let rawLearned = learner.remainingRangeKm(
                socPercent: soc,
                speedKmh: rollingCruiseSpeedKmh,
                packNominalWh: lastKnownPackWh
            ) {
-            remainingRangeKm = learned
-            displayRangeKm = learned
+            let output = rollingCruiseSpeedKmh != nil
+                ? applyLiveRangeSmoothing(raw: rawLearned, soc: soc)
+                : rawLearned
+            remainingRangeKm = output
+            displayRangeKm = output
             isDisplayRangeLearned = true
         } else {
             remainingRangeKm = nil
-            // 样本不足时回落为车辆首页官方续航；若实时 BMS 电量已变化，按比例平滑修正
+            smoothedLiveRangeKm = nil
+            lastSmoothedSOC = nil
+            // 自学习未满 100% 或无法推算时，回落极核云端官方续航
             if officialRangeKm > 0 {
                 if let liveSOC = socPercent, liveSOC.isFinite, liveSOC > 0,
                    officialRangeSOC > 0, abs(liveSOC - Double(officialRangeSOC)) >= 2 {
@@ -474,10 +504,10 @@ final class RangeLearningService: ObservableObject {
         }
     }
 
-    private func flushPendingEnergyTail(socPercent: Double?, now: TimeInterval, minKm: Double = 0.15) {
+    private func flushPendingEnergyTail(socPercent: Double?, now: TimeInterval, minKm: Double) {
         guard energySegKm >= minKm, energySegWh > 0.5, energySegMovingSec >= 5 else { return }
         let whPerKm = energySegWh / energySegKm
-        // 红灯刹停尾段若刚经历滑行/回收导致 <10 Wh/km，留着与下次绿灯起步自然合并，不要白白丢弃
+        // 若刚经历滑行/回收暂低于 10 Wh/km，保留缓冲与下段加速合并，不丢失里程
         guard whPerKm >= 10.0, whPerKm <= 120.0 else { return }
         let avgSpeed = energySegKm / (energySegMovingSec / 3600.0)
         let socDrop: Double? = {
@@ -496,12 +526,57 @@ final class RangeLearningService: ObservableObject {
         energySegWh = 0
         energySegMovingSec = 0
         energySegStartSOC = socPercent
+        learner.savePendingBuffers(
+            energyKm: 0,
+            energyWh: 0,
+            energyMovingSec: 0,
+            socKm: socSegKm,
+            socMovingSec: socSegMovingSec,
+            socStart: socSegStartSOC,
+            socAnchored: socSegAnchored
+        )
+        lastPendingPersistAt = now
     }
 
-    private func resetActiveSegments() {
+    private func persistPendingBuffersIfNeeded(force: Bool, now: TimeInterval) {
+        guard !vin.isEmpty else { return }
+        if !force, now - lastPendingPersistAt < Self.pendingPersistIntervalSec { return }
+        lastPendingPersistAt = now
+        learner.savePendingBuffers(
+            energyKm: energySegKm,
+            energyWh: energySegWh,
+            energyMovingSec: energySegMovingSec,
+            socKm: socSegKm,
+            socMovingSec: socSegMovingSec,
+            socStart: socSegStartSOC,
+            socAnchored: socSegAnchored
+        )
+    }
+
+    private func restorePendingBuffersFromProfile() {
+        let p = learner.profile
+        energySegKm = p.pendingEnergyKm
+        energySegWh = p.pendingEnergyWh
+        energySegMovingSec = p.pendingEnergyMovingSec
+        energySegStartSOC = nil
+        socSegKm = p.pendingSOCKm
+        socSegMovingSec = p.pendingSOCMovingSec
+        socSegStartSOC = p.pendingSOCStart
+        socSegAnchored = p.pendingSOCAnchored
+    }
+
+    private func resetVolatileRuntimeState() {
         lastFrameAt = nil
         lastFrameSpeedKmh = nil
         lastExternalDistanceKm = nil
+        lastPendingPersistAt = 0
+        speedWindow.removeAll()
+        smoothedLiveRangeKm = nil
+        lastSmoothedSOC = nil
+    }
+
+    private func resetActiveSegments(clearPersistedPending: Bool) {
+        resetVolatileRuntimeState()
         energySegKm = 0
         energySegWh = 0
         energySegMovingSec = 0
@@ -510,10 +585,20 @@ final class RangeLearningService: ObservableObject {
         socSegMovingSec = 0
         socSegStartSOC = nil
         socSegAnchored = false
-        speedWindow.removeAll()
+        if clearPersistedPending && !vin.isEmpty {
+            learner.savePendingBuffers(
+                energyKm: 0,
+                energyWh: 0,
+                energyMovingSec: 0,
+                socKm: 0,
+                socMovingSec: 0,
+                socStart: nil,
+                socAnchored: false
+            )
+        }
     }
 
-    /// 从云端电池详情推导标称电池包总能量（Wh = Ah × 标称电压平台）
+    /// 从云端电池详情推导兜底标称电池包总能量（仅当无手动/保护板/电量源设置时作为兜底参考）
     static func inferredPackWh(from battery: BatteryInfo?) -> Double? {
         guard let cap = battery?.capacity, cap > 5, cap < 300 else { return nil }
         let nominalV = RangeLearner.nominalPackVoltage(
@@ -525,17 +610,9 @@ final class RangeLearningService: ObservableObject {
         return cap * nominalV
     }
 
-    /// 根据实测电压推导常见两轮电动车电池标称电压平台（非对称满电区间，72V 满电 84V~87.6V 恒归 72V）
     static func inferredNominalVoltage(from measuredV: Double) -> Double {
         RangeLearner.nominalPackVoltage(cellCount: nil, chemistryHint: nil, measuredV: measuredV) ?? 0
     }
-
-    private static let dayKeyFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
 
     /// 当前车辆的学习档案（供设置页与详情页展示）
     var profile: RangeLearner.Profile { learner.profile }
