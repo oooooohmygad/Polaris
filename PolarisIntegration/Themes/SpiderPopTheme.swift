@@ -313,7 +313,6 @@ public func drawSpiderPopTheme(
         s: s
     )
     let stage = resolveResponsiveStage(ctx: ctx, policy: UpperLayoutPolicy.swapUpperLeftWidget)
-    let m = ctx.metrics
     let sp = ctx.screen
 
     // Pure black keepout canvas outside safe work area
@@ -334,16 +333,9 @@ public func drawSpiderPopTheme(
         redlineGlow: ctx.fx.redlineGlow
     )
 
-    let drawOwnTopBar = sp.topInset < 16.0
-    let topBarH = drawOwnTopBar ? dClamp(wr.height * 0.094, 28.0, 52.0) : 0.0
-    let botBarH = dClamp(wr.height * 0.092, 26.0, 48.0)
-
-    let stageRect = DashRect(
-        x: wr.minX,
-        y: wr.minY + topBarH,
-        width: wr.width,
-        height: dMax(80.0, wr.height - topBarH - botBarH)
-    )
+    // Polaris: the top status bar and bottom telemetry strip are reserved for the
+    // host instrument firmware. The comic stage occupies the full work area.
+    let stageRect = wr
 
     // 1. Comic Split Background + Tilted Halftone Dot Matrix + Ambient Glow
     drawSpiderPopBackground(canvas: canvas, stage: stageRect, theme: modeTheme, ctx: ctx)
@@ -439,16 +431,6 @@ public func drawSpiderPopTheme(
         theme: modeTheme,
         ctx: ctx
     )
-
-    // 9. Top Status Bar (only when screen has no native vehicle top bar keepout)
-    if drawOwnTopBar {
-        let topRect = DashRect(x: wr.minX, y: wr.minY, width: wr.width, height: topBarH)
-        drawSpiderPopTopBar(canvas: canvas, rect: topRect, theme: modeTheme, ctx: ctx)
-    }
-
-    // 10. Fixed Bottom Telemetry Strip (TIRE · BATT · RANGE · PAGE DOTS · TRIP · MAX/ODO)
-    let botRect = DashRect(x: wr.minX, y: wr.maxY - botBarH, width: wr.width, height: botBarH)
-    drawSpiderPopBottomBar(canvas: canvas, rect: botRect, theme: modeTheme, ctx: ctx, m: m)
 
     canvas.restore()
 }
@@ -1933,236 +1915,6 @@ private func makeOrganicBrushBar(x0: Double, x1: Double, cy: Double, halfH: Doub
     }
     p.close()
     return p
-}
-
-// MARK: - 10. Top Status Bar & Fixed Bottom Telemetry Strip
-
-private func drawSpiderPopTopBar(
-    canvas: DashCanvas,
-    rect: DashRect,
-    theme: SpiderPopModeTheme,
-    ctx: DashThemeContext
-) {
-    let u = dMin(rect.width / 1024.0, rect.height / 45.0)
-    canvas.fillRect(rect: rect, color: SpiderPopTokens.topBarBg)
-    canvas.drawLine(
-        x1: rect.minX, y1: rect.maxY - 1.0,
-        x2: rect.maxX, y2: rect.maxY - 1.0,
-        color: rgba(255.0, 255.0, 255.0, 0.08),
-        width: 1.0, cap: DashLineCap.butt
-    )
-
-    let cy = rect.midY
-    // Left: Bold 24h Clock
-    canvas.drawText(
-        text: snapshotClockText(ctx.s),
-        x: rect.minX + 18.0 * u,
-        y: cy + 1.0 * u,
-        size: dMax(16.0, 26.0 * u),
-        weight: DashFontWeight.heavy,
-        color: SpiderPopTokens.paperWhite,
-        align: DashTextAlign.left,
-        monoDigits: true
-    )
-
-    // Signal strength bars (reflects BLE / live telemetry connection)
-    let sigX = rect.minX + 160.0 * u
-    let sigActive = ctx.s.bleConnected || ctx.s.hasGPSFix || ctx.s.isSimulated
-    for i in 0..<4 {
-        let bh = (7.0 + Double(i) * 4.2) * u
-        let bx = sigX + Double(i) * 6.5 * u
-        let col = sigActive ? rgba(210.0, 224.0, 240.0, 0.90) : rgba(110.0, 108.0, 124.0, 0.55)
-        canvas.fillRect(rect: DashRect(x: bx, y: cy + 10.0 * u - bh, width: 3.4 * u, height: bh), color: col)
-    }
-
-    // GPS satellite indicator dot + source pill
-    let src = sourceIndicator(s: ctx.s, darkStyle: true)
-    let srcX = sigX + 46.0 * u
-    canvas.fillCircle(cx: srcX, cy: cy, radius: 4.5 * u, color: src.color)
-    canvas.drawText(
-        text: src.label,
-        x: srcX + 10.0 * u,
-        y: cy + 0.5 * u,
-        size: dMax(9.5, 12.5 * u),
-        weight: DashFontWeight.bold,
-        color: rgba(216.0, 224.0, 240.0, 0.88),
-        align: DashTextAlign.left
-    )
-
-    // Headlight indicator emblem (blue high-beam / crisp status glyph)
-    let beamX = rect.minX + rect.width * 0.31
-    let beamCol = (theme.mode == .parked) ? rgba(90.0, 126.0, 210.0, 0.65) : rgba(82.0, 152.0, 255.0, 0.95)
-    canvas.drawArc(cx: beamX + 6.0 * u, cy: cy, radius: 8.5 * u, startDeg: -90.0, endDeg: 90.0, color: beamCol, lineWidth: 2.2 * u, cap: DashLineCap.round)
-    canvas.drawLine(x1: beamX + 6.0 * u, y1: cy - 8.5 * u, x2: beamX + 6.0 * u, y2: cy + 8.5 * u, color: beamCol, width: 2.0 * u, cap: DashLineCap.round)
-    for dy in [-5.0, 0.0, 5.0] {
-        canvas.drawLine(x1: beamX - 8.0 * u, y1: cy + dy * u, x2: beamX + 2.0 * u, y2: cy + dy * u, color: beamCol, width: 1.8 * u, cap: DashLineCap.round)
-    }
-
-    // Right side: Position lamp icon + Mode status badges + Weather temperature
-    let rightEnd = rect.maxX - 18.0 * u
-    let tempText: String
-    if let tc = ctx.s.weather.temperatureC {
-        tempText = "\(roundInt(tc))°C"
-    } else {
-        tempText = "--°C"
-    }
-    canvas.drawText(
-        text: tempText,
-        x: rightEnd,
-        y: cy + 0.5 * u,
-        size: dMax(13.0, 19.5 * u),
-        weight: DashFontWeight.bold,
-        color: SpiderPopTokens.paperWhite,
-        align: DashTextAlign.right,
-        monoDigits: true
-    )
-
-    // Small weather sun glyph left of temperature
-    let sunX = rightEnd - 72.0 * u
-    let sunCol = ctx.s.weather.temperatureC != nil ? SpiderPopTokens.neonYellow : rgba(140.0, 144.0, 160.0, 0.72)
-    canvas.fillCircle(cx: sunX, cy: cy, radius: 5.5 * u, color: sunCol)
-    for i in 0..<8 {
-        let a = Double(i) * DASH_PI / 4.0
-        canvas.drawLine(
-            x1: sunX + dCos(a) * 8.0 * u, y1: cy + dSin(a) * 8.0 * u,
-            x2: sunX + dCos(a) * 10.5 * u, y2: cy + dSin(a) * 10.5 * u,
-            color: sunCol, width: 1.5 * u, cap: DashLineCap.round
-        )
-    }
-
-    // ABS & TCS stylized amber badges (signature moto cluster touch)
-    let absX = rect.minX + rect.width * 0.735
-    let amber = rgba(235.0, 168.0, 44.0, theme.mode == .parked ? 0.85 : 0.42)
-    canvas.drawArc(cx: absX, cy: cy, radius: 11.5 * u, startDeg: 0.0, endDeg: 360.0, color: amber, lineWidth: 1.8 * u, cap: DashLineCap.round)
-    canvas.drawText(text: "ABS", x: absX, y: cy + 0.5 * u, size: dMax(7.5, 9.0 * u), weight: DashFontWeight.heavy, color: amber, align: DashTextAlign.center)
-
-    let tcsX = absX - 42.0 * u
-    canvas.drawText(text: "TCS", x: tcsX, y: cy - 3.5 * u, size: dMax(7.5, 9.0 * u), weight: DashFontWeight.heavy, color: amber, align: DashTextAlign.center)
-    canvas.drawText(text: theme.mode == .sport || theme.mode == .boost ? "ON" : "STD", x: tcsX, y: cy + 6.5 * u, size: dMax(7.0, 8.2 * u), weight: DashFontWeight.bold, color: amber, align: DashTextAlign.center)
-
-    // Green position lights glyph
-    let posX = tcsX - 42.0 * u
-    let posCol = SpiderPopTokens.readyGreen
-    canvas.drawArc(cx: posX - 4.0 * u, cy: cy, radius: 5.5 * u, startDeg: 90.0, endDeg: 270.0, color: posCol, lineWidth: 2.0 * u, cap: DashLineCap.round)
-    canvas.drawArc(cx: posX + 4.0 * u, cy: cy, radius: 5.5 * u, startDeg: -90.0, endDeg: 90.0, color: posCol, lineWidth: 2.0 * u, cap: DashLineCap.round)
-}
-
-private func drawSpiderPopBottomBar(
-    canvas: DashCanvas,
-    rect: DashRect,
-    theme: SpiderPopModeTheme,
-    ctx: DashThemeContext,
-    m: DashScaleMetrics
-) {
-    let u = dMin(rect.width / 1024.0, rect.height / 44.0)
-    canvas.fillRect(rect: rect, color: SpiderPopTokens.botBarBg)
-    canvas.drawLine(
-        x1: rect.minX, y1: rect.minY,
-        x2: rect.maxX, y2: rect.minY,
-        color: rgba(132.0, 102.0, 184.0, 0.34),
-        width: 1.2, cap: DashLineCap.butt
-    )
-
-    let cy = rect.midY
-    let lblSize = dMax(8.0, 10.5 * u)
-    let valSize = dMax(11.0, 16.5 * u)
-
-    // 1. Left: TIRE F/R BAR (or Battery Voltage fallback if no TPMS)
-    let leftX = rect.minX + 18.0 * u
-    let tp = ctx.effectiveTires
-    if tp.hasSamples {
-        canvas.drawText(text: "TIRE", x: leftX, y: cy + 0.5 * u, size: lblSize, weight: DashFontWeight.bold, color: SpiderPopTokens.mutedLabel, align: DashTextAlign.left, skew: 0.14)
-        let fBar = tp.frontPressureBar.map { fmt1($0) } ?? "--"
-        let rBar = tp.rearPressureBar.map { fmt1($0) } ?? "--"
-        drawMiniTireIcon(canvas: canvas, cx: leftX + 42.0 * u, cy: cy, h: 16.0 * u, color: SpiderPopTokens.nitroCyan)
-        canvas.drawText(text: "F", x: leftX + 54.0 * u, y: cy + 0.5 * u, size: lblSize, weight: DashFontWeight.bold, color: SpiderPopTokens.mutedLabel, align: DashTextAlign.left, skew: 0.12)
-        canvas.drawText(text: fBar, x: leftX + 66.0 * u, y: cy + 0.5 * u, size: valSize, weight: DashFontWeight.heavy, color: SpiderPopTokens.paperWhite, align: DashTextAlign.left, monoDigits: true, skew: 0.14)
-        drawMiniTireIcon(canvas: canvas, cx: leftX + 110.0 * u, cy: cy, h: 16.0 * u, color: SpiderPopTokens.nitroCyan)
-        canvas.drawText(text: "R", x: leftX + 122.0 * u, y: cy + 0.5 * u, size: lblSize, weight: DashFontWeight.bold, color: SpiderPopTokens.mutedLabel, align: DashTextAlign.left, skew: 0.12)
-        canvas.drawText(text: rBar, x: leftX + 134.0 * u, y: cy + 0.5 * u, size: valSize, weight: DashFontWeight.heavy, color: SpiderPopTokens.paperWhite, align: DashTextAlign.left, monoDigits: true, skew: 0.14)
-        canvas.drawText(text: "BAR", x: leftX + 174.0 * u, y: cy + 1.0 * u, size: lblSize * 0.92, weight: DashFontWeight.bold, color: SpiderPopTokens.mutedLabel, align: DashTextAlign.left, skew: 0.14)
-    } else if let voltText = ctx.battery.voltageText {
-        canvas.drawText(text: "VOLT", x: leftX, y: cy + 0.5 * u, size: lblSize, weight: DashFontWeight.bold, color: SpiderPopTokens.mutedLabel, align: DashTextAlign.left, skew: 0.14)
-        canvas.drawText(text: voltText, x: leftX + 46.0 * u, y: cy + 0.5 * u, size: valSize, weight: DashFontWeight.heavy, color: SpiderPopTokens.nitroCyan, align: DashTextAlign.left, monoDigits: true, skew: 0.14)
-    } else {
-        canvas.drawText(text: "TIRE", x: leftX, y: cy + 0.5 * u, size: lblSize, weight: DashFontWeight.bold, color: SpiderPopTokens.mutedLabel, align: DashTextAlign.left, skew: 0.14)
-        canvas.drawText(text: "-- BAR", x: leftX + 42.0 * u, y: cy + 0.5 * u, size: valSize * 0.85, weight: DashFontWeight.bold, color: rgba(130.0, 126.0, 148.0, 0.75), align: DashTextAlign.left, skew: 0.14)
-    }
-
-    // 2. Mid-Left: BATT + 10 Slanted Battery Segments + % + RANGE
-    let battX = rect.minX + rect.width * 0.245
-    canvas.drawText(text: "BATT", x: battX, y: cy + 0.5 * u, size: lblSize, weight: DashFontWeight.bold, color: SpiderPopTokens.mutedLabel, align: DashTextAlign.left, skew: 0.14)
-
-    let segStartX = battX + 42.0 * u
-    let segCount = 10
-    let segW = 6.5 * u
-    let segGap = 3.2 * u
-    let segH = 13.5 * u
-    let soc = ctx.battery.percent ?? (ctx.s.batteryLevel >= 0.0 ? roundInt(ctx.s.batteryLevel * 100.0) : -1)
-    let litSegs = soc >= 0 ? iClamp(roundInt((Double(soc) / 100.0) * Double(segCount)), 0, segCount) : 0
-    let battColor: DashColor
-    if soc >= 0 && soc <= 15 {
-        battColor = SpiderPopTokens.cautionRed
-    } else if soc >= 0 && soc <= 30 {
-        battColor = SpiderPopTokens.cautionYellow
-    } else {
-        battColor = SpiderPopTokens.regenGreen
-    }
-
-    for i in 0..<segCount {
-        let sx = segStartX + Double(i) * (segW + segGap)
-        let seg = DashPath()
-        seg.moveTo(sx + 2.5 * u, cy - segH * 0.5)
-        seg.lineTo(sx + segW + 2.5 * u, cy - segH * 0.5)
-        seg.lineTo(sx + segW, cy + segH * 0.5)
-        seg.lineTo(sx, cy + segH * 0.5)
-        seg.close()
-        canvas.fillPath(path: seg, color: (i < litSegs) ? battColor : rgba(56.0, 50.0, 74.0, 0.72))
-    }
-
-    let pctX = segStartX + Double(segCount) * (segW + segGap) + 12.0 * u
-    let pctStr = ctx.battery.hasData ? ctx.battery.percentText : (soc >= 0 ? "\(soc)%" : "--%")
-    canvas.drawText(text: pctStr, x: pctX, y: cy + 0.5 * u, size: valSize, weight: DashFontWeight.heavy, color: SpiderPopTokens.paperWhite, align: DashTextAlign.left, monoDigits: true, skew: 0.14)
-
-    // RANGE
-    let rangeX = rect.minX + rect.width * 0.458
-    canvas.drawText(text: "RANGE", x: rangeX, y: cy + 0.5 * u, size: lblSize, weight: DashFontWeight.bold, color: SpiderPopTokens.mutedLabel, align: DashTextAlign.left, skew: 0.14)
-    let rangeStr = ctx.s.vehicleRangeKm.map { "\(roundInt($0))" } ?? "--"
-    canvas.drawText(text: rangeStr, x: rangeX + 48.0 * u, y: cy + 0.5 * u, size: valSize, weight: DashFontWeight.heavy, color: SpiderPopTokens.paperWhite, align: DashTextAlign.left, monoDigits: true, skew: 0.14)
-    canvas.drawText(text: "KM", x: rangeX + 76.0 * u, y: cy + 1.0 * u, size: lblSize * 0.92, weight: DashFontWeight.bold, color: SpiderPopTokens.mutedLabel, align: DashTextAlign.left, skew: 0.14)
-
-    // 3. Center-Right: Page Indicator Pills (active pill in mode accent)
-    let dotBaseX = rect.minX + rect.width * 0.605
-    let activeDotIdx = ctx.signals.isNavActive ? 2 : 0
-    for i in 0..<5 {
-        let isCur = (i == activeDotIdx)
-        let dw = isCur ? 18.0 * u : 6.0 * u
-        let dh = 4.2 * u
-        let dx = dotBaseX + Double(i) * 24.0 * u
-        canvas.fillRect(
-            rect: DashRect(x: dx, y: cy - dh * 0.5, width: dw, height: dh),
-            color: isCur ? theme.accent : rgba(140.0, 134.0, 162.0, 0.45)
-        )
-    }
-
-    // 4. Right: TRIP + MAX/AVG
-    let tripX = rect.minX + rect.width * 0.762
-    let tripVal = ctx.s.vehicleTripDistanceKm ?? ctx.s.tripDistanceKm
-    canvas.drawText(text: "TRIP", x: tripX, y: cy + 0.5 * u, size: lblSize, weight: DashFontWeight.bold, color: SpiderPopTokens.mutedLabel, align: DashTextAlign.left, skew: 0.14)
-    canvas.drawText(text: fmt1(tripVal), x: tripX + 34.0 * u, y: cy + 0.5 * u, size: valSize, weight: DashFontWeight.heavy, color: SpiderPopTokens.paperWhite, align: DashTextAlign.left, monoDigits: true, skew: 0.14)
-
-    let maxX = rect.minX + rect.width * 0.875
-    canvas.drawText(text: "MAX", x: maxX, y: cy + 0.5 * u, size: lblSize, weight: DashFontWeight.bold, color: SpiderPopTokens.mutedLabel, align: DashTextAlign.left, skew: 0.14)
-    canvas.drawText(text: "\(roundInt(ctx.s.maxSpeedKmh))", x: maxX + 34.0 * u, y: cy + 0.5 * u, size: valSize, weight: DashFontWeight.heavy, color: SpiderPopTokens.paperWhite, align: DashTextAlign.left, monoDigits: true, skew: 0.14)
-    canvas.drawText(text: "KM/H", x: rect.maxX - 14.0 * u, y: cy + 1.0 * u, size: lblSize * 0.86, weight: DashFontWeight.bold, color: SpiderPopTokens.mutedLabel, align: DashTextAlign.right, skew: 0.14)
-}
-
-private func drawMiniTireIcon(canvas: DashCanvas, cx: Double, cy: Double, h: Double, color: DashColor) {
-    let w = h * 0.58
-    let r = DashRect(x: cx - w * 0.5, y: cy - h * 0.5, width: w, height: h)
-    canvas.drawPill(rect: r, fill: rgba(0.0, 0.0, 0.0, 0.0), stroke: color, radius: w * 0.42)
-    canvas.drawLine(x1: r.minX + 2.0, y1: cy - h * 0.16, x2: r.maxX - 2.0, y2: cy - h * 0.16, color: color, width: 1.2, cap: DashLineCap.butt)
-    canvas.drawLine(x1: r.minX + 2.0, y1: cy + h * 0.16, x2: r.maxX - 2.0, y2: cy + h * 0.16, color: color, width: 1.2, cap: DashLineCap.butt)
 }
 
 // MARK: - 11. SpiderPop Navigation Card Integration
