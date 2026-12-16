@@ -34,7 +34,7 @@ import Foundation
 public enum SpiderPopMode: String, Equatable, Sendable {
     case parked
     case eco
-    case std
+    case x
     case sport
     case boost
     case regen
@@ -88,6 +88,33 @@ public enum SpiderPopTokens {
     public static let trackDark = rgba(36.0, 26.0, 52.0, 0.90)
 }
 
+/// Suniu external-controller gear bytes map to the vehicle's four physical positions.
+/// 1 = ECO, 2 = X (mid), 3 = SUPER, 4 = SUPER reserve.
+/// P (parked) is derived from vehicle power / stationary state, never from a gear byte.
+public enum SpiderPopGearMap {
+    public static func resolved(raw: Int?, source: VehicleGearSource) -> (letter: String, caption: String, mode: SpiderPopMode)? {
+        switch (source, raw) {
+        case (.externalController, let g?):
+            switch g {
+            case 1: return ("E", "ECO", .eco)
+            case 2: return ("X", "STD", .x)
+            case 3, 4: return ("S", "SPORT", .sport)
+            default: return nil
+            }
+        case (_, let g?):
+            // Ninebot BLE / demo raw: 1=E, 2=X, 3=S (kept in sync with external mapping).
+            switch g {
+            case 1: return ("E", "ECO", .eco)
+            case 2: return ("X", "STD", .x)
+            case 3: return ("S", "SPORT", .sport)
+            default: return nil
+            }
+        default:
+            return nil
+        }
+    }
+}
+
 public func resolveSpiderPopModeTheme(
     s: TelemetrySnapshot,
     power: PowerReading,
@@ -101,40 +128,28 @@ public func resolveSpiderPopModeTheme(
     let isRegen = hasPower && watts <= -120.0
     let isPowerOff = (s.vehicleMainPowerOn == false)
 
-    // Determine base gear letter and riding mode (hardware gear first, smart derivation fallback)
+    // Determine base gear letter and riding mode.
+    // Hardware gear wins (Suniu 1=E, 2=X, 3=S); P is derived from parked state.
     var gearLetter = "S"
     var gearCaption = "SPORT"
     var baseMode = SpiderPopMode.sport
 
-    if isPowerOff {
+    let gearFromHardware = SpiderPopGearMap.resolved(
+        raw: effectiveGear.rawValue,
+        source: effectiveGear.source
+    )
+    let up = effectiveGear.label.uppercased()
+
+    if isPowerOff || up == "P" || up == "N" {
         baseMode = .parked
         gearLetter = "P"
         gearCaption = "PARK"
-    } else if effectiveGear.hasData {
-        let up = effectiveGear.label.uppercased()
-        if up == "P" || up == "N" || (s.speedKmh < 0.6 && dAbs(watts) < 40.0 && !s.isSimulated && up == "A") {
-            baseMode = .parked
-            gearLetter = "P"
-            gearCaption = "PARK"
-        } else if up == "E" || up == "1" || up == "A" {
-            baseMode = .eco
-            gearLetter = (up == "1") ? "E" : up
-            gearCaption = "ECO"
-        } else if up == "D" || up == "2" || up == "C" {
-            baseMode = .std
-            gearLetter = (up == "2") ? "D" : up
-            gearCaption = "STD"
-        } else if up == "R" {
-            baseMode = .parked
-            gearLetter = "R"
-            gearCaption = "REV"
-        } else {
-            baseMode = .sport
-            gearLetter = (up == "3") ? "S" : up
-            gearCaption = "SPORT"
-        }
+    } else if let mapped = gearFromHardware {
+        baseMode = mapped.mode
+        gearLetter = mapped.letter
+        gearCaption = mapped.caption
     } else {
-        // Smart derivation when vehicle does not report a hardware gear byte
+        // Smart derivation when no hardware gear byte is available.
         let stationary = s.speedKmh < 0.8 && (!hasPower || dAbs(watts) < 45.0)
         if stationary {
             baseMode = .parked
@@ -145,8 +160,8 @@ public func resolveSpiderPopModeTheme(
             gearLetter = "E"
             gearCaption = "ECO"
         } else if s.speedKmh < 46.0 && (!hasPower || watts < 4200.0) {
-            baseMode = .std
-            gearLetter = "D"
+            baseMode = .x
+            gearLetter = "X"
             gearCaption = "STD"
         } else {
             baseMode = .sport
@@ -188,7 +203,7 @@ public func resolveSpiderPopModeTheme(
         bgTint = rgba(28.0, 186.0, 168.0, 0.22)
         streakA = rgba(58.0, 236.0, 214.0)
         streakB = SpiderPopTokens.neonCyan
-    case .std:
+    case .x:
         accent = rgba(255.0, 44.0, 86.0)
         accentDeep = rgba(164.0, 22.0, 56.0)
         bannerFill = rgba(154.0, 26.0, 58.0, 0.62)
@@ -703,7 +718,7 @@ private func drawSpiderPopGraffitiStickers(
     }
 
     // Right edge graffiti icon (# in PARK/STD, tally in ECO, * in SPORT/BOOST)
-    if theme.mode == .parked || theme.mode == .std {
+    if theme.mode == .parked || theme.mode == .x {
         drawNeonHash(
             canvas: canvas,
             cx: stage.minX + stage.width * 0.955,
@@ -733,7 +748,7 @@ private func drawSpiderPopGraffitiStickers(
     }
 
     // Lower-right neon crown M / zigzag wave
-    if theme.mode == .parked || theme.mode == .std {
+    if theme.mode == .parked || theme.mode == .x {
         drawNeonWaveZigzag(
             canvas: canvas,
             cx: stage.minX + stage.width * 0.756,

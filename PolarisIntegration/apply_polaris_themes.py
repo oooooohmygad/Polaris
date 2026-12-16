@@ -294,6 +294,27 @@ CG_CANVAS_IMPL = """
 """
 
 
+ARBITER_GEAR_BRIDGE_OLD = """        // Gear is strictly read from Ninebot vehicle BLE `DIS 0x01:0x09` — never from external motor controllers.
+        if ninebotConnected {
+            snap.vehicleGear = freshNinebot.gearReading
+        } else {
+            snap.vehicleGear = VehicleGearReading()
+        }
+"""
+
+ARBITER_GEAR_BRIDGE_NEW = """        // Polaris: honor the external-controller gear so first-party themes
+        // (SpiderPop P/E/X/S) can render the real gear position. Ninebot vehicle
+        // BLE gear still wins when the original dashboard link is available.
+        if ninebotConnected {
+            snap.vehicleGear = freshNinebot.gearReading
+        } else if activeControllerConnected, let ctrlGear = controllerTelemetry.gear {
+            snap.vehicleGear = VehicleGearReading.fromExternalControllerRaw(ctrlGear)
+        } else {
+            snap.vehicleGear = VehicleGearReading()
+        }
+"""
+
+
 def replace_once(text: str, before: str, after: str) -> str:
     if text.count(before) != 1:
         raise ValueError("Polaris theme overlay anchor changed: " + before[:120])
@@ -424,5 +445,19 @@ def apply(upstream: Path) -> None:
         for old, new in replacements:
             reg_text = replace_once(reg_text, old, new)
         reg_path.write_text(reg_text, encoding="utf-8")
+
+    # 5. Bridge external-controller gear into the render snapshot.
+    # Upstream deliberately discards controller gear; Polaris vehicles without a
+    # Ninebot BLE key (ZEEHO + Suniu) otherwise render a guessed gear forever.
+    arbiter_path = core.parent / "Controllers" / "TelemetrySourceArbiter.swift"
+    if not arbiter_path.is_file():
+        # NinebotDashCore package layout: Controllers/ sits next to DashboardRenderer.swift
+        arbiter_path = core / "Controllers" / "TelemetrySourceArbiter.swift"
+    if not arbiter_path.is_file():
+        raise ValueError(f"Missing TelemetrySourceArbiter.swift near {core}")
+    arb_text = arbiter_path.read_text(encoding="utf-8")
+    if ARBITER_GEAR_BRIDGE_OLD in arb_text:
+        arb_text = replace_once(arb_text, ARBITER_GEAR_BRIDGE_OLD, ARBITER_GEAR_BRIDGE_NEW)
+        arbiter_path.write_text(arb_text, encoding="utf-8")
 
     print("Applied Polaris first-party theme overlay: SpiderPopTheme (.spiderPop)")

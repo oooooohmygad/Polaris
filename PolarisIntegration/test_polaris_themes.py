@@ -23,6 +23,16 @@ class PolarisThemeOverlayTests(unittest.TestCase):
         ):
             self.assertIn(required, src)
 
+    def test_gear_mapping_p_e_x_s(self):
+        src = (THEMES_DIR / "SpiderPopTheme.swift").read_text(encoding="utf-8")
+        self.assertIn("public enum SpiderPopGearMap", src)
+        self.assertIn("case 1: return (\"E\", \"ECO\", .eco)", src)
+        self.assertIn("case 2: return (\"X\", \"STD\", .x)", src)
+        self.assertIn("case 3, 4: return (\"S\", \"SPORT\", .sport)", src)
+        # P must be derived from parked state, never a gear byte
+        self.assertIn('up == "P" || up == "N"', src)
+        self.assertIn("case x\n", src)
+
     def test_overlay_applies_cleanly_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -45,6 +55,17 @@ class PolarisThemeOverlayTests(unittest.TestCase):
                 "            let needsLegacyViewport = !needsZeehoViewport && !theme.capabilities.isReactiveLayout\n"
                 "    // MARK: - Conversions\n"
                 "}\n",
+                encoding="utf-8",
+            )
+            controllers = core / "Controllers"
+            controllers.mkdir(exist_ok=True)
+            (controllers / "TelemetrySourceArbiter.swift").write_text(
+                "        // Gear is strictly read from Ninebot vehicle BLE `DIS 0x01:0x09` — never from external motor controllers.\n"
+                "        if ninebotConnected {\n"
+                "            snap.vehicleGear = freshNinebot.gearReading\n"
+                "        } else {\n"
+                "            snap.vehicleGear = VehicleGearReading()\n"
+                "        }\n",
                 encoding="utf-8",
             )
             (core / "GeneratedThemeRegistry.swift").write_text(
@@ -84,6 +105,10 @@ class PolarisThemeOverlayTests(unittest.TestCase):
             self.assertEqual(reg.count('case spiderPop = "spiderpop"'), 1)
             self.assertIn("drawSpiderPopTheme(", reg)
             self.assertIn("drawSpiderPopNitroEffect(", reg)
+
+            arb = (controllers / "TelemetrySourceArbiter.swift").read_text(encoding="utf-8")
+            self.assertIn("VehicleGearReading.fromExternalControllerRaw(ctrlGear)", arb)
+            self.assertEqual(arb.count("fromExternalControllerRaw(ctrlGear)"), 1)
 
 
 if __name__ == "__main__":
