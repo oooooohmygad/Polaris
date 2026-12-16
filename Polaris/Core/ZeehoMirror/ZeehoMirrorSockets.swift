@@ -51,7 +51,10 @@ final class ZeehoMirrorChannel {
             throw ChannelError.network("\(name)连接", "端口非法 \(port)")
         }
         let queue = DispatchQueue(label: "zeeho.mirror.\(name)")
-        let connection = NWConnection(host: NWEndpoint.Host(host), port: endpointPort, using: .tcp)
+        let params = NWParameters.tcp
+        params.requiredInterfaceType = .wifi
+        params.prohibitedInterfaceTypes = [.cellular]
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: endpointPort, using: params)
         return try await withCheckedThrowingContinuation { continuation in
             let lock = NSLock()
             var resumed = false

@@ -7,6 +7,7 @@ struct ProjectionResumePolicyTests {
         testKeepAliveGraceWindowRules()
         testPersistedResumeIntentLifecycle()
         testSubnetPrefixParsing()
+        testResolveDashboardIP()
         print("POLARIS 3-scenario projection resume policy contracts passed")
     }
 
@@ -86,5 +87,24 @@ struct ProjectionResumePolicyTests {
         precondition(ProjectionResumePolicy.subnetPrefix("10.0.1.99") == "10.0.1.")
         precondition(ProjectionResumePolicy.subnetPrefix("bad-ip") == "")
         precondition(ProjectionResumePolicy.subnetPrefix("999.1.1.1") == "")
+    }
+
+    private static func testResolveDashboardIP() {
+        // 真实 26 AE4i Pro+ 场景：默认配置 192.168.0.1，实际热点 192.168.49.x -> 必须探 192.168.49.1
+        precondition(
+            ProjectionResumePolicy.resolveDashboardIP(configuredIP: "192.168.0.1", localIP: "192.168.49.12") == "192.168.49.1"
+        )
+        // 同网段自定义车机 IP（如 .2）应保留
+        precondition(
+            ProjectionResumePolicy.resolveDashboardIP(configuredIP: "192.168.49.2", localIP: "192.168.49.12") == "192.168.49.2"
+        )
+        // 无实时 Wi-Fi IP 时按历史网段推导，绝不回退到跨网段旧配置
+        precondition(
+            ProjectionResumePolicy.resolveDashboardIP(configuredIP: "192.168.0.1", localIP: "", fallbackSubnet: "192.168.49.") == "192.168.49.1"
+        )
+        // 无任何网段信息时保留已配置地址
+        precondition(
+            ProjectionResumePolicy.resolveDashboardIP(configuredIP: "192.168.49.1", localIP: "", fallbackSubnet: "") == "192.168.49.1"
+        )
     }
 }
