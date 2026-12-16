@@ -453,7 +453,10 @@ def adapt_controller(text):
                   self.stoppedByDashboardExitForWiFiKey != nil else { return }
             let wifiIP = LocalNetworkAddress.wifiIPv4() ?? ""
             let onSubnet = !self.polarisLastStreamSubnet.isEmpty && self.polarisSubnetPrefix(wifiIP) == self.polarisLastStreamSubnet
-            let portStillUp = onSubnet && (await self.hostProjection.probeDashboardPort(targetIP, 10930))
+            var portStillUp = false
+            if onSubnet {
+                portStillUp = await self.hostProjection.probeDashboardPort(targetIP, 10930)
+            }
             guard !Task.isCancelled, !self.hostRuntimeClosed, !self.isStreamingToNinebot,
                   self.stoppedByDashboardExitForWiFiKey != nil else { return }
             if !onSubnet || !portStillUp {

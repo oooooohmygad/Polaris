@@ -1109,7 +1109,10 @@ final class CPMirrorController: ObservableObject {
                   self.startToken == token, self.phase.isRunning,
                   self.castToZeeho, !self.dashboardActive else { return }
             let networkAlive = self.dashboardNetworkAlive()
-            let portStillUp = networkAlive && (await ProjectionResumePolicy.probeTCPPort(host: ip, port: ProjectionResumePolicy.defaultDashboardPort, timeoutSec: 1.5))
+            var portStillUp = false
+            if networkAlive {
+                portStillUp = await ProjectionResumePolicy.probeTCPPort(host: ip, port: ProjectionResumePolicy.defaultDashboardPort, timeoutSec: 1.5)
+            }
             guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
             if !networkAlive || !portStillUp {
                 self.appendLog("断开 3 秒后 10930 不可达，确认为车机关机/重启，进入自动续投守候")
