@@ -1632,42 +1632,18 @@ final class CPMirrorController: ObservableObject {
             pip.sourceMayBeReady()
         }
         if castToZeeho, !dashboardActive, dashboardNetworkAlive() {
-            Task { @MainActor in
-                VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.0)
-            }
             // 若车机是被用户按 Back 主动退回主页，回前台不强抢屏幕
             if zeehoStatus == "车机已退回主页" {
                 appendLog("回前台：车机已主动退回主页，等待手动点「恢复投屏」")
-            } else {
-                // 严格遵守车辆开机门禁与动态 11s 旧会话冷却
-                let power = VehiclePowerMonitor.shared.freshState()
-                if power == .poweredOff {
-                    zeehoStatus = "车辆已关机 · 等待开机"
-                    appendLog("回前台检测到车辆仍处于关机/上锁状态，保持静默等待开机")
-                    if dashboardReturnTask == nil {
-                        startDashboardReturnWatcher(token: startToken, requireNetworkDropFirst: false,
-                                                    minDelaySec: Self.dashboardSessionCooldownSec)
-                    }
-                } else {
-                    let elapsed = ProcessInfo.processInfo.systemUptime - dashboardDroppedAtUptime
-                    if dashboardDroppedAtUptime == 0 || elapsed >= Self.dashboardSessionCooldownSec {
-                        if dashboardReconnects < Self.dashboardMaxAutoAttempts {
-                            appendLog("回前台且车辆在线并已满冷却期，快速恢复仪表投屏")
-                            dashboardReturnTask?.cancel()
-                            dashboardReturnTask = nil
-                            dashboardReconnects += 1
-                            installZeehoLink()
-                            startDashboardLink()
-                        }
-                    } else {
-                        let remain = Int((Self.dashboardSessionCooldownSec - elapsed).rounded(.up))
-                        appendLog("回前台检测到旧会话冷却剩余约 \(remain) 秒，等待释放后自动回连")
-                        if dashboardReturnTask == nil {
-                            startDashboardReturnWatcher(token: startToken, requireNetworkDropFirst: false,
-                                                        minDelaySec: Self.dashboardSessionCooldownSec)
-                        }
-                    }
-                }
+            } else if dashboardReturnTask == nil {
+                // 统一交给 10930 轻探活守候器（自动遵守 11s 旧会话冷却，不被滞后云端关机态锁死）
+                appendLog("回前台：启动 10930 轻探活守候器等待自动恢复仪表投屏")
+                startDashboardReturnWatcher(
+                    token: startToken,
+                    requireExitReset: false,
+                    minDelaySec: ProjectionResumePolicy.oldSessionCooldownSec,
+                    initialSawPortDown: false
+                )
             }
         }
         appendLog("[保活] 回前台：\(CPKeepAlive.shared.diagnose())")
