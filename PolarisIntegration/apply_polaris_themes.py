@@ -294,6 +294,111 @@ CG_CANVAS_IMPL = """
 """
 
 
+# --- Polaris reconnect resilience: low-frequency standby recovery timer -------------
+STANDBY_FIELD_ANCHOR = "    private var reconnectWorkItem: DispatchWorkItem?\n"
+STANDBY_FIELD_ADD = (
+    "    private var reconnectWorkItem: DispatchWorkItem?\n"
+    "    // Polaris: independent low-frequency recovery timer for background standby.\n"
+    "    // Not cleared by cancelTimers() so a stopped-streaming background session can\n"
+    "    // still recover a dropped controller link instead of staying offline for 30+ min.\n"
+    "    private var standbyRecoveryTimer: DispatchSourceTimer?\n"
+    "    private static let standbyRecoveryIntervalSec: TimeInterval = 45.0\n"
+)
+
+STANDBY_ENTER_OLD = """            if enabled {
+                let hadPendingReconnect = (self.reconnectWorkItem != nil)
+                self.cancelTimers()
+                if self.userWantsConnection && !self.state.isConnected && hadPendingReconnect {
+                    self.deferredReconnectAfterStandby = true
+                }
+                if self.userWantsConnection {
+                    self.emitLog("未推流退入后台，外接控制器蓝牙已进入低功耗待机（暂停轮询与后台重连）")
+                }
+"""
+
+STANDBY_ENTER_NEW = """            if enabled {
+                let hadPendingReconnect = (self.reconnectWorkItem != nil)
+                self.cancelTimers()
+                if self.userWantsConnection && !self.state.isConnected && hadPendingReconnect {
+                    self.deferredReconnectAfterStandby = true
+                }
+                if self.userWantsConnection {
+                    self.emitLog("未推流退入后台，外接控制器蓝牙已进入低功耗待机（暂停轮询；保留低频兜底重连）")
+                    self.startStandbyRecoveryTimerOnQueue()
+                }
+"""
+
+STANDBY_EXIT_GUARD_OLD = """                guard self.userWantsConnection else {
+                    self.deferredReconnectAfterStandby = false
+                    return
+                }
+                let now = self.uptimeProvider()
+"""
+STANDBY_EXIT_GUARD_NEW = """                self.stopStandbyRecoveryTimerOnQueue()
+                guard self.userWantsConnection else {
+                    self.deferredReconnectAfterStandby = false
+                    return
+                }
+                let now = self.uptimeProvider()
+"""
+
+CANCEL_TIMERS_OLD = """    private func cancelTimers() {
+        watchdogTimer?.cancel()
+        watchdogTimer = nil
+        reconnectWorkItem?.cancel()
+        reconnectWorkItem = nil
+        cancelPendingBursts()
+    }
+"""
+CANCEL_TIMERS_NEW = CANCEL_TIMERS_OLD + """
+    /// Polaris: start an independent, very low duty-cycle recovery timer while in
+    /// background standby. Every 45s it re-arms one reconnect attempt if the user
+    /// still wants the controller and no link is present. This removes the 30+ min
+    /// "standby black hole" seen in long rides where streaming had been stopped.
+    private func startStandbyRecoveryTimerOnQueue() {
+        stopStandbyRecoveryTimerOnQueue()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        let intervalMs = Int((Self.standbyRecoveryIntervalSec * 1000.0).rounded())
+        timer.schedule(deadline: .now() + .milliseconds(intervalMs),
+                       repeating: .milliseconds(intervalMs),
+                       leeway: .milliseconds(500))
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.queue.async {
+                guard self.backgroundStandbyMode, self.userWantsConnection,
+                      !self.state.isConnected, self.reconnectWorkItem == nil else { return }
+                if case .connecting = self.state { return }
+                self.emitLog("后台待机低频兜底：控制器长时间未连接，唤醒一次重连")
+                self.deferredReconnectAfterStandby = false
+                self.reconnectAttempt = 0
+                self.isReconnectingDisconnect = false
+                self.connectionAttemptToken &+= 1
+                let attempt = self.connectionAttemptToken
+                self.setState(.connecting)
+                self.transport.connect(
+                    deviceID: self.activeConfig.preferredDeviceID,
+                    nameHint: self.activeConfig.deviceNameHint,
+                    profile: self.driver.bleProfile(for: self.activeConfig),
+                    attemptToken: attempt
+                )
+            }
+        }
+        standbyRecoveryTimer = timer
+        timer.resume()
+    }
+
+    private func stopStandbyRecoveryTimerOnQueue() {
+        standbyRecoveryTimer?.cancel()
+        standbyRecoveryTimer = nil
+    }
+"""
+
+DEINIT_OLD = """    deinit {
+"""
+DEINIT_ADD = """    deinit {
+        standbyRecoveryTimer?.cancel()
+"""
+
 ARBITER_GEAR_BRIDGE_OLD = """        // Gear is strictly read from Ninebot vehicle BLE `DIS 0x01:0x09` — never from external motor controllers.
         if ninebotConnected {
             snap.vehicleGear = freshNinebot.gearReading
@@ -459,5 +564,18 @@ def apply(upstream: Path) -> None:
     if ARBITER_GEAR_BRIDGE_OLD in arb_text:
         arb_text = replace_once(arb_text, ARBITER_GEAR_BRIDGE_OLD, ARBITER_GEAR_BRIDGE_NEW)
         arbiter_path.write_text(arb_text, encoding="utf-8")
+
+    # 6. External controller reconnect resilience in background standby.
+    ctrl_client_path = core / "Controllers" / "ExternalControllerBLEClient.swift"
+    if not ctrl_client_path.is_file():
+        raise ValueError(f"Missing ExternalControllerBLEClient.swift near {core}")
+    ctrl_text = ctrl_client_path.read_text(encoding="utf-8")
+    if "standbyRecoveryTimer" not in ctrl_text:
+        ctrl_text = replace_once(ctrl_text, STANDBY_FIELD_ANCHOR, STANDBY_FIELD_ADD)
+        ctrl_text = replace_once(ctrl_text, STANDBY_ENTER_OLD, STANDBY_ENTER_NEW)
+        ctrl_text = replace_once(ctrl_text, STANDBY_EXIT_GUARD_OLD, STANDBY_EXIT_GUARD_NEW)
+        ctrl_text = replace_once(ctrl_text, CANCEL_TIMERS_OLD, CANCEL_TIMERS_NEW)
+        ctrl_text = replace_once(ctrl_text, DEINIT_OLD, DEINIT_ADD)
+        ctrl_client_path.write_text(ctrl_text, encoding="utf-8")
 
     print("Applied Polaris first-party theme overlay: SpiderPopTheme (.spiderPop)")

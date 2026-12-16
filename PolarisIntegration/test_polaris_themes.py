@@ -68,6 +68,33 @@ class PolarisThemeOverlayTests(unittest.TestCase):
                 "        }\n",
                 encoding="utf-8",
             )
+            (controllers / "ExternalControllerBLEClient.swift").write_text(
+                "    deinit {\n"
+                "    private var reconnectWorkItem: DispatchWorkItem?\n"
+                "    private func cancelTimers() {\n"
+                "        watchdogTimer?.cancel()\n"
+                "        watchdogTimer = nil\n"
+                "        reconnectWorkItem?.cancel()\n"
+                "        reconnectWorkItem = nil\n"
+                "        cancelPendingBursts()\n"
+                "    }\n"
+                "            if enabled {\n"
+                "                let hadPendingReconnect = (self.reconnectWorkItem != nil)\n"
+                "                self.cancelTimers()\n"
+                "                if self.userWantsConnection && !self.state.isConnected && hadPendingReconnect {\n"
+                "                    self.deferredReconnectAfterStandby = true\n"
+                "                }\n"
+                "                if self.userWantsConnection {\n"
+                "                    self.emitLog(\"未推流退入后台，外接控制器蓝牙已进入低功耗待机（暂停轮询与后台重连）\")\n"
+                "                }\n"
+                "            } else {\n"
+                "                guard self.userWantsConnection else {\n"
+                "                    self.deferredReconnectAfterStandby = false\n"
+                "                    return\n"
+                "                }\n"
+                "                let now = self.uptimeProvider()\n",
+                encoding="utf-8",
+            )
             (core / "GeneratedThemeRegistry.swift").write_text(
                 'public enum DashboardTheme: String {\n'
                 '    case cyberSport = "cyber"\n'
@@ -109,6 +136,13 @@ class PolarisThemeOverlayTests(unittest.TestCase):
             arb = (controllers / "TelemetrySourceArbiter.swift").read_text(encoding="utf-8")
             self.assertIn("VehicleGearReading.fromExternalControllerRaw(ctrlGear)", arb)
             self.assertEqual(arb.count("fromExternalControllerRaw(ctrlGear)"), 1)
+
+            ctrl_client = (controllers / "ExternalControllerBLEClient.swift").read_text(encoding="utf-8")
+            self.assertIn("private var standbyRecoveryTimer", ctrl_client)
+            self.assertIn("startStandbyRecoveryTimerOnQueue()", ctrl_client)
+            self.assertIn("后台待机低频兜底", ctrl_client)
+            # Recovery timer must be independent from cancelTimers() (not cancelled there)
+            self.assertNotIn("standbyRecoveryTimer?.cancel()\n        standbyRecoveryTimer = nil\n        cancelPendingBursts()", ctrl_client)
 
 
 if __name__ == "__main__":
