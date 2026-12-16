@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 from apply_transport_overlay import apply as apply_transport_overlay
+from apply_polaris_themes import apply as apply_polaris_themes
 from apple_pro_design import native_phone_colors, native_gallery_layout
 
 HERE = Path(__file__).resolve().parent
@@ -1760,8 +1761,10 @@ def generate(upstream, acknowledged):
     stage = Path(tempfile.mkdtemp(prefix="polaris-full-runtime-", dir=upstream.parent)) / "Runtime"
     stage_runtime(upstream, stage)
     # Apply the already reviewed local worker/queue drain overlay on the
-    # disposable core checkout, then add the full-runtime all-transport barrier.
+    # disposable core checkout, inject Polaris first-party DashCanvas themes,
+    # then add the full-runtime all-transport barrier.
     apply_transport_overlay(upstream, True)
+    apply_polaris_themes(upstream)
     streamer_path = upstream / "Sources/NinebotDashCore/NinebotStreamer.swift"
     streamer_source = streamer_path.read_text(encoding="utf-8")
     streamer_source = replace_once(streamer_source,
