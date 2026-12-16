@@ -973,8 +973,12 @@ final class CPMirrorController: ObservableObject {
                 }
             case .failed(let reason):
                 self.zeehoStatus = "失败：\(reason)"
-                // 失败后允许再次拉起（出画兜底 / 手动重试），并立即退回本机状态避免界面误报「仪表投屏中」
+                // 失败后立即清理旧通道与喂帧任务，并退回本机状态避免界面误报「仪表投屏中」
                 self.dashboardActive = false
+                self.feederTask?.cancel()
+                self.feederTask = nil
+                self.zeehoLink?.stop()
+                self.zeehoLink = nil
                 if self.localVideoReceived, self.phase == .streaming {
                     self.setPhase(.localStreaming)
                 }
@@ -1013,13 +1017,14 @@ final class CPMirrorController: ObservableObject {
             startDashboardReturnWatcher(token: startToken)
             return
         }
+        let targetIP = effectiveDashboardIP()
         dashboardActive = true
         zeehoStatus = "连接中"
-        appendLog("开始极核仪表投屏（\(dashboardIP)，本机 \(localIP)）")
+        appendLog("开始极核仪表投屏（\(targetIP)，本机 \(localIP)）")
         stateLock.lock()
         firstFrameSent = false
         stateLock.unlock()
-        link.start(localIP: localIP, targetIP: dashboardIP)
+        link.start(localIP: localIP, targetIP: targetIP)
         let task = Task.detached { [weak link, weak self] in
             var first = true
             var sentFrames = 0
@@ -1099,35 +1104,43 @@ final class CPMirrorController: ObservableObject {
         scheduleDashboardReconnect()
     }
 
-    /// 收到 peerExited 后延迟 3 秒纯 TCP 轻探 10930，精准区分「车机关机重启（热点常驻不断）」与「用户按 Back 退回主页」。
+    /// 收到 peerExited 后在 3 秒与 7 秒做两次纯 TCP 10930 轻探（并结合云端锁车态），
+    /// 精准区分「车机关机重启（热点常驻不断）」与「用户按 Back 退回主页」。
     private func verifyPeerExitAfterDelay(token: UUID) {
         peerExitVerifyTask?.cancel()
-        let ip = dashboardIP
         peerExitVerifyTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(ProjectionResumePolicy.peerExitVerifyDelaySec * 1_000_000_000))
+            let checkpoints: [TimeInterval] = [ProjectionResumePolicy.peerExitVerifyDelaySec, 4.0]
+            for waitSec in checkpoints {
+                try? await Task.sleep(nanoseconds: UInt64(waitSec * 1_000_000_000))
+                guard !Task.isCancelled, let self,
+                      self.startToken == token, self.phase.isRunning,
+                      self.castToZeeho, !self.dashboardActive else { return }
+                let networkAlive = self.dashboardNetworkAlive()
+                let ip = self.effectiveDashboardIP()
+                var portStillUp = false
+                if networkAlive && !ip.isEmpty {
+                    portStillUp = await ProjectionResumePolicy.probeTCPPort(host: ip, port: ProjectionResumePolicy.defaultDashboardPort, timeoutSec: 1.5)
+                }
+                guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
+                VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.0)
+                let poweredOff = VehiclePowerMonitor.shared.freshState() == .poweredOff
+                if !networkAlive || !portStillUp || poweredOff {
+                    self.appendLog("断开复检确认车机关机/重启（目标 \(ip):10930 可达=\(portStillUp)，锁车=\(poweredOff)），进入自动续投守候")
+                    self.scheduleDashboardReconnect(sawPortDown: true)
+                    return
+                }
+            }
             guard !Task.isCancelled, let self,
-                  self.startToken == token, self.phase.isRunning,
-                  self.castToZeeho, !self.dashboardActive else { return }
-            let networkAlive = self.dashboardNetworkAlive()
-            var portStillUp = false
-            if networkAlive {
-                portStillUp = await ProjectionResumePolicy.probeTCPPort(host: ip, port: ProjectionResumePolicy.defaultDashboardPort, timeoutSec: 1.5)
-            }
-            guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
-            if !networkAlive || !portStillUp {
-                self.appendLog("断开 3 秒后 10930 不可达，确认为车机关机/重启，进入自动续投守候")
-                self.scheduleDashboardReconnect(sawPortDown: true)
-            } else {
-                self.dashboardReconnects = 0
-                self.zeehoStatus = "车机已退回主页"
-                self.appendLog("断开 3 秒后 10930 仍在线，确认为车机主动退回主页（不强抢屏幕；点「恢复投屏」可秒连，离车或关机重启后将自动恢复）")
-                self.startDashboardReturnWatcher(
-                    token: token,
-                    requireExitReset: true,
-                    minDelaySec: ProjectionResumePolicy.settleAfterPortReadySec(sawPortDown: false),
-                    initialSawPortDown: false
-                )
-            }
+                  self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
+            self.dashboardReconnects = 0
+            self.zeehoStatus = "车机已退回主页"
+            self.appendLog("断开 7 秒复检 10930 仍在线，确认为车机主动退回主页（不强抢屏幕；点「恢复投屏」可秒连，离车或关机重启后将自动恢复）")
+            self.startDashboardReturnWatcher(
+                token: token,
+                requireExitReset: true,
+                minDelaySec: ProjectionResumePolicy.settleAfterPortReadySec(sawPortDown: false),
+                initialSawPortDown: false
+            )
         }
     }
 
@@ -1171,8 +1184,12 @@ final class CPMirrorController: ObservableObject {
         initialSawPortDown: Bool = false
     ) {
         dashboardReturnTask?.cancel()
-        let baseDrop = dashboardDroppedAtUptime > 0 ? dashboardDroppedAtUptime : ProcessInfo.processInfo.systemUptime
-        let earliestUptime = baseDrop + minDelaySec
+        let nowAtStart = ProcessInfo.processInfo.systemUptime
+        let baseDrop = dashboardDroppedAtUptime > 0 ? dashboardDroppedAtUptime : nowAtStart
+        // 首次断连以断流时刻起算 11s 旧会话冷却；后续失败重试以本次失败时刻起算退避，避免 earliestUptime 落在过去导致 0s 连打
+        let earliestUptime = dashboardReconnects == 0
+            ? max(nowAtStart, baseDrop + minDelaySec)
+            : (nowAtStart + minDelaySec)
         dashboardReturnTask = Task { @MainActor [weak self] in
             var sawPortDown = initialSawPortDown
             var waitingForExitReset = requireExitReset
@@ -1180,6 +1197,7 @@ final class CPMirrorController: ObservableObject {
             var awaySinceUptime: TimeInterval? = (self?.dashboardNetworkAlive() ?? false) ? nil : ProcessInfo.processInfo.systemUptime
             var portDownSinceUptime: TimeInterval? = initialSawPortDown ? ProcessInfo.processInfo.systemUptime : nil
             var lastProbeAt: TimeInterval = 0
+            var lastLoggedUnreachableTarget = ""
 
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1228,23 +1246,27 @@ final class CPMirrorController: ObservableObject {
                 // 手机仍在车机 Wi-Fi 旁
                 awaySinceUptime = nil
 
-                // 按 Back 退回主页守候态：静默不抢屏；每 10 秒轻探一次 10930，若发现车机随后关机（端口下线）则自动解锁续投
+                // 按 Back 退回主页守候态：静默不抢屏；每 3 秒轻探一次 10930（并结合云端锁车态），防错过车机快速开关机窗口
                 if waitingForExitReset {
-                    if now - lastProbeAt >= 10.0 {
+                    if now - lastProbeAt >= 3.0 {
                         lastProbeAt = now
+                        let targetIP = self.effectiveDashboardIP()
                         let stillUp = await ProjectionResumePolicy.probeTCPPort(
-                            host: self.dashboardIP,
+                            host: targetIP,
                             port: ProjectionResumePolicy.defaultDashboardPort,
                             timeoutSec: 1.5
                         )
                         guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
-                        if !stillUp {
+                        VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 3.0)
+                        let poweredOff = VehiclePowerMonitor.shared.freshState() == .poweredOff
+                        if !stillUp || poweredOff {
                             waitingForExitReset = false
                             sawPortDown = true
                             portDownSinceUptime = now
                             self.dashboardReconnects = 0
+                            lastLoggedUnreachableTarget = ""
                             self.zeehoStatus = "车机已关机 · 开机后自动续投"
-                            self.appendLog("检测到车机 10930 已下线（关机），下次开机将自动恢复投屏")
+                            self.appendLog("检测到车机关机（目标 \(targetIP):10930 可达=\(stillUp)，锁车=\(poweredOff)），下次开机将自动恢复投屏")
                         }
                     }
                     continue
@@ -1278,8 +1300,9 @@ final class CPMirrorController: ObservableObject {
                         continue
                     }
                     lastProbeAt = now
+                    let targetIP = self.effectiveDashboardIP()
                     let portReady = await ProjectionResumePolicy.probeTCPPort(
-                        host: self.dashboardIP,
+                        host: targetIP,
                         port: ProjectionResumePolicy.defaultDashboardPort,
                         timeoutSec: 1.5
                     )
@@ -1289,6 +1312,10 @@ final class CPMirrorController: ObservableObject {
                         portOnlineSince = nil
                         if portDownSinceUptime == nil { portDownSinceUptime = now }
                         if self.dashboardReconnects > 0 { self.dashboardReconnects = 0 }
+                        if lastLoggedUnreachableTarget != targetIP {
+                            lastLoggedUnreachableTarget = targetIP
+                            self.appendLog("10930 轻探活等待中（目标 \(targetIP):10930 暂未就绪）")
+                        }
                         if self.zeehoStatus != "车机未就绪 · 等待开机自动续投" {
                             self.zeehoStatus = "车机未就绪 · 等待开机自动续投"
                         }
@@ -1300,8 +1327,8 @@ final class CPMirrorController: ObservableObject {
                            ) {
                             ProjectionResumePolicy.saveIntent(
                                 mode: .carPlay,
-                                subnet: ProjectionResumePolicy.subnetPrefix(self.dashboardIP),
-                                dashboardIP: self.dashboardIP
+                                subnet: ProjectionResumePolicy.subnetPrefix(targetIP),
+                                dashboardIP: targetIP
                             )
                             self.shouldAutoResumeAfterReconnect = true
                             self.lastAutoResumeDropUptime = baseDrop
@@ -1312,8 +1339,9 @@ final class CPMirrorController: ObservableObject {
                     }
                     portDownSinceUptime = nil
                     portOnlineSince = now
+                    lastLoggedUnreachableTarget = ""
                     let settleSec = ProjectionResumePolicy.settleAfterPortReadySec(sawPortDown: sawPortDown)
-                    self.appendLog("车机投屏服务（10930）已就绪，\(Int(settleSec)) 秒后自动续投…")
+                    self.appendLog("车机投屏服务（\(targetIP):10930）已就绪，\(Int(settleSec)) 秒后自动续投…")
                     self.zeehoStatus = "车机就绪，即将重连…"
                 }
 
@@ -1347,11 +1375,32 @@ final class CPMirrorController: ObservableObject {
         appendLog(log)
     }
 
-    /// 仪表网段可达性：本机 IPv4 与仪表 IP 同 /24 网段才算活着。
+    /// 计算当前 Wi-Fi 网段下的有效车机地址：
+    /// 若已配置地址在当前 Wi-Fi `/24` 网段内则直接使用；若配置为默认已知网关（如 192.168.0.1）
+    /// 而实际连上的是另一已知车机网关网段（如 26 AE4i Pro+ 的 192.168.49.x），自动适配到 192.168.49.1。
+    private func effectiveDashboardIP() -> String {
+        let local = CPMirrorDiagnostics.localIPv4() ?? ""
+        let liveSubnet = ProjectionResumePolicy.subnetPrefix(local)
+        let configured = dashboardIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !liveSubnet.isEmpty {
+            let candidateGateway = liveSubnet + "1"
+            if ProjectionResumePolicy.subnetPrefix(configured) == liveSubnet {
+                return configured
+            }
+            if (configured.isEmpty || ZeehoMirrorLink.knownGateways.contains(configured)),
+               ZeehoMirrorLink.knownGateways.contains(candidateGateway) {
+                return candidateGateway
+            }
+        }
+        return configured
+    }
+
+    /// 仪表网段可达性：本机 IPv4 与有效仪表 IP 同 /24 网段才算活着。
     /// 手动填的 dashboardIP 不是点分 IP 时跳过网段比对，只要求本机有 IPv4。
     private func dashboardNetworkAlive() -> Bool {
         guard let local = CPMirrorDiagnostics.localIPv4() else { return false }
-        let dashParts = dashboardIP.split(separator: ".")
+        let effective = effectiveDashboardIP()
+        let dashParts = effective.split(separator: ".")
         let localParts = local.split(separator: ".")
         guard dashParts.count == 4, localParts.count == 4 else { return true }
         return dashParts[0] == localParts[0]

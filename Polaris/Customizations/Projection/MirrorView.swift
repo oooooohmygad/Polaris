@@ -244,11 +244,31 @@ struct MirrorView: View {
         }
     }
 
+    /// 结合当前手机 Wi-Fi 网段推导有效极核仪表 IP：
+    /// 若配置的是默认已知网关（如 192.168.0.1），而实际连的是另一极核网段（如 192.168.49.x），自动切到 192.168.49.1。
+    private func resolvedDashboardIP() -> String {
+        let configured = store.dashboardIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        let local = CPMirrorDiagnostics.localIPv4() ?? ""
+        let liveSubnet = ProjectionResumePolicy.subnetPrefix(local)
+        if !liveSubnet.isEmpty {
+            let candidateGateway = liveSubnet + "1"
+            if ProjectionResumePolicy.subnetPrefix(configured) == liveSubnet {
+                return configured
+            }
+            if (configured.isEmpty || ZeehoMirrorLink.knownGateways.contains(configured)),
+               ZeehoMirrorLink.knownGateways.contains(candidateGateway) {
+                return candidateGateway
+            }
+        }
+        return configured
+    }
+
     private func maybeAutoStartCarPlay() {
         guard model.isLoggedIn, scenePhase == .active, !runningChecks, mirrorStartTask == nil else { return }
         guard ProjectionSessionGate.shared.owner == nil else { return }
         if controller.shouldAutoResumeAfterReconnect, !controller.phase.isRunning {
-            let onDashNet = CPUserFacing.onDashboardSubnet(store.dashboardIP) || store.isOnSavedWiFi
+            let targetIP = resolvedDashboardIP()
+            let onDashNet = CPUserFacing.onDashboardSubnet(targetIP) || store.isOnSavedWiFi
             if !onDashNet {
                 dashReconnectSawOffline = true
                 dashReconnectSubnetSince = nil
@@ -270,7 +290,6 @@ struct MirrorView: View {
                 guard dashReconnectLastProbeAt == 0 || now - dashReconnectLastProbeAt >= probeGap else { return }
                 dashReconnectLastProbeAt = now
                 dashReconnectProbing = true
-                let targetIP = store.dashboardIP
                 Task { @MainActor in
                     let reachable = await ProjectionResumePolicy.probeTCPPort(
                         host: targetIP,
@@ -288,7 +307,7 @@ struct MirrorView: View {
                     let readyNow = ProcessInfo.processInfo.systemUptime
                     dashReconnectSubnetSince = readyNow
                     let settle = ProjectionResumePolicy.settleAfterPortReadySec(sawPortDown: dashReconnectSawPortDown)
-                    controller.appendLog("车机 10930 服务已就绪，\(Int(settle)) 秒后自动恢复 CarPlay 与仪表投屏")
+                    controller.appendLog("车机 \(targetIP):10930 服务已就绪，\(Int(settle)) 秒后自动恢复 CarPlay 与仪表投屏")
                 }
                 return
             }
@@ -805,14 +824,15 @@ struct MirrorView: View {
             store.commitDashboardIP()
             store.commitCastToZeeho()
 
-            let onDashNet = CPUserFacing.onDashboardSubnet(store.dashboardIP)
+            let effectiveDashIP = resolvedDashboardIP()
+            let onDashNet = CPUserFacing.onDashboardSubnet(effectiveDashIP)
             var castDash = store.castToZeeho
             if castDash, !onDashNet {
                 castDash = false
                 controller.appendLog("当前不在仪表网段（家里/其他 Wi-Fi），先只开本机 CarPlay；投仪表请连车机热点后再打开开关")
             }
 
-            let results = await runChecks(includeDashboard: castDash)
+            let results = await runChecks(includeDashboard: castDash, dashboardIPOverride: effectiveDashIP)
             guard !Task.isCancelled, model.isLoggedIn else { return }
             let hardFailures = results.filter { !$0.passed && !$0.warning }
             if !hardFailures.isEmpty {
@@ -831,7 +851,7 @@ struct MirrorView: View {
                 checkFailure = CPUserFacing.noLocalIP
                 return
             }
-            controller.start(dashboardIP: store.dashboardIP, localIP: localIP,
+            controller.start(dashboardIP: effectiveDashIP, localIP: localIP,
                              castToZeeho: castDash, isAutoResume: automatic && controller.shouldAutoResumeAfterReconnect)
         }
     }
@@ -943,10 +963,10 @@ struct MirrorView: View {
 
     // MARK: - 自检（并入启动进度，结果内联展示）
 
-    private func runChecks(includeDashboard: Bool? = nil) async -> [CPMirrorDiagnostics.CheckResult] {
+    private func runChecks(includeDashboard: Bool? = nil, dashboardIPOverride: String? = nil) async -> [CPMirrorDiagnostics.CheckResult] {
         await MainActor.run { runningChecks = true }
         let results = await CPMirrorDiagnostics.preflight(
-            dashboardIP: store.dashboardIP,
+            dashboardIP: dashboardIPOverride ?? resolvedDashboardIP(),
             includeDashboard: includeDashboard ?? store.castToZeeho
         )
         await MainActor.run {

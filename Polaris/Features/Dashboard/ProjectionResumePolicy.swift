@@ -79,6 +79,29 @@ enum ProjectionResumePolicy {
         return "\(parts[0]).\(parts[1]).\(parts[2])."
     }
 
+    /// 结合当前手机 Wi-Fi 地址与已配置目标地址，推导同网段有效车机 IP。
+    /// - 若配置地址本身已在当前 Wi-Fi `/24` 网段内，保留配置地址（兼容非 `.1` 自定义车机 IP）；
+    /// - 若配置地址在别的网段（如默认 `192.168.0.1` 而实际极核热点为 `192.168.49.x`），
+    ///   绝不跨网段空探旧地址，自动回落为当前网段网关（如 `192.168.49.1`）。
+    static func resolveDashboardIP(configuredIP: String, localIP: String, fallbackSubnet: String = "") -> String {
+        let cleanedConfigured = configuredIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        let configuredSubnet = subnetPrefix(cleanedConfigured)
+        let liveSubnet = subnetPrefix(localIP)
+        if !liveSubnet.isEmpty {
+            if !configuredSubnet.isEmpty && configuredSubnet == liveSubnet {
+                return cleanedConfigured
+            }
+            return liveSubnet + "1"
+        }
+        if !fallbackSubnet.isEmpty {
+            if !configuredSubnet.isEmpty && configuredSubnet == fallbackSubnet {
+                return cleanedConfigured
+            }
+            return fallbackSubnet + "1"
+        }
+        return cleanedConfigured
+    }
+
     // MARK: - 持久化续投意图（场景 2：App 挂起/被杀重开仍记得上次投屏模式）
 
     static func saveIntent(
@@ -164,7 +187,11 @@ enum ProjectionResumePolicy {
         let cleaned = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty, let nwPort = NWEndpoint.Port(rawValue: port) else { return false }
         return await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
-            let connection = NWConnection(host: NWEndpoint.Host(cleaned), port: nwPort, using: .tcp)
+            // 车机热点无外网且手机同时在线 5G 蜂窝时，必须强制走 Wi-Fi 网卡，避免被系统路由到蜂窝或卡在 .waiting
+            let params = NWParameters.tcp
+            params.requiredInterfaceType = .wifi
+            params.prohibitedInterfaceTypes = [.cellular]
+            let connection = NWConnection(host: NWEndpoint.Host(cleaned), port: nwPort, using: params)
             let gate = ProbeGate(connection: connection, continuation: cont)
             connection.stateUpdateHandler = { state in
                 switch state {

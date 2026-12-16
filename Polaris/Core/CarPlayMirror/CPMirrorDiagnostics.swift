@@ -75,9 +75,12 @@ enum CPMirrorDiagnostics {
             return CheckResult(name: "仪表可达", passed: false, detail: "未填写仪表 IP", warning: false)
         }
         let reachable = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            let params = NWParameters.tcp
+            params.requiredInterfaceType = .wifi
+            params.prohibitedInterfaceTypes = [.cellular]
             let connection = NWConnection(host: NWEndpoint.Host(ip),
                                           port: NWEndpoint.Port(rawValue: 10930)!,
-                                          using: .tcp)
+                                          using: params)
             let box = NSLock()
             var finished = false
             func finish(_ value: Bool) {
