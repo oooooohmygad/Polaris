@@ -16,6 +16,7 @@ sources=(
 )
 python3 PolarisIntegration/test_customization_overlay.py
 python3 PolarisIntegration/test_bump_version.py
+python3 PolarisIntegration/test_polaris_themes.py
 swiftc --version
 for source in "${sources[@]}"; do
   printf '%s %s\n' "$(git hash-object "$source")" "$source"
