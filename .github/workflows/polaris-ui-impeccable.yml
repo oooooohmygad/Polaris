@@ -1,0 +1,82 @@
+name: Polaris UI Impeccable gate
+
+# Enforces the project UI rules (docs/ui/IMPECCABLE_RULES.md) on every UI change.
+# - Unit-tests the SwiftUI static checker.
+# - Runs the baseline ratchet: no new findings beyond tools/ui_audit/baseline.json.
+# - On pull requests, compares against the BASE branch baseline so raising the
+#   baseline in the same PR cannot hide a new violation.
+# This is a static, deterministic gate. Rendered acceptance (default / dark /
+# large Dynamic Type screenshots) and the manual 5-dimension checklist remain
+# required where a runnable build exists (AGENTS.md, docs/ui/README.md).
+
+on:
+  pull_request:
+    paths:
+      - 'Polaris/**'
+      - 'PolarisWidget/**'
+      - 'tools/ui_audit/**'
+      - 'docs/ui/**'
+      - 'DESIGN.md'
+      - 'PRODUCT.md'
+      - 'AGENTS.md'
+      - '.github/workflows/polaris-ui-impeccable.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'Polaris/**'
+      - 'PolarisWidget/**'
+      - 'tools/ui_audit/**'
+      - 'docs/ui/**'
+      - 'DESIGN.md'
+      - 'PRODUCT.md'
+      - 'AGENTS.md'
+      - '.github/workflows/polaris-ui-impeccable.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: polaris-ui-impeccable-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-impeccable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checker self-tests (59 unittest cases)
+        run: python3 -m unittest discover -s tools/ui_audit/tests -v
+
+      - name: Static UI gate (repo baseline)
+        if: github.event_name != 'pull_request'
+        run: |
+          set -o pipefail
+          python3 tools/ui_audit/impeccable_ui_check.py \
+            --baseline tools/ui_audit/baseline.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Static UI gate (base-branch baseline, PR)
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          BASE_REF="${{ github.event.pull_request.base.ref }}"
+          git fetch --depth=1 origin "$BASE_REF"
+          if git show "FETCH_HEAD:tools/ui_audit/baseline.json" > "$RUNNER_TEMP/base-baseline.json" 2>/dev/null; then
+            echo "Comparing against base branch ($BASE_REF) baseline; raising the PR baseline cannot hide new findings."
+            set -o pipefail
+            python3 tools/ui_audit/impeccable_ui_check.py \
+              --baseline "$RUNNER_TEMP/base-baseline.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Base branch ($BASE_REF) has no baseline yet; falling back to the PR baseline."
+            set -o pipefail
+            python3 tools/ui_audit/impeccable_ui_check.py \
+              --baseline tools/ui_audit/baseline.json | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Report unused waivers (advisory, non-failing)
+        if: always()
+        run: python3 tools/ui_audit/impeccable_ui_check.py --baseline tools/ui_audit/baseline.json --report-unused-ignores || true
