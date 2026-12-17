@@ -3,6 +3,7 @@
 > 交付物：Impeccable 合规的**渲染证据**。静态检查器 + 编译通过不等于视觉合规
 > （`AGENTS.md` Reference UI acceptance、`docs/ui/IMPECCABLE_RULES.md` 第 8 节）。
 > 本清单列出需要真机 / 模拟器逐屏确认的检查项；勾选后作为合规证据存档。
+> **逐屏可勾选文件**：[`acceptance/checks/`](acceptance/checks/)（每屏一个文件，含四态 / 关键检查点 / VoiceOver / 结论；索引见 [`acceptance/README.md`](acceptance/README.md)）。
 
 ## 0. 已完成的冒烟证据（legacy host regression 构建，iPhone 15 模拟器）
 
