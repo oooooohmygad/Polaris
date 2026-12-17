@@ -272,6 +272,9 @@ P2/P3 的逐条证据见各区域报告。高频系统性模式：
 - 未挂载 / 未触发界面（`VehicleDetailView`、`ReplayVehiclePickerSheet`、`Vehicle3DSheet`）在覆盖表中单列并标注。
 - 重要屏幕：车辆首页、设备 Tab、仪表 / 主题 / 设置、CarPlay Mirror、Ride 回放、登录、我的、Widget、Live Activity
   都在覆盖表内；各自的 P1 与评分见区域报告。
+- 覆盖粒度是**用户可见屏幕 / 浮层**；全仓 140 个 `: View` 结构体中的共享子组件（`AppleUI` 的 `SectionHeader` /
+  `StatusPill` / `PrimaryButton` / `SheetHeader`、`BentoComponents`、`DeviceSharedViews` 等）随宿主屏幕与
+  「共享组件 / 系统性模式」一并审查，不单列为屏幕行。
 
 ---
 
