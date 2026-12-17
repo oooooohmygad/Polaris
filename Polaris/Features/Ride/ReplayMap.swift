@@ -1094,7 +1094,8 @@ final class ReplayCursorView: MKAnnotationView {
 
         showing3D = use3D
         let showModel = use3D && (glbFile != nil || modelScene != nil)
-        sceneView.rendersContinuously = showModel && modelScene != nil && glbFile == nil
+        // 暂停时不再 60fps 连续渲染（SHL-22）：播放或交互时才连续渲染
+        sceneView.rendersContinuously = showModel && modelScene != nil && glbFile == nil && playing
         if showModel {
             bounds = CGRect(origin: .zero, size: Self.model3DSize)
             if let glbFile {
@@ -1110,7 +1111,7 @@ final class ReplayCursorView: MKAnnotationView {
                 sceneView.isHidden = false
                 sceneView.frame = bounds
                 web?.isHidden = true
-                sceneView.isPlaying = true
+                sceneView.isPlaying = playing
                 updateModelVisibility()
                 pointScene(heading: heading, mapHeading: mapHeading, lock: lockHeading)
             }

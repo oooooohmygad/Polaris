@@ -584,7 +584,7 @@ struct RideHomeView: View {
         ZStack {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(DomainColor.cEEF2F6)
-            RouteThumbnail(points: track.points)
+            RouteThumbnail(points: ThumbnailPoints.points(for: track))
             if let url = track.thumbnailURL {
                 CachedRemoteImage(url: url, contentMode: .fill)
             }
@@ -1037,12 +1037,38 @@ private struct MonthPickerSheet: View {
     }
 }
 
+/// 缩略图降采样缓存：长行程（数千点）滚动时每行 Canvas 重复 O(n) 映射会掉帧，
+/// 按 track.id 缓存 ≤120 点的降采样结果（SHL-20）。
+private enum ThumbnailPoints {
+    private static var cache: [String: [Coordinate]] = [:]
+    private static let maxPoints = 120
+    private static let maxEntries = 60
+
+    static func points(for track: RideTrack) -> [Coordinate] {
+        if let hit = cache[track.id], hit.count > 1 { return hit }
+        let source = track.points
+        let result: [Coordinate]
+        if source.count <= maxPoints {
+            result = source
+        } else {
+            // 均匀取 maxPoints 个点（首尾保留），避免每行 Canvas 重复 O(n) 映射
+            let stride = Double(source.count - 1) / Double(maxPoints - 1)
+            result = (0..<maxPoints).map { index in
+                source[Int((Double(index) * stride).rounded())]
+            }
+        }
+        if cache.count >= maxEntries { cache.removeAll() }
+        cache[track.id] = result
+        return result
+    }
+}
+
 /// 浅底轨迹缩略图：青点起点、红点终点
 struct RouteThumbnail: View {
     let points: [Coordinate]
 
     var body: some View {
-        Canvas { context, size in
+        Canvas(rendersAsynchronously: true) { context, size in
             let bg = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 12)
             context.fill(bg, with: .color(DomainColor.cF3F5F8))
 
