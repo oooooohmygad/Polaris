@@ -267,7 +267,7 @@ struct DashcamFilesView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Theme.red, in: Capsule())
+                    .background(AppleProColors.danger, in: Capsule())
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(6)
             }
@@ -482,7 +482,7 @@ struct DashcamDownloadPlayer: View {
                 VStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.system(size: 30))
-                        .foregroundStyle(Theme.orange)
+                        .foregroundStyle(AppleProColors.warning)
                     Text(error)
                         .scaledFont(12)
                         .multilineTextAlignment(.center)

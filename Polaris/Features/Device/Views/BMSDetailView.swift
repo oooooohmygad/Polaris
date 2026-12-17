@@ -149,9 +149,9 @@ struct BMSDetailView: View {
     private var flowColor: Color {
         guard connected else { return Theme.secondary }
         switch panel.flowLabel {
-        case "充电中": return Theme.green
-        case "放电中": return Color(hex: 0x0EA5E9)
-        case "均衡中": return Theme.orange
+        case "充电中": return AppleProColors.charge
+        case "放电中": return AppleProColors.action
+        case "均衡中": return AppleProColors.warning
         default: return Theme.secondary
         }
     }
@@ -273,10 +273,10 @@ struct BMSDetailView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.shield.fill")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.green)
+                        .foregroundStyle(AppleProColors.charge)
                     Text(panel.isHuangjin ? "未报告保护位" : "电池状态正常")
                         .scaledFont(13, weight: .bold)
-                        .foregroundStyle(Theme.green)
+                        .foregroundStyle(AppleProColors.charge)
                     Spacer()
                 }
             }
@@ -295,7 +295,7 @@ struct BMSDetailView: View {
     }
 
     private func alarmBar(_ text: String, critical: Bool) -> some View {
-        let color: Color = critical ? Theme.red : Theme.orange
+        let color: Color = critical ? AppleProColors.danger : AppleProColors.warning
         return HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 13, weight: .semibold))
@@ -366,23 +366,23 @@ struct BMSDetailView: View {
                        value: value(panel.totalVoltage, "%.2f"), unit: "V", valueColor: Theme.brand)
             MetricCard(icon: "gauge", iconColor: flowColor, title: "实时电流",
                        value: value(abs(panel.current), "%.1f"), unit: "A", valueColor: flowColor)
-            MetricCard(icon: "bolt.fill", iconColor: Color(hex: 0x0EA5E9), title: "实时功率",
-                       value: value(Double(abs(panel.power)), "%.0f"), unit: "W", valueColor: Color(hex: 0x0EA5E9))
-            MetricCard(icon: "arrow.up.circle.fill", iconColor: Theme.red, title: "最高电压",
-                       value: panel.isHuangjin && panel.cellVoltages.isEmpty ? "--" : value(panel.highestCell, "%.3f"), unit: "V", valueColor: Theme.red)
-            MetricCard(icon: "arrow.down.circle.fill", iconColor: Theme.teal, title: "最低电压",
-                       value: panel.isHuangjin && panel.cellVoltages.isEmpty ? "--" : value(panel.lowestCell, "%.3f"), unit: "V", valueColor: Theme.teal)
-            MetricCard(icon: "waveform.path", iconColor: Theme.orange, title: "实时压差",
-                       value: panel.isHuangjin && panel.cellVoltages.isEmpty ? "--" : value(panel.voltageDiff, "%.3f"), unit: "V", valueColor: Theme.orange)
-            MetricCard(icon: "thermometer", iconColor: Theme.orange, title: "MOS 温度",
-                       value: panel.isHuangjin ? "--" : value(Double(panel.mosTemperature), "%.1f"), unit: "℃", valueColor: Theme.orange)
-            MetricCard(icon: "thermometer", iconColor: Color(hex: 0xF59E0B), title: "电芯温度",
+            MetricCard(icon: "bolt.fill", iconColor: AppleProColors.action, title: "实时功率",
+                       value: value(Double(abs(panel.power)), "%.0f"), unit: "W", valueColor: AppleProColors.action)
+            MetricCard(icon: "arrow.up.circle.fill", iconColor: AppleProColors.danger, title: "最高电压",
+                       value: panel.isHuangjin && panel.cellVoltages.isEmpty ? "--" : value(panel.highestCell, "%.3f"), unit: "V", valueColor: AppleProColors.danger)
+            MetricCard(icon: "arrow.down.circle.fill", iconColor: AppleProColors.action, title: "最低电压",
+                       value: panel.isHuangjin && panel.cellVoltages.isEmpty ? "--" : value(panel.lowestCell, "%.3f"), unit: "V", valueColor: AppleProColors.action)
+            MetricCard(icon: "waveform.path", iconColor: AppleProColors.warning, title: "实时压差",
+                       value: panel.isHuangjin && panel.cellVoltages.isEmpty ? "--" : value(panel.voltageDiff, "%.3f"), unit: "V", valueColor: AppleProColors.warning)
+            MetricCard(icon: "thermometer", iconColor: AppleProColors.warning, title: "MOS 温度",
+                       value: panel.isHuangjin ? "--" : value(Double(panel.mosTemperature), "%.1f"), unit: "℃", valueColor: AppleProColors.warning)
+            MetricCard(icon: "thermometer", iconColor: AppleProColors.warning, title: "电芯温度",
                        value: dataReady && (!panel.isHuangjin || !panel.cellTemperatures.isEmpty)
                            ? String(format: "%.1f", Double(panel.cellTemperatures.first ?? 0))
                            : "--",
-                       unit: "℃", valueColor: Color(hex: 0xF59E0B))
-            MetricCard(icon: "arrow.2.circlepath", iconColor: Theme.green, title: "循环次数",
-                       value: value(Double(panel.cycleCount), "%.0f"), unit: "次", valueColor: Theme.green)
+                       unit: "℃", valueColor: AppleProColors.warning)
+            MetricCard(icon: "arrow.2.circlepath", iconColor: AppleProColors.charge, title: "循环次数",
+                       value: value(Double(panel.cycleCount), "%.0f"), unit: "次", valueColor: AppleProColors.charge)
         }
     }
 
@@ -397,7 +397,7 @@ struct BMSDetailView: View {
     private var diffPeakCard: some View {
         AppleCard(padding: 12) {
             HStack(spacing: 10) {
-                CircleIconBadge(icon: "waveform.path.ecg", color: Theme.orange, size: 34)
+                CircleIconBadge(icon: "waveform.path.ecg", color: AppleProColors.warning, size: 34)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("动态压差峰值")
                         .scaledFont(14, weight: .bold)
@@ -409,7 +409,7 @@ struct BMSDetailView: View {
                 Spacer()
                 Text(dataReady && (!panel.isHuangjin || !panel.cellVoltages.isEmpty) ? String(format: "%.3f V", peakDiff) : "--")
                     .scaledFont(16, weight: .bold)
-                    .foregroundStyle(Color(hex: 0xF5A623))
+                    .foregroundStyle(AppleProColors.warning)
             }
         }
     }
@@ -417,9 +417,9 @@ struct BMSDetailView: View {
     private var flowTint: Color {
         guard connected else { return Theme.secondary }
         switch panel.flowLabel {
-        case "充电中": return Theme.green
-        case "放电中": return Color(hex: 0x0EA5E9)
-        case "均衡中": return Theme.orange
+        case "充电中": return AppleProColors.charge
+        case "放电中": return AppleProColors.action
+        case "均衡中": return AppleProColors.warning
         default: return Theme.label
         }
     }
@@ -429,11 +429,11 @@ struct BMSDetailView: View {
             ("电池状态", connected ? panel.flowLabel : "未连接", flowTint),
             ("电池类型", panel.typeLabel, Theme.label),
             ("电芯串数", dataReady ? "\(panel.cellCount) 串" : "--", Theme.label),
-            ("SOH", dataReady && !panel.isHuangjin ? "\(panel.soh)%" : "--", !connected || panel.soh <= 0 ? Theme.label : (panel.soh >= 80 ? Theme.green : Theme.orange)),
+            ("SOH", dataReady && !panel.isHuangjin ? "\(panel.soh)%" : "--", !connected || panel.soh <= 0 ? Theme.label : (panel.soh >= 80 ? AppleProColors.charge : AppleProColors.warning)),
             ("运行时间", dataReady && !panel.isHuangjin ? runningTimeText(panel.runningTime) : "--", Theme.label),
-            ("放电 MOS", panel.isHuangjin && !dataReady ? "--" : (panel.dischargeMOS ? "开" : "关"), panel.dischargeMOS ? Theme.green : Theme.tertiary),
-            ("充电 MOS", panel.isHuangjin && !dataReady ? "--" : (panel.chargeMOS ? "开" : "关"), panel.chargeMOS ? Theme.green : Theme.tertiary),
-            ("均衡", panel.isHuangjin && !dataReady ? "--" : (panel.balancing ? "均衡中" : "关闭"), panel.balancing ? Theme.orange : Theme.tertiary),
+            ("放电 MOS", panel.isHuangjin && !dataReady ? "--" : (panel.dischargeMOS ? "开" : "关"), panel.dischargeMOS ? AppleProColors.charge : Theme.tertiary),
+            ("充电 MOS", panel.isHuangjin && !dataReady ? "--" : (panel.chargeMOS ? "开" : "关"), panel.chargeMOS ? AppleProColors.charge : Theme.tertiary),
+            ("均衡", panel.isHuangjin && !dataReady ? "--" : (panel.balancing ? "均衡中" : "关闭"), panel.balancing ? AppleProColors.warning : Theme.tertiary),
         ]
     }
 
@@ -471,10 +471,10 @@ struct BMSDetailView: View {
 
                 if connected, !cells.isEmpty {
                     HStack(spacing: 8) {
-                        cellSummary("最高", String(format: "%.3f", hi), Theme.red)
-                        cellSummary("最低", String(format: "%.3f", lo), Theme.teal)
+                        cellSummary("最高", String(format: "%.3f", hi), AppleProColors.danger)
+                        cellSummary("最低", String(format: "%.3f", lo), AppleProColors.action)
                         cellSummary("平均", String(format: "%.3f", avg), Theme.brand)
-                        cellSummary("压差", String(format: "%.3f", hi - lo), Theme.orange)
+                        cellSummary("压差", String(format: "%.3f", hi - lo), AppleProColors.warning)
                     }
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
@@ -513,7 +513,7 @@ struct BMSDetailView: View {
     private func cellChip(number: Int, value: Double, hi: Double, lo: Double) -> some View {
         let isMax = hi != lo && abs(value - hi) < 0.0005
         let isMin = hi != lo && abs(value - lo) < 0.0005
-        let accent: Color = isMax ? Theme.red : isMin ? Theme.teal : Theme.label
+        let accent: Color = isMax ? AppleProColors.danger : isMin ? AppleProColors.action : Theme.label
         return VStack(alignment: .leading, spacing: 6) {
             Text("#\(number)")
                 .scaledFont(12, weight: .bold)
@@ -628,9 +628,9 @@ struct BMSDetailView: View {
 
                     settingsGroup("连接") {
                         settingsRow("设备", deviceName)
-                        settingsRow("状态", connected ? "已连接" : "未连接", tint: connected ? Theme.green : Theme.secondary)
+                        settingsRow("状态", connected ? "已连接" : "未连接", tint: connected ? AppleProColors.charge : Theme.secondary)
                         settingsRow("协议", source.isMeter ? source.cardTitle : bmsStore.brand.title)
-                        settingsRow("轮询", isPolling ? "进行中" : "已暂停", tint: isPolling ? Theme.green : Theme.secondary, showsDivider: false)
+                        settingsRow("轮询", isPolling ? "进行中" : "已暂停", tint: isPolling ? AppleProColors.charge : Theme.secondary, showsDivider: false)
                     }
 
                     if source.isMeter {
@@ -720,12 +720,7 @@ struct BMSDetailView: View {
             }
             .overlay(alignment: .bottom) {
                 if copyToast {
-                    Text("已复制到剪贴板")
-                        .scaledFont(13, weight: .semibold)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
-                        .background(Theme.label.opacity(0.85), in: Capsule())
+                    ToastView(text: "已复制到剪贴板")
                         .padding(.bottom, 24)
                 }
             }

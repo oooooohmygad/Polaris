@@ -227,7 +227,7 @@ struct LampDetailView: View {
                     if !groupStore.lamps.isEmpty {
                         Text("\(groupStore.readyCount)/\(groupStore.lamps.count) 已同步")
                             .scaledFont(11, weight: .bold)
-                            .foregroundStyle(groupStore.readyCount == groupStore.lamps.count ? Theme.green : Theme.orange)
+                            .foregroundStyle(groupStore.readyCount == groupStore.lamps.count ? AppleProColors.charge : AppleProColors.warning)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
                             .background(Theme.surfaceAlt, in: Capsule())
@@ -286,9 +286,9 @@ struct LampDetailView: View {
         } ?? Theme.tertiary
         let phaseColor: Color = {
             switch lamp.phase {
-            case .ready: return Theme.green
-            case .failed: return Theme.red
-            default: return Theme.orange
+            case .ready: return AppleProColors.charge
+            case .failed: return AppleProColors.danger
+            default: return AppleProColors.warning
             }
         }()
         return HStack(spacing: 10) {
@@ -321,7 +321,7 @@ struct LampDetailView: View {
             } label: {
                 Image(systemName: "minus.circle.fill")
                     .font(.system(size: 19))
-                    .foregroundStyle(Theme.red.opacity(0.55))
+                    .foregroundStyle(AppleProColors.danger.opacity(0.55))
             }
             .buttonStyle(PressableStyle(scale: 0.88, brightness: 0))
             .accessibilityLabel("移除 \(lamp.name)")
@@ -406,7 +406,7 @@ struct LampDetailView: View {
             if let auth = store.authStatusText {
                 Label(auth, systemImage: "lock.shield.fill")
                     .scaledFont(12, weight: .semibold)
-                    .foregroundStyle(Theme.orange)
+                    .foregroundStyle(AppleProColors.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let hint = store.unconfirmedHint {
@@ -418,7 +418,7 @@ struct LampDetailView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(AppleProColors.warning.opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     // MARK: - 颜色调节（紧凑色轮 + 实时色块）
@@ -601,10 +601,10 @@ struct LampDetailView: View {
                     if let deviceValue {
                         Text("设备 \(deviceValue)")
                             .scaledFont(11, weight: .bold, design: .rounded)
-                            .foregroundStyle(Theme.green)
+                            .foregroundStyle(AppleProColors.charge)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(Theme.green.opacity(0.10), in: Capsule())
+                            .background(AppleProColors.charge.opacity(0.10), in: Capsule())
                     }
                     Text("\(Int(value.wrappedValue * 255))")
                         .scaledFont(15, weight: .bold, design: .rounded)
@@ -763,10 +763,10 @@ struct LampDetailView: View {
         HStack(spacing: 8) {
             Image(systemName: store.lastError.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(store.lastError.isEmpty ? Theme.green : Theme.red)
+                .foregroundStyle(store.lastError.isEmpty ? AppleProColors.charge : AppleProColors.danger)
             Text(statusText)
                 .scaledFont(12, weight: .semibold)
-                .foregroundStyle(store.lastError.isEmpty ? Theme.secondary : Theme.red)
+                .foregroundStyle(store.lastError.isEmpty ? Theme.secondary : AppleProColors.danger)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -882,12 +882,7 @@ struct LampDetailView: View {
             }
             .overlay(alignment: .bottom) {
                 if copyToast {
-                    Text("已复制到剪贴板")
-                        .scaledFont(13, weight: .semibold)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
-                        .background(Theme.label.opacity(0.85), in: Capsule())
+                    ToastView(text: "已复制到剪贴板")
                         .padding(.bottom, 24)
                         .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
                 }

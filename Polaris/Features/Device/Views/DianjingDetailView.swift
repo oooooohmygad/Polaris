@@ -20,7 +20,7 @@ struct DianjingDetailView: View {
     /// 是否处于轮切模式（寄存器语义 1=轮切）
     private var isRotationMode: Bool { declaredMode == 1 }
 
-    private var connected: Bool { ble.isConnected }
+    private var connected: Bool { ble.isConnected(.dianjingMeter) }
 
     // 2 列网格 + 底部确定按钮，配色沿用 App 主题色
     private var pageBackground: Color { Theme.groupedBackground }
@@ -213,6 +213,8 @@ struct DianjingDetailView: View {
                             selected ? Theme.surfaceAlt : .clear,
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                         )
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
             }
@@ -269,7 +271,7 @@ struct DianjingDetailView: View {
                         if inUse {
                             Text("使用中")
                                 .scaledFont(10, weight: .bold)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(AppleProColors.onAction)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
                                 .background(Capsule().fill(Theme.brand))
@@ -328,7 +330,7 @@ struct DianjingDetailView: View {
         } label: {
             Text(buttonTitle)
                 .scaledFont(16, weight: .bold)
-                .foregroundStyle(.white)
+                .foregroundStyle(AppleProColors.onAction)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
                 .background(
@@ -422,10 +424,10 @@ struct DianjingDetailView: View {
                 } label: {
                     Label("清零单次里程", systemImage: "odometer")
                         .scaledFont(13, weight: .bold)
-                        .foregroundStyle(Theme.red)
+                        .foregroundStyle(AppleProColors.danger)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .background(Theme.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .frame(minHeight: 44)
+                        .background(AppleProColors.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
                 .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
                 .disabled(!connected)

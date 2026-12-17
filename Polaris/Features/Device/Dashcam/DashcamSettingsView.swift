@@ -335,7 +335,7 @@ struct DashcamSettingsView: View {
                 if !settings.message.isEmpty {
                     Text(settings.message)
                         .scaledFont(12)
-                        .foregroundStyle(Theme.orange)
+                        .foregroundStyle(AppleProColors.warning)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 AppleProSectionLabel(title: "存储与重置")

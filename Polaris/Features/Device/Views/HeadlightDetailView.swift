@@ -27,7 +27,7 @@ struct HeadlightDetailView: View {
 
     private var current: Int { store.params.absolutePercent }
     private var target: Int { store.params.targetPercent }
-    private var accent: Color { Theme.teal }
+    private var accent: Color { AppleProColors.action }
 
     /// 滑块拖动中显示拖动值，否则显示目标值
     private var displayPercent: Double {
@@ -193,7 +193,7 @@ struct HeadlightDetailView: View {
             Spacer(minLength: 8)
             StatusPill(
                 text: store.status,
-                color: store.busy ? Theme.orange : (store.paramsLoaded ? Theme.green : Theme.secondary)
+                color: store.busy ? AppleProColors.warning : (store.paramsLoaded ? AppleProColors.charge : Theme.secondary)
             )
         }
         .padding(.horizontal, 14)
@@ -234,11 +234,11 @@ struct HeadlightDetailView: View {
             VStack(alignment: .trailing, spacing: 4) {
                 HStack(spacing: 5) {
                     Rectangle()
-                        .fill(Theme.orange)
+                        .fill(AppleProColors.warning)
                         .frame(width: 12, height: 2)
                     Text("目标 \(target)%")
                         .font(Theme.footnote)
-                        .foregroundStyle(Theme.orange)
+                        .foregroundStyle(AppleProColors.warning)
                 }
                 Text("限位 \(store.params.minPercent)–\(store.params.maxPercent)%")
                     .font(Theme.caption)
@@ -492,10 +492,10 @@ struct HeadlightDetailView: View {
                             ) {
                                 StatusTile(icon: "checkmark.seal.fill", title: "参数状态",
                                            value: store.paramsLoaded ? "已读取" : "待读取",
-                                           valueColor: store.paramsLoaded ? Theme.green : Theme.orange)
+                                           valueColor: store.paramsLoaded ? AppleProColors.charge : AppleProColors.warning)
                                 StatusTile(icon: "gearshape.fill", title: "电机状态",
                                            value: store.busy ? "运行中" : "空闲",
-                                           valueColor: store.busy ? Theme.orange : Theme.green)
+                                           valueColor: store.busy ? AppleProColors.warning : AppleProColors.charge)
                                 StatusTile(icon: "car.2.fill", title: "当前车型",
                                            value: projectName)
                                 StatusTile(icon: "arrow.up.and.down", title: "位置",
@@ -505,7 +505,7 @@ struct HeadlightDetailView: View {
                                            value: "\(store.params.minPercent)–\(store.params.maxPercent)%")
                                 StatusTile(icon: "arrow.2.squarepath", title: "方向",
                                            value: store.params.reverse ? "反转" : "正向",
-                                           valueColor: store.params.reverse ? Theme.orange : Theme.label)
+                                           valueColor: store.params.reverse ? AppleProColors.warning : Theme.label)
                             }
                         }
                     }
@@ -538,12 +538,7 @@ struct HeadlightDetailView: View {
             }
             .overlay(alignment: .bottom) {
                 if copyToast {
-                    Text("已复制到剪贴板")
-                        .scaledFont(13, weight: .semibold)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
-                        .background(Theme.label.opacity(0.85), in: Capsule())
+                    ToastView(text: "已复制到剪贴板")
                         .padding(.bottom, 24)
                         .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
                 }
@@ -723,7 +718,7 @@ private struct HeadlightBeamView: View {
                 )
 
                 TargetMarkShape(centerY: targetCenter, x: beamEndX)
-                    .stroke(Theme.orange, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 4]))
+                    .stroke(AppleProColors.warning, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 4]))
 
                 Group {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)

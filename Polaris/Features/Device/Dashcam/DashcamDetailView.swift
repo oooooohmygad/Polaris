@@ -29,7 +29,7 @@ struct DashcamDetailView: View {
                         if case .failed(let reason) = store.phase {
                             Text(reason)
                                 .scaledFont(11)
-                                .foregroundStyle(Theme.red)
+                                .foregroundStyle(AppleProColors.danger)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         AppleProDeviceSection(title: "连接配置")
@@ -136,7 +136,7 @@ struct DashcamDetailView: View {
             StatusPill(
                 text: store.phase == .probing ? "连接中"
                     : (connected ? "已连接" : (store.phase == .idle ? "未连接" : "失败")),
-                color: connected ? Theme.green : (store.phase == .probing ? Theme.brand : Theme.secondary),
+                color: connected ? AppleProColors.charge : (store.phase == .probing ? Theme.brand : Theme.secondary),
                 pulsing: connected || store.phase == .probing
             )
         }
@@ -173,7 +173,7 @@ struct DashcamDetailView: View {
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 4)
-                                .background(Theme.red, in: Capsule())
+                                .background(AppleProColors.danger, in: Capsule())
                         }
                         Spacer()
                         if store.liveActive {
@@ -211,16 +211,16 @@ struct DashcamDetailView: View {
             } label: {
                 ZStack {
                     Circle()
-                        .strokeBorder(Theme.red.opacity(store.recording ? 0.4 : 0.9), lineWidth: 4)
+                        .strokeBorder(AppleProColors.danger.opacity(store.recording ? 0.4 : 0.9), lineWidth: 4)
                         .frame(width: 86, height: 86)
                     // 录像中=实心；待机=空心环+内点（对齐官方语义）
                     if store.recording {
                         Circle()
-                            .fill(Theme.red)
+                            .fill(AppleProColors.danger)
                             .frame(width: 62, height: 62)
                     } else {
                         Circle()
-                            .fill(Theme.red)
+                            .fill(AppleProColors.danger)
                             .frame(width: 58, height: 58)
                     }
                 }
@@ -303,7 +303,7 @@ struct DashcamDetailView: View {
                             passwordField = ""
                         }
                         .scaledFont(12, weight: .semibold)
-                        .foregroundStyle(Theme.red)
+                        .foregroundStyle(AppleProColors.danger)
                     }
                 }
                 VStack(spacing: 8) {
@@ -342,7 +342,7 @@ struct DashcamDetailView: View {
                 if !joinMessage.isEmpty {
                     Text(joinMessage)
                         .scaledFont(11)
-                        .foregroundStyle(Theme.orange)
+                        .foregroundStyle(AppleProColors.warning)
                 }
                 Label("系统会弹出「加入网络」确认框，点加入即可；连上记录仪后蜂窝数据照常可用。", systemImage: "info.circle")
                     .scaledFont(11)

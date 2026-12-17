@@ -62,20 +62,20 @@ struct ZxMeterDetailView: View {
                     HStack {
                         StatusPill(
                             text: connected ? "已连接" : "未连接",
-                            color: connected ? Theme.green : Theme.secondary,
+                            color: connected ? AppleProColors.charge : Theme.secondary,
                             pulsing: connected
                         )
                         if connected, snap?.commOnline == true {
-                            StatusPill(text: "通讯中", color: Theme.green, pulsing: true)
+                            StatusPill(text: "通讯中", color: AppleProColors.charge, pulsing: true)
                         } else if connected {
-                            StatusPill(text: "未通讯", color: Theme.orange, pulsing: false)
+                            StatusPill(text: "未通讯", color: AppleProColors.warning, pulsing: false)
                         }
                         Spacer()
                     }
                     if let error = store.lastError {
                         Text(error)
                             .scaledFont(11)
-                            .foregroundStyle(Theme.red)
+                            .foregroundStyle(AppleProColors.danger)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     batteryGrid
@@ -238,10 +238,10 @@ struct ZxMeterDetailView: View {
 
     private func mosPill(_ label: String, on: Bool) -> some View {
         HStack(spacing: 4) {
-            Circle().fill(on ? Theme.green : Theme.secondary).frame(width: 6, height: 6)
+            Circle().fill(on ? AppleProColors.charge : Theme.secondary).frame(width: 6, height: 6)
             Text("\(label) \(on ? "打开" : "关闭")")
                 .scaledFont(11, weight: .semibold)
-                .foregroundStyle(on ? Theme.green : Theme.secondary)
+                .foregroundStyle(on ? AppleProColors.charge : Theme.secondary)
         }
     }
 
@@ -285,8 +285,8 @@ struct ZxMeterDetailView: View {
 
     /// 单体电压格：最高亮红、最低亮黄
     private func cellView(index: Int, volt: Double, isMax: Bool, isMin: Bool) -> some View {
-        let background = isMax ? Color.red.opacity(0.10) : (isMin ? Color.yellow.opacity(0.16) : Theme.surfaceAlt)
-        let foreground = isMax ? Theme.red : (isMin ? Color(hex: 0xB45309) : Theme.label)
+        let background = isMax ? AppleProColors.danger.opacity(0.10) : (isMin ? AppleProColors.warning.opacity(0.16) : Theme.surfaceAlt)
+        let foreground = isMax ? AppleProColors.danger : (isMin ? AppleProColors.warning : Theme.label)
         return HStack(spacing: 8) {
             Text("\(index)")
                 .scaledFont(12, weight: .bold)

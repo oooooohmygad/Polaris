@@ -89,7 +89,7 @@ struct ConnectionBannerTile: View {
     let deviceName: String
 
     var body: some View {
-        let tint: Color = connected ? Theme.green : Theme.secondary
+        let tint: Color = connected ? AppleProColors.charge : Theme.secondary
         return HStack(spacing: 10) {
             CircleIconBadge(icon: connected ? "antenna.rtl.fill" : "antenna.rtl.slash", color: tint, size: 36)
             VStack(alignment: .leading, spacing: 2) {
@@ -316,10 +316,10 @@ struct DeviceScanSheet: View {
                     if activeFilter != .controller, let error = ble.lastError {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
                             .font(Theme.footnote)
-                            .foregroundStyle(Theme.red)
+                            .foregroundStyle(AppleProColors.danger)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
-                            .background(Theme.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(AppleProColors.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     filterChips
                     if activeFilter == .controller {
@@ -662,7 +662,7 @@ struct DeviceScanSheet: View {
     @ViewBuilder
     private func signalMeter(rssi: Int) -> some View {
         let bars = rssi >= -63 ? 3 : (rssi >= -76 ? 2 : 1)
-        let tint: Color = bars == 3 ? Theme.green : (bars == 2 ? Theme.orange : Theme.red)
+        let tint: Color = bars == 3 ? AppleProColors.charge : (bars == 2 ? AppleProColors.warning : AppleProColors.danger)
         HStack(spacing: 4) {
             Image(systemName: "dot.radiowaves.left.and.right")
                 .font(.system(size: 10, weight: .semibold))

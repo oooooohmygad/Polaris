@@ -20,7 +20,8 @@ struct PowerButton: View {
     }
 
     private var contentColor: Color {
-        locked ? .white : Theme.brand
+        // 深色下 Theme.brand 是亮蓝 #5CC8FF，白字只有 1.88:1；用自适应 onAction（浅色白 / 深色深蓝）。
+        locked ? AppleProColors.onAction : Theme.brand
     }
 
     var body: some View {
@@ -49,7 +50,7 @@ struct PowerButton: View {
         )
         .opacity(enabled ? 1 : 0.4)
         .scaleEffect(pressed ? 0.985 : 1)
-        .shadow(color: locked ? Theme.brand.opacity(0.16) : .clear, radius: 16, x: 0, y: 6)
+        .shadow(color: locked ? Color.black.opacity(0.12) : .clear, radius: 16, x: 0, y: 6)
         .contentShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
         .gesture(
             DragGesture(minimumDistance: 0)

@@ -16,7 +16,7 @@ enum PolarisBatteryDeviceViews {
 
     static func statusPill(_ session: PolarisInstrumentSession) -> some View {
         StatusPill(text: session.nativeBatteryConnected ? "已连接" : "连接中",
-                   color: session.nativeBatteryConnected ? Theme.green : Theme.orange, pulsing: true)
+                   color: session.nativeBatteryConnected ? AppleProColors.charge : AppleProColors.warning, pulsing: true)
     }
 
     static func disconnectButton(_ session: PolarisInstrumentSession, title: String) -> some View {
@@ -36,10 +36,10 @@ enum PolarisBatteryDeviceViews {
             return String(format: pattern, value)
         }
         return HStack(spacing: 8) {
-            PolarisDeviceSummaryTile(value: readings?.soc.map { String($0) } ?? "--", unit: "%", label: "电量", color: Theme.green)
+            PolarisDeviceSummaryTile(value: readings?.soc.map { String($0) } ?? "--", unit: "%", label: "电量", color: AppleProColors.charge)
             PolarisDeviceSummaryTile(value: format(readings?.voltage, "%.1f"), unit: "V", label: "电压", color: Theme.brand)
-            PolarisDeviceSummaryTile(value: format(readings?.current.map { abs($0) }, "%.1f"), unit: "A", label: "电流", color: Theme.teal)
-            PolarisDeviceSummaryTile(value: format(readings?.power.map { abs($0) }, "%.0f"), unit: "W", label: "功率", color: Theme.orange)
+            PolarisDeviceSummaryTile(value: format(readings?.current.map { abs($0) }, "%.1f"), unit: "A", label: "电流", color: AppleProColors.action)
+            PolarisDeviceSummaryTile(value: format(readings?.power.map { abs($0) }, "%.0f"), unit: "W", label: "功率", color: AppleProColors.warning)
         }
     }
 }

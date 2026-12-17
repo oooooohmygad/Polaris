@@ -57,12 +57,16 @@ extension MirrorView {
                         } label: {
                             Label("导出", systemImage: "square.and.arrow.up")
                                 .scaledFont(13, weight: .semibold)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         Button {
                             UIPasteboard.general.string = controller.logs.joined(separator: "\n")
                         } label: {
                             Label("复制", systemImage: "doc.on.doc")
                                 .scaledFont(13, weight: .semibold)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         Button {
                             controller.clearLogs()
@@ -70,6 +74,8 @@ extension MirrorView {
                         } label: {
                             Label("清空", systemImage: "trash")
                                 .scaledFont(13, weight: .semibold)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         Spacer()
                     }
@@ -137,7 +143,7 @@ extension MirrorView {
                     .foregroundStyle(Theme.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                chipRow("外观", tint: Theme.teal,
+                chipRow("外观",
                         items: CPDisplayConfig.Appearance.allCases.map(\.title),
                         symbols: ["circle.lefthalf.filled", "sun.max.fill", "moon.fill"],
                         currentIndex: CPDisplayConfig.Appearance.allCases
@@ -148,7 +154,7 @@ extension MirrorView {
                     controller.applyCarPlayAppearance()
                 }
 
-                chipRow("主屏图标", tint: Theme.orange,
+                chipRow("主屏图标",
                         items: CPDisplayConfig.IconSize.allCases.map(\.title),
                         currentIndex: CPDisplayConfig.IconSize.allCases
                             .firstIndex(of: carPlayIconSize) ?? 1) { index in
@@ -166,9 +172,9 @@ extension MirrorView {
                             .scaledFont(12, weight: .semibold)
                         Spacer(minLength: 0)
                     }
-                    .foregroundStyle(Theme.orange)
+                    .foregroundStyle(AppleProColors.warning)
                     .padding(10)
-                    .background(Theme.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(AppleProColors.warning.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
 
                 Toggle("返回后台自动画中画", isOn: $autoPiPOnBackground)
@@ -183,10 +189,9 @@ extension MirrorView {
         }
     }
 
-    /// 「标题 + 整行 chip 组」选择器：选中项填充主题色，
+    /// 「标题 + 整行 chip 组」选择器：选中项使用自适应 selectionFill / selectionInk 契约，
     /// 可选 symbols（SF Symbol 前缀）或 circleSizes（圆形大小预览，图标大小档用）。
     private func chipRow(_ title: String,
-                         tint: Color,
                          items: [String],
                          symbols: [String]? = nil,
                          circleSizes: [CGFloat]? = nil,
@@ -210,7 +215,7 @@ extension MirrorView {
                             }
                             if let circleSizes, index < circleSizes.count {
                                 Circle()
-                                    .fill(selected ? Color.white.opacity(0.92) : Theme.secondary.opacity(0.45))
+                                    .fill(selected ? AppleProColors.selectionInk : Theme.secondary.opacity(0.45))
                                     .frame(width: circleSizes[index], height: circleSizes[index])
                             }
                             Text(items[index])
@@ -218,15 +223,16 @@ extension MirrorView {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
                         }
-                        .foregroundStyle(selected ? Color.white : Theme.label)
+                        .foregroundStyle(selected ? AppleProColors.selectionInk : Theme.label)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
                         .background(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(selected ? tint : Theme.surfaceAlt)
+                                .fill(selected ? AppleProColors.selectionFill : Theme.surfaceAlt)
                         )
                     }
                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
         }
@@ -236,7 +242,7 @@ extension MirrorView {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(AppleProColors.onAction)
                 .frame(width: 28, height: 28)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint))
             Text(title)
@@ -253,16 +259,16 @@ extension MirrorView {
                 HStack(spacing: 10) {
                     Image(systemName: "square.stack.3d.up.fill")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppleProColors.onAction)
                         .frame(width: 28, height: 28)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.green))
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(AppleProColors.charge))
                     Text("BMS 叠画")
                         .scaledFont(15, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer(minLength: 8)
-                    Toggle("", isOn: $bmsOverlayEnabled)
+                    Toggle("BMS 叠画", isOn: $bmsOverlayEnabled)
                         .labelsHidden()
-                        .tint(Theme.green)
+                        .tint(AppleProColors.charge)
  
                 }
 
@@ -285,15 +291,16 @@ extension MirrorView {
                                     Text(pos.title)
                                         .scaledFont(11, weight: .semibold)
                                 }
-                                .foregroundStyle(selected ? Color.white : Theme.label)
+                                .foregroundStyle(selected ? AppleProColors.selectionInk : Theme.label)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 46)
                                 .background(
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(selected ? Theme.green : Theme.surfaceAlt)
+                                        .fill(selected ? AppleProColors.selectionFill : Theme.surfaceAlt)
                                 )
                             }
                             .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
 
@@ -309,12 +316,12 @@ extension MirrorView {
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.secondary)
                         }
-                        Slider(value: $bmsOverlayOpacity, in: 0.15...0.95) { editing in
+                        Slider(value: $bmsOverlayOpacity, in: 0.70...0.95) { editing in
                             guard !editing else { return }
                             BMSOverlayConfig.overlayOpacity = bmsOverlayOpacity
                             refreshBMSOverlayBurnIn()
                         }
-                        .tint(Theme.green)
+                        .tint(AppleProColors.charge)
                     }
 
                     // 尺寸 + 字段（两列并排，紧凑）
@@ -332,12 +339,13 @@ extension MirrorView {
                                         .scaledFont(12, weight: .semibold)
                                         .foregroundStyle(bmsOverlaySize == item ? AppleProColors.onAction : Theme.label)
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 32)
+                                        .frame(minHeight: 44)
                                         .background(
                                             Capsule().fill(bmsOverlaySize == item ? Theme.brand : Theme.surfaceAlt)
                                         )
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                                .accessibilityAddTraits(bmsOverlaySize == item ? .isSelected : [])
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -370,7 +378,7 @@ extension MirrorView {
                                         }
                                         .foregroundStyle(on ? Theme.brand : Theme.secondary)
                                         .padding(.horizontal, 6)
-                                        .frame(height: 30)
+                                        .frame(minHeight: 44)
                                         .frame(maxWidth: .infinity)
                                         .background(
                                             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -382,6 +390,7 @@ extension MirrorView {
                                         )
                                     }
                                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                                    .accessibilityValue(on ? "已开启" : "已关闭")
                                 }
                             }
                         }
@@ -414,9 +423,9 @@ extension MirrorView {
                 HStack(spacing: 10) {
                     Image(systemName: "tv.and.hifispeaker.fill")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppleProColors.onAction)
                         .frame(width: 28, height: 28)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.orange))
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(AppleProColors.warning))
                     Text("输出设置")
                         .scaledFont(15, weight: .bold)
                         .foregroundStyle(Theme.label)
@@ -429,11 +438,13 @@ extension MirrorView {
                                 Label("重试", systemImage: "arrow.clockwise")
                                     .font(Theme.caption.weight(.semibold))
                                     .foregroundStyle(Theme.brand)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
                         }
                         StatusPill(text: controller.zeehoStatus,
-                                   color: controller.zeehoStatus == "投屏中" ? Theme.green : Theme.secondary)
+                                   color: controller.zeehoStatus == "投屏中" ? AppleProColors.charge : Theme.secondary)
                     }
                 }
 
@@ -483,10 +494,11 @@ extension MirrorView {
                             Image(systemName: "crop.rotate")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(Theme.secondary)
-                                .frame(width: 36, height: 36)
+                                .frame(width: 44, height: 44)
                                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .fill(Theme.surfaceAlt))
                         }
+                        .accessibilityLabel("裁剪方式")
                         .onChange(of: store.cropMode) { _, value in
                             store.commitCropMode()
                             controller.setCropMode(value)
@@ -515,7 +527,7 @@ extension MirrorView {
                                 .foregroundStyle(Theme.brand.opacity(0.75))
                         }
                         .padding(.horizontal, 12)
-                        .frame(height: 40)
+                        .frame(minHeight: 44)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.surfaceAlt))
                         .contentShape(Rectangle())
                     }
@@ -544,9 +556,9 @@ extension MirrorView {
                 HStack(spacing: 10) {
                     Image(systemName: "wifi")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppleProColors.onAction)
                         .frame(width: 28, height: 28)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.teal))
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(AppleProColors.action))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Wi-Fi 预设")
                             .scaledFont(15, weight: .bold)
@@ -564,9 +576,9 @@ extension MirrorView {
                     } label: {
                         Image(systemName: "qrcode.viewfinder")
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Theme.teal)
-                            .frame(width: 32, height: 32)
-                            .background(Circle().fill(Theme.teal.opacity(0.12)))
+                            .foregroundStyle(AppleProColors.action)
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(AppleProColors.action.opacity(0.12)))
                     }
                     .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                     .accessibilityLabel("扫码读取 Wi-Fi")
@@ -574,7 +586,7 @@ extension MirrorView {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Theme.secondary)
-                            .frame(width: 32, height: 32)
+                            .frame(width: 44, height: 44)
                             .background(Circle().fill(Theme.surfaceAlt))
                     }
                     .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
@@ -600,12 +612,12 @@ extension MirrorView {
                         Image(systemName: hasRememberedWiFi
                               ? "checkmark.seal.fill" : "square.and.arrow.down")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(hasRememberedWiFi ? Theme.green : Theme.secondary)
+                            .foregroundStyle(hasRememberedWiFi ? AppleProColors.charge : Theme.secondary)
                         Text(hasRememberedWiFi
                              ? "已记忆「\(store.resolvedSSID)」\(store.rememberedPassword ? "· 含密码" : "")"
                              : wifiSaved ? "已保存" : "尚未记忆")
                             .scaledFont(12, weight: .semibold)
-                            .foregroundStyle(hasRememberedWiFi ? Theme.green : Theme.secondary)
+                            .foregroundStyle(hasRememberedWiFi ? AppleProColors.charge : Theme.secondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 8)
@@ -620,10 +632,10 @@ extension MirrorView {
                     } label: {
                         Label("保存", systemImage: "square.and.arrow.down")
                             .scaledFont(13, weight: .bold)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppleProColors.onAction)
                             .padding(.horizontal, 16)
-                            .frame(height: 32)
-                            .background(Theme.teal, in: Capsule())
+                            .frame(minHeight: 44)
+                            .background(AppleProColors.action, in: Capsule())
                     }
                     .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
                 }

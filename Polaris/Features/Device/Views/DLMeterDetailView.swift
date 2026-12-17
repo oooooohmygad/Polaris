@@ -16,12 +16,12 @@ struct DLMeterDetailView: View {
                             .foregroundStyle(Theme.label)
                         Text(phaseText)
                             .scaledFont(14)
-                            .foregroundStyle(store.phase == .ready ? Theme.green : Theme.secondary)
+                            .foregroundStyle(store.phase == .ready ? AppleProColors.charge : Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if let error = store.lastError, store.phase != .ready {
                             Text(error)
                                 .font(Theme.caption)
-                                .foregroundStyle(Theme.red)
+                                .foregroundStyle(AppleProColors.danger)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -118,7 +118,7 @@ struct DLMeterTokenEditor: View {
                         } label: {
                             Text("清除")
                                 .scaledFont(13, weight: .semibold)
-                                .foregroundStyle(Theme.red)
+                                .foregroundStyle(AppleProColors.danger)
                         }
                         .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                     }

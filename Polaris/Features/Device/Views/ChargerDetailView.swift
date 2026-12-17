@@ -165,12 +165,7 @@ struct ChargerDetailView: View {
     @ViewBuilder
     private var toastOverlay: some View {
         if let toast = store.controlToast {
-            Text(toast)
-                .scaledFont(13, weight: .semibold)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(Theme.label.opacity(0.9), in: Capsule())
+            ToastView(text: toast)
                 .padding(.bottom, 24)
                 .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
                 .task(id: toast) {
@@ -198,7 +193,7 @@ struct ChargerDetailView: View {
                 text: connected
                     ? (isAnt ? "已连接 · \(auth) 级权限" : (isFullglow ? (store.isFullglowUnlocked ? "已连接 · 已解锁" : "已连接 · 待输密码") : "已连接 · 只读"))
                     : "未连接",
-                color: connected ? Theme.green : Theme.secondary,
+                color: connected ? AppleProColors.charge : Theme.secondary,
                 pulsing: connected
             )
         }
@@ -225,7 +220,7 @@ struct ChargerDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "lock.shield.fill")
-                        .foregroundStyle(Theme.orange)
+                        .foregroundStyle(AppleProColors.warning)
                     Text("请输入设备密码以解锁压流与开关控制")
                         .scaledFont(13.5, weight: .semibold)
                         .foregroundStyle(Theme.label)
@@ -250,7 +245,7 @@ struct ChargerDetailView: View {
                 if let err = store.fullglowPasswordError {
                     Text(err)
                         .scaledFont(12, weight: .medium)
-                        .foregroundStyle(Theme.red)
+                        .foregroundStyle(AppleProColors.danger)
                 }
                 Text("验证通过后本机自动记住密码，下次连接免输；实时监控数据无需密码即可查看。")
                     .font(Theme.caption)
@@ -320,7 +315,7 @@ struct ChargerDetailView: View {
                     if let fullglowVoltageError {
                         Text(fullglowVoltageError)
                             .scaledFont(11.5, weight: .semibold)
-                            .foregroundStyle(Theme.red)
+                            .foregroundStyle(AppleProColors.danger)
                     }
                     if !voltagePresets.isEmpty {
                         HStack(spacing: 6) {
@@ -401,7 +396,7 @@ struct ChargerDetailView: View {
                     if let fullglowCurrentError {
                         Text(fullglowCurrentError)
                             .scaledFont(11.5, weight: .semibold)
-                            .foregroundStyle(Theme.red)
+                            .foregroundStyle(AppleProColors.danger)
                     }
                     if !currentPresets.isEmpty {
                         HStack(spacing: 6) {
@@ -445,7 +440,7 @@ struct ChargerDetailView: View {
                         .scaledFont(14, weight: .medium)
                         .foregroundStyle(Theme.label)
                 }
-                .tint(Theme.green)
+                .tint(AppleProColors.charge)
                 .disabled(!canWrite)
 
                 Toggle(isOn: Binding(
@@ -478,7 +473,7 @@ struct ChargerDetailView: View {
                             .foregroundStyle(Theme.tertiary)
                     }
                 }
-                .tint(Theme.orange)
+                .tint(AppleProColors.warning)
                 .disabled(!canWrite)
 
                 Toggle(isOn: Binding(
@@ -636,11 +631,11 @@ struct ChargerDetailView: View {
                 // 状态徽章
                 HStack(spacing: 8) {
                     Circle()
-                        .fill(charging ? Theme.green : Theme.secondary)
+                        .fill(charging ? AppleProColors.charge : Theme.secondary)
                         .frame(width: 7, height: 7)
                     Text(charging ? "充电中" : (connected ? (hasData ? "待机" : "等待数据") : "未连接"))
                         .scaledFont(13, weight: .bold)
-                        .foregroundStyle(charging ? Theme.green : Theme.secondary)
+                        .foregroundStyle(charging ? AppleProColors.charge : Theme.secondary)
                     if hasData {
                         Text("输出功率 \(Int(rt?.outputPower ?? 0)) W")
                             .scaledFont(12)
@@ -667,7 +662,7 @@ struct ChargerDetailView: View {
                         .fill(Theme.separator.opacity(0.4))
                         .frame(width: 1, height: 52)
                     bigMetric(value: hasData ? String(format: "%.2f", rt?.outputCurrent ?? 0) : "--",
-                              unit: "A", label: "输出电流", color: Color(hex: 0x0EA5E9))
+                              unit: "A", label: "输出电流", color: AppleProColors.action)
                 }
                 .padding(.top, 10)
 
@@ -749,7 +744,7 @@ struct ChargerDetailView: View {
                 ForEach(0..<3, id: \.self) { index in
                     Image(systemName: "bolt.fill")
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Theme.green.opacity(charging ? (index == 1 ? 1 : 0.5) : 0.25))
+                        .foregroundStyle(AppleProColors.charge.opacity(charging ? (index == 1 ? 1 : 0.5) : 0.25))
                 }
             }
             .offset(y: -16)
@@ -776,7 +771,7 @@ struct ChargerDetailView: View {
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
                         Rectangle()
-                            .fill(charging ? Theme.green : Theme.secondary.opacity(0.6))
+                            .fill(charging ? AppleProColors.charge : Theme.secondary.opacity(0.6))
                             .frame(height: max(0, geo.size.height * min(1, soc / 100)))
                             .animation(Motion.gated(.easeInOut(duration: 0.4)), value: soc)
                     }
@@ -835,25 +830,25 @@ struct ChargerDetailView: View {
                     } label: {
                         Label("权限 \(auth) 级", systemImage: auth >= 5 ? "lock.open.fill" : "lock.fill")
                             .scaledFont(12, weight: .semibold)
-                            .foregroundStyle(auth >= 5 ? Theme.green : Theme.secondary)
+                            .foregroundStyle(auth >= 5 ? AppleProColors.charge : Theme.secondary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background((auth >= 5 ? Theme.green : Theme.secondary).opacity(0.10), in: Capsule())
+                            .background((auth >= 5 ? AppleProColors.charge : Theme.secondary).opacity(0.10), in: Capsule())
                     }
                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                 }
 
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    controlButton(.openCharging, icon: "play.fill", color: Theme.green)
-                    controlButton(.closeCharging, icon: "stop.fill", color: Theme.orange)
+                    controlButton(.openCharging, icon: "play.fill", color: AppleProColors.charge)
+                    controlButton(.closeCharging, icon: "stop.fill", color: AppleProColors.warning)
                     controlButton(.activeBs, icon: "battery.100.bolt", color: Theme.brand)
-                    controlButton(.faultClear, icon: "wand.and.stars", color: Theme.teal)
+                    controlButton(.faultClear, icon: "wand.and.stars", color: AppleProColors.action)
                     controlButton(.saveApplication, icon: "tray.and.arrow.down.fill", color: Theme.indigo)
                     controlButton(.checkSelf, icon: "stethoscope", color: Theme.brand)
-                    controlButton(.openOutput, icon: "bolt.horizontal.fill", color: Theme.green)
-                    controlButton(.closeOutput, icon: "bolt.horizontal", color: Theme.orange)
-                    controlButton(.restartPower, icon: "arrow.clockwise", color: Theme.red)
-                    controlButton(.restoreFactorySettings, icon: "arrow.uturn.backward", color: Theme.red)
+                    controlButton(.openOutput, icon: "bolt.horizontal.fill", color: AppleProColors.charge)
+                    controlButton(.closeOutput, icon: "bolt.horizontal", color: AppleProColors.warning)
+                    controlButton(.restartPower, icon: "arrow.clockwise", color: AppleProColors.danger)
+                    controlButton(.restoreFactorySettings, icon: "arrow.uturn.backward", color: AppleProColors.danger)
                 }
 
                 Text("按钮上的 🔒 表示当前权限不足（打开/关闭输出需 9 级，保存应用/自检需 5 级，重启/恢复出厂需 3 级），点「权限」卡先校验密码。恢复出厂设置会清空全部参数，慎重。")
@@ -988,12 +983,12 @@ struct ChargerDetailView: View {
                     .foregroundStyle(Theme.label)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                     metricTile("输入电压", hasData ? String(format: "%.1f", rt?.inputVoltage ?? 0) : "--", "V", icon: "bolt.fill", color: Theme.brand)
-                    metricTile("输入电流", hasData ? String(format: "%.2f", rt?.inputCurrent ?? 0) : "--", "A", icon: "arrow.triangle.swap", color: Color(hex: 0x0EA5E9))
-                    metricTile("输入功率", hasData ? "\(Int(rt?.inputPower ?? 0))" : "--", "W", icon: "gauge", color: Theme.orange)
+                    metricTile("输入电流", hasData ? String(format: "%.2f", rt?.inputCurrent ?? 0) : "--", "A", icon: "arrow.triangle.swap", color: AppleProColors.action)
+                    metricTile("输入功率", hasData ? "\(Int(rt?.inputPower ?? 0))" : "--", "W", icon: "gauge", color: AppleProColors.warning)
                     metricTile("输入频率", hasData ? String(format: "%.1f", rt?.value("inputFrequencyRead") ?? 0) : "--", "Hz", icon: "waveform", color: Theme.indigo)
-                    metricTile("功率因素", hasData ? String(format: "%.2f", rt?.value("powerFactorRead") ?? 0) : "--", "PF", icon: "percent", color: Theme.teal)
+                    metricTile("功率因素", hasData ? String(format: "%.2f", rt?.value("powerFactorRead") ?? 0) : "--", "PF", icon: "percent", color: AppleProColors.action)
                     metricTile("母线电压", hasData ? String(format: "%.1f", rt?.busVoltage ?? 0) : "--", "V", icon: "cable.connector", color: Theme.brand)
-                    metricTile("工作效率", hasData ? "\(Int(rt?.value("workingEfficiencyRead") ?? 0))" : "--", "%", icon: "chart.line.uptrend.xyaxis", color: Theme.green)
+                    metricTile("工作效率", hasData ? "\(Int(rt?.value("workingEfficiencyRead") ?? 0))" : "--", "%", icon: "chart.line.uptrend.xyaxis", color: AppleProColors.charge)
                     metricTile("风扇转速", hasData ? "\(Int(rt?.value("fanSpeedRead") ?? 0))" : "--", "RPM", icon: "fanblades", color: Theme.secondary)
                     metricTile("LLC频率", hasData ? String(format: "%.1f", rt?.value("llcFrequencyRead") ?? 0) : "--", "KHz", icon: "waveform.path.ecg", color: Theme.indigo)
                 }
@@ -1027,7 +1022,7 @@ struct ChargerDetailView: View {
         return VStack(spacing: 4) {
             Image(systemName: "thermometer.medium")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(warm ? Theme.red : Theme.orange)
+                .foregroundStyle(warm ? AppleProColors.danger : AppleProColors.warning)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value.map { String(format: "%.0f", $0) } ?? "--")
                     .scaledFont(17, weight: .bold, design: .rounded)
@@ -1132,9 +1127,9 @@ struct ChargerDetailView: View {
 
     private var statusChips: [(String, Color)] {
         [
-            (connected ? "已连接" : "未连接", connected ? Theme.green : Theme.secondary),
-            (charging ? "充电中" : (hasData ? "待机" : "等待数据"), charging ? Theme.green : Theme.secondary),
-            (hasData ? "解析正常" : "仅原始帧", hasData ? Theme.brand : Theme.orange),
+            (connected ? "已连接" : "未连接", connected ? AppleProColors.charge : Theme.secondary),
+            (charging ? "充电中" : (hasData ? "待机" : "等待数据"), charging ? AppleProColors.charge : Theme.secondary),
+            (hasData ? "解析正常" : "仅原始帧", hasData ? Theme.brand : AppleProColors.warning),
         ]
     }
 
@@ -1159,28 +1154,28 @@ struct ChargerDetailView: View {
                 // 提示标识位（充电过程提示：复充中/小于停止电流/充电线断开…）
                 let prompts = rt?.promptNames ?? []
                 ForEach(prompts, id: \.self) { name in
-                    flagRow(name, icon: "info.circle.fill", color: Theme.orange)
+                    flagRow(name, icon: "info.circle.fill", color: AppleProColors.warning)
                 }
 
                 // 保护表示位
                 let entries = rt?.protectionNames ?? []
                 ForEach(entries, id: \.self) { name in
-                    flagRow(name, icon: "exclamationmark.triangle.fill", color: Theme.red)
+                    flagRow(name, icon: "exclamationmark.triangle.fill", color: AppleProColors.danger)
                 }
 
                 if (rt?.protectFlags ?? 0) == 0 && connected && hasData {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.shield.fill")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Theme.green)
+                            .foregroundStyle(AppleProColors.charge)
                         Text("无保护触发")
                             .scaledFont(13, weight: .bold)
-                            .foregroundStyle(Theme.green)
+                            .foregroundStyle(AppleProColors.charge)
                         Spacer()
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 9)
-                    .background(Theme.green.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(AppleProColors.charge.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
             }
         }
@@ -1271,11 +1266,11 @@ struct ChargerDetailView: View {
             let names = record.protectionNames
             HStack(spacing: 10) {
                 CircleIconBadge(icon: names.isEmpty ? "checkmark.shield.fill" : "exclamationmark.triangle.fill",
-                                color: names.isEmpty ? Theme.green : Theme.red, size: 30)
+                                color: names.isEmpty ? AppleProColors.charge : AppleProColors.danger, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(names.isEmpty ? "保护记录（无触发位）" : "保护记录")
                         .scaledFont(12, weight: .semibold)
-                        .foregroundStyle(names.isEmpty ? Theme.label : Theme.red)
+                        .foregroundStyle(names.isEmpty ? Theme.label : AppleProColors.danger)
                     Text(names.isEmpty
                          ? String(format: "标志位 0x%016llX", flags)
                          : names.joined(separator: " / "))
@@ -1289,7 +1284,7 @@ struct ChargerDetailView: View {
             .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         case .stageChange(let chargeStage, let workStatus):
             HStack(spacing: 10) {
-                CircleIconBadge(icon: "arrow.triangle.swap", color: Theme.orange, size: 30)
+                CircleIconBadge(icon: "arrow.triangle.swap", color: AppleProColors.warning, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("阶段变化")
                         .scaledFont(12, weight: .semibold)
@@ -1568,7 +1563,7 @@ struct ChargerDetailView: View {
                         if let error = store.authError {
                             Text(error)
                                 .scaledFont(13, weight: .semibold)
-                                .foregroundStyle(Theme.red)
+                                .foregroundStyle(AppleProColors.danger)
                         }
                         Button {
                             Task {
@@ -1626,7 +1621,7 @@ struct ChargerDetailView: View {
                                            value: String(format: "%.1f 秒", store.pollInterval))
                                 StatusTile(icon: "arrow.clockwise.circle.fill", title: "轮询",
                                            value: store.isPolling ? "进行中" : "已暂停",
-                                           valueColor: store.isPolling ? Theme.green : Theme.secondary)
+                                           valueColor: store.isPolling ? AppleProColors.charge : Theme.secondary)
                                 StatusTile(icon: "lock.shield", title: "权限", value: "\(store.currentAuth) 级")
                                 StatusTile(icon: "arrow.triangle.branch", title: "最近应答", value: store.lastAck.isEmpty ? "--" : store.lastAck)
                             }
@@ -1674,12 +1669,7 @@ struct ChargerDetailView: View {
             }
             .overlay(alignment: .bottom) {
                 if copyToast {
-                    Text("已复制到剪贴板")
-                        .scaledFont(13, weight: .semibold)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
-                        .background(Theme.label.opacity(0.85), in: Capsule())
+                    ToastView(text: "已复制到剪贴板")
                         .padding(.bottom, 24)
                         .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
                 }

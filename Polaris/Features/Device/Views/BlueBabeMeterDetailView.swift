@@ -117,7 +117,7 @@ struct BlueBabeMeterDetailView: View {
             Spacer(minLength: 8)
             StatusPill(
                 text: connected ? "已连接" : "未连接",
-                color: connected ? Theme.green : Theme.secondary,
+                color: connected ? AppleProColors.charge : Theme.secondary,
                 pulsing: connected
             )
         }
@@ -137,7 +137,7 @@ struct BlueBabeMeterDetailView: View {
                     if let error = store.lastError {
                         Text(error)
                             .scaledFont(11)
-                            .foregroundStyle(Theme.red)
+                            .foregroundStyle(AppleProColors.danger)
                     } else if let snap = store.snapshot, !connected {
                         Text("数据缓存于 \(snap.updatedAt.formatted(date: .omitted, time: .shortened))")
                             .scaledFont(11)
@@ -150,9 +150,9 @@ struct BlueBabeMeterDetailView: View {
                 }
                 Spacer()
                 if connected {
-                    StatusPill(text: "实时", color: Theme.green, pulsing: true)
+                    StatusPill(text: "实时", color: AppleProColors.charge, pulsing: true)
                 } else if store.snapshot != nil {
-                    StatusPill(text: "缓存", color: Theme.orange, pulsing: false)
+                    StatusPill(text: "缓存", color: AppleProColors.warning, pulsing: false)
                 }
             }
         }
@@ -165,8 +165,8 @@ struct BlueBabeMeterDetailView: View {
     }
 
     private var statusColor: Color {
-        if store.lastError != nil, connected { return Theme.red }
-        return connected ? Theme.green : Theme.secondary
+        if store.lastError != nil, connected { return AppleProColors.danger }
+        return connected ? AppleProColors.charge : Theme.secondary
     }
 
     private var statusText: String {
@@ -461,7 +461,7 @@ struct BlueBabeMeterDetailView: View {
                             Text("设备")
                                 .scaledFont(14, weight: .bold)
                                 .foregroundStyle(Theme.label)
-                            settingButton("设备重启", subtitle: "重启后需重新连接", tint: Theme.red) {
+                            settingButton("设备重启", subtitle: "重启后需重新连接", tint: AppleProColors.danger) {
                                 Task { toast = await store.restartDevice() }
                             }
                         }
