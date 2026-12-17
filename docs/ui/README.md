@@ -20,6 +20,7 @@ SwiftUI 代码库：一份可执行的规则手册、一份全量审计报告、
 | [`IMPECCABLE_P2_FIXES_2026-12-17.md`](IMPECCABLE_P2_FIXES_2026-12-17.md) | P2 清理记录：静态债务 109、仅剩 `line-limit-one` advisory |
 | [`IMPECCABLE_P3_FIXES_2026-12-17.md`](IMPECCABLE_P3_FIXES_2026-12-17.md) | 手审 P2/P3 修复记录：破坏性确认、错误态、播报、AutoFill |
 | [`IMPECCABLE_PERF_FIXES_2026-12-17.md`](IMPECCABLE_PERF_FIXES_2026-12-17.md) | 性能修复记录：缩略图降采样缓存、3D 暂停渲染 |
+| [`IMPECCABLE_VISUAL_ACCEPTANCE_2026-12-17.md`](IMPECCABLE_VISUAL_ACCEPTANCE_2026-12-17.md) | 视觉 / 无障碍验收清单：逐屏四态检查 + VoiceOver 抽查 + 登录冒烟截图 |
 | [`audit/vehicle.md`](audit/vehicle.md) · [`audit/device.md`](audit/device.md) · [`audit/instrument.md`](audit/instrument.md) · [`audit/shell.md`](audit/shell.md) | 四个区域的逐屏审计明细 |
 | [`audit/AUDIT_BRIEF.md`](audit/AUDIT_BRIEF.md) | 审计口径、严重级与输出契约（审计过程记录） |
 | [`tools/ui_audit/impeccable_ui_check.py`](../../tools/ui_audit/impeccable_ui_check.py) | SwiftUI 静态检查器（Python 3 标准库，无第三方依赖） |
