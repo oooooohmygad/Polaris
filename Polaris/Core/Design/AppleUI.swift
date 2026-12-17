@@ -258,6 +258,10 @@ struct ToastView: View {
             .padding(.horizontal, 28)
             .shadow(color: Color.black.opacity(0.2), radius: 12, y: 4)
             .accessibilityAddTraits(.updatesFrequently)
+            .onAppear {
+                // IMP-A11Y-10: transient copy must be announced, not just flagged.
+                UIAccessibility.post(notification: .announcement, argument: text)
+            }
     }
 }
 

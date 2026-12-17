@@ -22,6 +22,7 @@ struct SettingsView: View {
         var id: Self { self }
     }
     @State private var pageSheet: PageSheet?
+    @State private var logoutConfirm = false
     @StateObject private var signin = SigninStore()
     @StateObject private var profileStore = UserProfileStore()
 
@@ -269,9 +270,7 @@ struct SettingsView: View {
 
     private var logoutButton: some View {
         Button {
-            withAnimation(Motion.gated(Motion.spring)) {
-                model.logout()
-            }
+            logoutConfirm = true
         } label: {
             Text("退出登录")
                 .scaledFont(17, weight: .semibold)
@@ -283,6 +282,20 @@ struct SettingsView: View {
                         .fill(Theme.surface)
                 )
                 .shadow(color: Theme.cardShadow, radius: 24, x: 0, y: 4)
+        }
+        .confirmationDialog(
+            "退出登录？",
+            isPresented: $logoutConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("退出并返回登录", role: .destructive) {
+                withAnimation(Motion.gated(Motion.spring)) {
+                    model.logout()
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("会退出当前账号并返回登录页；车辆投屏与后台任务会停止。")
         }
         .buttonStyle(PressableStyle(scale: 0.99, brightness: 0))
     }

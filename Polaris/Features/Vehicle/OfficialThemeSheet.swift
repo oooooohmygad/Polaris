@@ -13,6 +13,7 @@ struct OfficialThemeSheet: View {
     @State private var snapshot: OfficialThemeSnapshot?
     @State private var loading = false
     @State private var errorText: String?
+    @State private var refreshErrorText: String?
     @State private var previewImageURL: URL?
     @State private var rawDiagnostic: String?
     @State private var copiedToast = false
@@ -29,6 +30,8 @@ struct OfficialThemeSheet: View {
 
                     if let errorText, snapshot == nil {
                         SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
+                    } else if let refreshErrorText, let snapshot {
+                        SoftBanner(text: refreshErrorText, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                     } else if let snapshot {
                         currentThemeHeroCard(snapshot)
                         themeDetailsCard(snapshot)
@@ -356,6 +359,7 @@ struct OfficialThemeSheet: View {
     // MARK: - 网络加载（已验证双源并行，单源失败不阻断）
 
     private func reload() async {
+        refreshErrorText = nil
         loading = true
         errorText = nil
         defer { loading = false }
@@ -395,11 +399,11 @@ struct OfficialThemeSheet: View {
 
         if homeData == nil && setData == nil {
             if case .failure(let err) = homeRes {
-                errorText = err.localizedDescription
+                if snapshot == nil { errorText = err.localizedDescription } else { refreshErrorText = "刷新失败：\(err.localizedDescription)" }
             } else if case .failure(let err) = setRes {
-                errorText = err.localizedDescription
+                if snapshot == nil { errorText = err.localizedDescription } else { refreshErrorText = "刷新失败：\(err.localizedDescription)" }
             } else {
-                errorText = "暂时无法同步云端主题状态"
+                if snapshot == nil { errorText = "暂时无法同步云端主题状态" } else { refreshErrorText = "刷新失败，暂时无法同步云端主题状态" }
             }
             return
         }

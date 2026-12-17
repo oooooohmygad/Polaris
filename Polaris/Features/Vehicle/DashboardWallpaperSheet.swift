@@ -16,6 +16,8 @@ struct DashboardWallpaperSheet: View {
     @State private var uploading = false
     @State private var selected: DashboardWallpaperItem?
     @State private var deleting = false
+    @State private var confirmDelete = false
+    @State private var detailErrorText: String?
     @State private var draftImage: UIImage?
     @State private var draftHome: UIImage?
     @State private var draftSpeed: UIImage?
@@ -113,7 +115,19 @@ struct DashboardWallpaperSheet: View {
             Task { await prepareDraft(item) }
         }
         .sheet(item: $selected) { item in
-            wallpaperDetail(item)
+            wallpaperDetail(item, errorText: detailErrorText)
+        }
+        .confirmationDialog(
+            "删除这张壁纸？",
+            isPresented: $confirmDelete,
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive) {
+                Task { if let item = itemForDelete { await delete(item) } }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("会从云端删除这张壁纸，且无法恢复。")
         }
         .sheet(isPresented: Binding(
             get: { draftImage != nil },
@@ -126,6 +140,7 @@ struct DashboardWallpaperSheet: View {
     private func wallpaperTile(_ item: DashboardWallpaperItem) -> some View {
         Button {
             selected = item
+            detailErrorText = nil
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 ZStack {
@@ -229,12 +244,15 @@ struct DashboardWallpaperSheet: View {
         .sheetChrome(detents: [.large])
     }
 
-    private func wallpaperDetail(_ item: DashboardWallpaperItem) -> some View {
+    private func wallpaperDetail(_ item: DashboardWallpaperItem, errorText: String?) -> some View {
         SheetShell(title: item.name, subtitle: item.isLive ? "仪表使用中" : "云端壁纸", onClose: {
             selected = nil
         }) {
             ScrollView {
                 VStack(spacing: 16) {
+                    if let errorText {
+                        SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
+                    }
                     labeledFrame(title: "主页") {
                         instrumentFrame(dark: false) {
                             ZStack {
@@ -428,6 +446,10 @@ struct DashboardWallpaperSheet: View {
         } catch {
             errorText = error.localizedDescription
         }
+    }
+
+    private var itemForDelete: DashboardWallpaperItem? {
+        selected
     }
 
     private func delete(_ item: DashboardWallpaperItem) async {
