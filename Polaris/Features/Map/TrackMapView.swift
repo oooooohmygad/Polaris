@@ -83,9 +83,9 @@ struct TrackMapView: View {
 
     private var actions: some View {
         HStack(spacing: 8) {
-            circleButton(icon: "chevron.down") { dismiss() }
+            circleButton(icon: "chevron.down", label: "关闭地图") { dismiss() }
             Spacer(minLength: 0)
-            circleButton(icon: "location.fill") { recenterToken += 1 }
+            circleButton(icon: "location.fill", label: "回到当前位置") { recenterToken += 1 }
         }
     }
 
@@ -102,17 +102,17 @@ struct TrackMapView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(vehicle.name)
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.label)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(placeText)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .scaledFont(11.5, weight: .medium)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(reportText)
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -121,14 +121,14 @@ struct TrackMapView: View {
 
             HStack(spacing: 5) {
                 Image(systemName: vehicle.isLocked ? "lock.fill" : "lock.open.fill")
-                    .font(.system(size: 9, weight: .bold))
-                Text(vehicle.isLocked ? "已上锁" : "未上锁")
                     .font(.system(size: 11, weight: .bold))
+                Text(vehicle.isLocked ? "已上锁" : "未上锁")
+                    .scaledFont(11, weight: .bold)
             }
-            .foregroundStyle(vehicle.isLocked ? Theme.brand : Theme.orange)
+            .foregroundStyle(vehicle.isLocked ? AppleProColors.action : AppleProColors.warning)
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
-            .background(Capsule().fill(Color.white.opacity(0.85)))
+            .background(Capsule().fill(AppleProColors.surface))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -149,10 +149,10 @@ struct TrackMapView: View {
                 .font(.system(size: 26, weight: .medium))
                 .foregroundStyle(Theme.tertiary)
             Text("车辆未上报位置")
-                .font(.system(size: 14, weight: .bold))
+                .scaledFont(14, weight: .bold)
                 .foregroundStyle(Theme.label)
             Text("车辆联网后会自动更新")
-                .font(.system(size: 12, weight: .medium))
+                .scaledFont(12, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
         }
         .padding(.horizontal, 26)
@@ -163,7 +163,7 @@ struct TrackMapView: View {
         )
     }
 
-    private func circleButton(icon: String, action: @escaping () -> Void) -> some View {
+    private func circleButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .bold))
@@ -172,8 +172,11 @@ struct TrackMapView: View {
                 .background(Circle().fill(.ultraThinMaterial))
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.8))
                 .shadow(color: Theme.ink.opacity(0.10), radius: 12, x: 0, y: 4)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+        .accessibilityLabel(label)
     }
 
     // MARK: - 动作

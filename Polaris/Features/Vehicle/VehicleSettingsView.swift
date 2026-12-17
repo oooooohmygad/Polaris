@@ -36,7 +36,7 @@ struct VehicleSettingsView: View {
                             SoftBanner(
                                 text: error,
                                 icon: "exclamationmark.triangle.fill",
-                                tone: Theme.orange
+                                tone: AppleProColors.warning
                             )
                             .padding(.top, 14)
                         }
@@ -53,10 +53,10 @@ struct VehicleSettingsView: View {
                             showToast("设置原始数据已复制，可发给开发者排查")
                         } label: {
                             Label("复制设置原始数据（排查用）", systemImage: "doc.on.doc")
-                                .font(.system(size: 13, weight: .semibold))
+                                .scaledFont(13, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 40)
+                                .frame(height: 44)
                                 .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                         .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
@@ -72,7 +72,7 @@ struct VehicleSettingsView: View {
                         ProgressView()
                             .scaleEffect(1.15)
                         Text("正在读取车辆设置…")
-                            .font(.system(size: 14, weight: .medium))
+                            .scaledFont(14, weight: .medium)
                             .foregroundStyle(Theme.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -85,7 +85,7 @@ struct VehicleSettingsView: View {
             if let toast {
                 ToastView(text: toast)
                     .padding(.bottom, 30)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
             }
         }
         .task { await store.load(vin: vehicle.vinNo) }
@@ -128,7 +128,7 @@ struct VehicleSettingsView: View {
     private func control(_ item: VehicleSettingItem) -> some View {
         switch item.kind {
         case .toggle:
-            Toggle("", isOn: Binding(
+            Toggle(item.title, isOn: Binding(
                 get: { store.value(for: item) == "1" },
                 set: { _ in
                     Task {
@@ -173,17 +173,18 @@ struct VehicleSettingsView: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(label(for: item, options: options))
-                        .font(.system(size: 13, weight: .medium))
+                        .scaledFont(13, weight: .medium)
                         .foregroundStyle(BentoTokens.actionInk)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(BentoTokens.secondary)
                 }
                 .padding(.horizontal, 10)
-                .frame(height: 30)
+                .frame(minHeight: 44)
                 .background {
                     Capsule().fill(BentoTokens.elevated)
                 }
+                .contentShape(Rectangle())
             }
             .disabled(store.busyKey != nil)
 
@@ -199,13 +200,14 @@ struct VehicleSettingsView: View {
                 }
             } label: {
                 Text("执行")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(BentoTokens.coloredInk)
                     .padding(.horizontal, 14)
-                    .frame(height: 30)
+                    .frame(minHeight: 44)
                     .background {
                         Capsule().fill(BentoTokens.accentFill)
                     }
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.94, brightness: 0.02))
             .disabled(store.busyKey != nil)
@@ -219,10 +221,10 @@ struct VehicleSettingsView: View {
     }
 
     private func showToast(_ text: String) {
-        withAnimation(Motion.spring) { toast = text }
+        withAnimation(Motion.gated(Motion.spring)) { toast = text }
         Task {
             try? await Task.sleep(nanoseconds: 1_800_000_000)
-            withAnimation(Motion.quick) { toast = nil }
+            withAnimation(Motion.gated(Motion.quick)) { toast = nil }
         }
     }
 }

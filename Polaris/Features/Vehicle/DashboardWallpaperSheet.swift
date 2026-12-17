@@ -38,10 +38,10 @@ struct DashboardWallpaperSheet: View {
                                 .foregroundStyle(Theme.brand)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("制作壁纸")
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .scaledFont(15, weight: .semibold)
                                     .foregroundStyle(Theme.label)
                                 Text("选图后先预览仪表轮廓再上传")
-                                    .font(.system(size: 11))
+                                    .scaledFont(11)
                                     .foregroundStyle(Theme.tertiary)
                             }
                             Spacer()
@@ -61,21 +61,21 @@ struct DashboardWallpaperSheet: View {
 
                     HStack {
                         Text("云端壁纸")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                         Spacer()
                         if loading {
                             ProgressView().scaleEffect(0.7)
                         } else {
                             Text("\(items.count)")
-                                .font(.system(size: 12, weight: .medium))
+                                .scaledFont(12, weight: .medium)
                                 .foregroundStyle(Theme.tertiary)
                         }
                     }
                     .padding(.top, 2)
 
                     if let errorText {
-                        SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                        SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                     } else if !loading && items.isEmpty {
                         Text("暂无壁纸")
                             .font(Theme.footnote)
@@ -140,11 +140,11 @@ struct DashboardWallpaperSheet: View {
                     )
                     if item.isLive {
                         Text("使用中")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white)
+                            .scaledFont(10, weight: .bold)
+                            .foregroundStyle(AppleProColors.onAction)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .background(Capsule().fill(Theme.green.opacity(0.92)))
+                            .background(Capsule().fill(AppleProColors.charge))
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                             .padding(8)
                     }
@@ -161,12 +161,12 @@ struct DashboardWallpaperSheet: View {
                 )
 
                 Text(item.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(item.isLive ? "仪表使用中" : "云端已保存")
-                    .font(.system(size: 11))
-                    .foregroundStyle(item.isLive ? Theme.green : Theme.tertiary)
+                    .scaledFont(11)
+                    .foregroundStyle(item.isLive ? AppleProColors.charge : Theme.tertiary)
             }
             .padding(10)
             .background(
@@ -209,9 +209,9 @@ struct DashboardWallpaperSheet: View {
                         HStack {
                             if uploading { ProgressView().tint(.white) }
                             Text(uploading ? "上传中…" : "确认上传")
-                                .font(.system(size: 16, weight: .semibold))
+                                .scaledFont(16, weight: .semibold)
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppleProColors.onAction)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
                         .background(
@@ -270,14 +270,14 @@ struct DashboardWallpaperSheet: View {
                     } label: {
                         HStack {
                             if deleting {
-                                ProgressView().tint(Theme.red)
+                                ProgressView().tint(AppleProColors.danger)
                             } else {
                                 Image(systemName: "trash")
                             }
                             Text("删除此壁纸")
-                                .font(.system(size: 16, weight: .semibold))
+                                .scaledFont(16, weight: .semibold)
                         }
-                        .foregroundStyle(Theme.red)
+                        .foregroundStyle(AppleProColors.danger)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
                         .background(
@@ -299,13 +299,13 @@ struct DashboardWallpaperSheet: View {
         content()
             .overlay(alignment: .topLeading) {
                 Text(title)
-                    .font(.system(size: 11, weight: .bold))
+                    .scaledFont(11, weight: .bold)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.black.opacity(0.55))
+                            .fill(Color.black.opacity(0.68))
                     )
                     .padding(8)
             }

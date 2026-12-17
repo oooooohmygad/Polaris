@@ -127,7 +127,7 @@ struct DashboardEntryView: View {
                         Label(item.rawValue, systemImage: item == .dashboard ? "gauge.with.dots.needle.50percent" : "paintpalette")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(section == item ? AppleProColors.selectionInk : Theme.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .background(section == item ? AppleProColors.selectionFill : Color.clear, in: Capsule())
                     }.buttonStyle(.plain).accessibilityAddTraits(section == item ? .isSelected : [])
                 }
@@ -174,6 +174,8 @@ struct DashboardEntryView: View {
                         Label(theme.displayName, systemImage: "chevron.right")
                             .font(.caption2.weight(.semibold)).lineLimit(1)
                             .padding(8).background(BentoTokens.elevated, in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
             } else {

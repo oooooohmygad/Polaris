@@ -131,7 +131,7 @@
 |---|---|---|---|
 | **IMP-A11Y-01** | 每个交互控件必须有 VoiceOver 名称；仅图标按钮必须 `.accessibilityLabel("动作")`（中文、描述动作，不是符号名）。 | `static: icon-button-unlabeled` (P1) + `manual` VoiceOver | P1 |
 | **IMP-A11Y-02** | 自绘控件必须暴露角色、值、状态：`.accessibilityValue`、`.accessibilityAddTraits(.isSelected)` / `.isButton`、必要的 `.accessibilityHint`；读屏能分辨已选、已连接、充电中。 | `manual` VoiceOver | P1 |
-| **IMP-A11Y-03** | 文本随 Dynamic Type 缩放：用系统文本样式（`.body`、`.title2` …）或 `.font(.system(size:relativeTo:))`；禁止固定 point size 的正文/标签文本（仅图标字号除外）。 | `static: fixed-font-size` (P1) + `manual` 最大字号 | P1 |
+| **IMP-A11Y-03** | 文本随 Dynamic Type 缩放：用系统文本样式（`.body`、`.title2` …）或 `.scaledFont(size, weight:design:relativeTo:)`（`DynamicType.swift`，基于 `@ScaledMetric`）；禁止裸 `.font(.system(size:))` 的正文/标签文本（仅图标字号除外）。 | `static: fixed-font-size` (P1) + `manual` 最大字号 | P1 |
 | **IMP-A11Y-04** | 可点区域 ≥44×44 pt，相邻目标留间距；用 `.frame(minWidth:minHeight:)` / `.contentShape(Rectangle())` 扩热区，不缩小视觉尺寸（32pt 图标放在 44pt 热区内合规）。 | `manual` 目测/尺（checker 无此规则） | P1（主操作）/ P2（次要） |
 | **IMP-A11Y-05** | 所有非必要动画/过渡必须尊重「减弱动态效果」：文件内读取 `@Environment(\.accessibilityReduceMotion)`；开启时用交叉淡入或即时状态，禁用视差、大位移与循环动画。 | `static: animation-without-reduce-motion` (P1，按文件) + `manual` 开 Reduce Motion | P1 |
 | **IMP-A11Y-06** | 文本对比度满足 WCAG AA：正文/占位 ≥4.5:1，大号文本 ≥3:1，非文本 UI 边界 ≥3:1；浅色与深色都必须成立。 | `manual`（`DESIGN.md` 对比度表 / `AppleProPalette.contrast`） | P1 |
@@ -394,6 +394,7 @@ Unverified: ...
 
 - 审计报告：`docs/ui/IMPECCABLE_AUDIT_2026-12-17.md`；区域审计：`docs/ui/audit/*.md`；静态基线：`tools/ui_audit/baseline.json`。
 - 2026-12-17 首次静态基线：**1,337 条 / 66 个文件**（P1 954 / P2 265 / P3 118；扫描 265 个 Swift 文件）。按规则：`fixed-font-size` 894、`raw-color-literal` 130、`line-limit-one` 118、`tiny-text` 100、`animation-without-reduce-motion` 36、`icon-button-unlabeled` 24、`colored-glow-shadow` 17、`repeat-forever` 12、`on-tap-gesture` 5、`emoji-as-icon` 1。
+- **2026-12-17 P1 修复后（`fix/impeccable-p1`）**：30/30 P1 已修；静态基线 **320 条 / 46 个文件**（P1 **0** / P2 211 / P3 109；扫描 261 个 Swift 文件；默认排除 `project.yml` 排除的 5 个 pinned upstream 文件）。按规则：`raw-color-literal` 98、`line-limit-one` 109、`tiny-text` 84、`colored-glow-shadow` 12、`repeat-forever` 12、`on-tap-gesture` 4、`emoji-as-icon` 1。详见 `docs/ui/IMPECCABLE_P1_FIXES_2026-12-17.md`。
 - 这些债务只在**不新增**的前提下被接受；修到哪算哪，**不得把基线当豁免**；`baseline.json` 只应下降。具体文件 / 行号见审计报告，本文件不复制。
 
 ---

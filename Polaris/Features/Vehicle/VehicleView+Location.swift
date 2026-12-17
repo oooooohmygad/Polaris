@@ -23,11 +23,11 @@ extension VehicleView {
                 ZStack(alignment: .topLeading) {
                     mapBody(vehicle)
                     Text("高德地图")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0x00B6FF))
+                        .scaledFont(11, weight: .semibold)
+                        .foregroundStyle(AppleProColors.action)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.88)))
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Theme.surface.opacity(0.88)))
                         .padding(6)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -43,7 +43,7 @@ extension VehicleView {
                                     Image(systemName: "eye.slash")
                                         .font(.system(size: 15, weight: .semibold))
                                     Text("位置已隐藏")
-                                        .font(.system(size: 10, weight: .semibold))
+                                        .scaledFont(10, weight: .semibold)
                                 }
                                 .foregroundStyle(Theme.secondary)
                             )
@@ -55,28 +55,30 @@ extension VehicleView {
             .disabled(hideLocation)
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .center, spacing: 6) {
                     Text("车辆位置")
-                        .font(.system(size: 13, weight: .bold))
+                        .scaledFont(13, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer(minLength: 0)
                     Button {
                         navigate(vehicle)
                     } label: {
                         Text("导航")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(vehicle.coordinate == nil || hideLocation ? Theme.tertiary : Theme.brand)
+                            .scaledFont(11, weight: .bold)
+                            .foregroundStyle(vehicle.coordinate == nil || hideLocation ? Theme.tertiary : AppleProColors.action)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(vehicle.coordinate == nil || hideLocation)
                 }
                 Text(hideLocation ? "位置已隐藏" : locationLabel(vehicle))
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if !hideLocation, !locationTimeLabel(vehicle).isEmpty {
                     Text(locationTimeLabel(vehicle))
-                        .font(.system(size: 9.5, weight: .medium))
+                        .scaledFont(9.5, weight: .medium)
                         .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
                 }
@@ -98,18 +100,18 @@ extension VehicleView {
         // 小眼睛挪到卡片右上角（地图区上方）：隐私遮挡开关
         .overlay(alignment: .topTrailing) {
             Button {
-                withAnimation(Motion.quick) { hideLocation.toggle() }
+                withAnimation(Motion.gated(Motion.quick)) { hideLocation.toggle() }
             } label: {
                 Image(systemName: hideLocation ? "eye.slash" : "eye")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(hideLocation ? Theme.orange : Theme.secondary)
+                    .foregroundStyle(hideLocation ? AppleProColors.warning : Theme.secondary)
                     .frame(width: 26, height: 26)
                     .background(Circle().fill(Color.white.opacity(0.72)))
                     .shadow(color: Color.black.opacity(0.10), radius: 5, y: 1)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.88, brightness: 0))
-            .padding(.top, 8)
-            .padding(.trailing, 8)
             .accessibilityLabel(hideLocation ? "显示位置" : "隐藏位置")
         }
         .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 4)
@@ -121,7 +123,7 @@ extension VehicleView {
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Text("骑行记录")
-                    .font(.system(size: 13, weight: .heavy))
+                    .scaledFont(13, weight: .heavy)
                     .foregroundStyle(Theme.label)
                     .padding(.bottom, 12)
 
@@ -207,17 +209,17 @@ extension VehicleView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text(value)
-                        .font(.system(size: 17, weight: .heavy, design: .rounded))
+                        .scaledFont(17, weight: .heavy, design: .rounded)
                         .foregroundStyle(Theme.label)
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Text(unit)
-                        .font(.system(size: 10, weight: .bold))
+                        .scaledFont(10, weight: .bold)
                         .foregroundStyle(Theme.label)
                 }
                 Text(label)
-                    .font(.system(size: 9.5))
+                    .scaledFont(9.5)
                     .foregroundStyle(Theme.secondary)
             }
             .fixedSize(horizontal: true, vertical: false)
@@ -233,17 +235,17 @@ extension VehicleView {
         VStack(spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 1) {
                 Text(value)
-                    .font(.system(size: 12.5, weight: .heavy, design: .rounded))
+                    .scaledFont(12.5, weight: .heavy, design: .rounded)
                     .foregroundStyle(Theme.label)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                 Text(unit)
-                    .font(.system(size: 8.5, weight: .bold))
+                    .scaledFont(8.5, weight: .bold)
                     .foregroundStyle(Theme.secondary)
             }
             Text(label)
-                .font(.system(size: 9))
+                .scaledFont(9)
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -290,7 +292,7 @@ extension VehicleView {
                         .font(.system(size: 16))
                         .foregroundStyle(Theme.tertiary)
                     Text("未上报位置")
-                        .font(.system(size: 10))
+                        .scaledFont(10)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -301,13 +303,13 @@ extension VehicleView {
         HStack(spacing: 10) {
             Image(systemName: "person.2.fill")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Theme.orange)
+                .foregroundStyle(AppleProColors.warning)
             VStack(alignment: .leading, spacing: 2) {
                 Text("共享车辆")
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 Text("仪表壁纸与车辆设置仅车主可用")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 0)
@@ -315,7 +317,7 @@ extension VehicleView {
         .padding(14)
         .background {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Theme.orange.opacity(0.08))
+                .fill(AppleProColors.warning.opacity(0.08))
         }
     }
 
@@ -331,11 +333,11 @@ extension VehicleView {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.brand)
                     Text("我的骑行")
-                        .font(.system(size: 15, weight: .semibold))
+                        .scaledFont(15, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Spacer(minLength: 0)
                     Text("全部")
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(12, weight: .medium)
                         .foregroundStyle(Theme.tertiary)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .bold))
@@ -396,19 +398,19 @@ extension VehicleView {
         VStack(spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                    .scaledFont(18, weight: .semibold, design: .rounded)
                     .foregroundStyle(Theme.label)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                 if let unit {
                     Text(unit)
-                        .font(.system(size: 10, weight: .medium))
+                        .scaledFont(10, weight: .medium)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
             Text(label)
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity)

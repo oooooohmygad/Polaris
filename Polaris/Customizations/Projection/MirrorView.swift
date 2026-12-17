@@ -410,10 +410,10 @@ struct MirrorView: View {
                                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundStyle(Theme.label)
                 .frame(maxWidth: .infinity)
-                .frame(height: 44)
+                .frame(minHeight: 44)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
@@ -448,7 +448,7 @@ struct MirrorView: View {
                         }
                     }
                     .foregroundStyle(Theme.brand)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .background(Theme.surfaceAlt, in: Circle())
                 }
                 .disabled(refreshingInfo)
@@ -470,7 +470,7 @@ struct MirrorView: View {
                                         .foregroundStyle(Theme.label)
                                     Spacer(minLength: 0)
                                     StatusPill(text: vehicle.isOnline ? "在线" : "离线",
-                                               color: vehicle.isOnline ? Theme.green : Theme.secondary)
+                                               color: vehicle.isOnline ? AppleProColors.charge : Theme.secondary)
                                 }
                                 Divider()
                                 vehicleInfoRow("battery.100percent", "电量",
@@ -606,10 +606,10 @@ struct MirrorView: View {
                             .font(Theme.headline)
                             .foregroundStyle(Theme.label)
                         Text(launchSubtitle)
-                            .font(.system(size: 12.5, weight: .medium))
+                            .scaledFont(12.5, weight: .medium)
                             .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
-                            .frame(height: 16, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                     StatusPill(text: controller.phase.label,
@@ -621,7 +621,7 @@ struct MirrorView: View {
 
                 if !controller.hasVideo, !controller.phase.isRunning, !store.resolvedSSID.isEmpty {
                     Text("将使用「\(store.resolvedSSID)」")
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(12, weight: .medium)
                         .foregroundStyle(Theme.tertiary)
                 }
 
@@ -629,14 +629,14 @@ struct MirrorView: View {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Theme.orange)
+                            .foregroundStyle(AppleProColors.warning)
                         Text(issue)
                             .font(Theme.footnote)
                             .foregroundStyle(Theme.label)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(10)
-                    .background(Theme.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(AppleProColors.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
 
                 if case .liveFallback = controller.phase {
@@ -644,10 +644,10 @@ struct MirrorView: View {
                         controller.retryBootstrap()
                     } label: {
                         Label("重试本机 CarPlay", systemImage: "arrow.clockwise")
-                            .font(.system(size: 14, weight: .semibold))
+                            .scaledFont(14, weight: .semibold)
                             .foregroundStyle(Theme.brand)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 40)
+                            .frame(minHeight: 44)
                             .background(Theme.brand.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
                     }
                     .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
@@ -662,9 +662,9 @@ struct MirrorView: View {
     /// 阶段配色：出画=绿，失败/缺身份=红，回退=橙，其余=蓝
     private var phaseColor: Color {
         switch controller.phase {
-        case .localStreaming, .streaming: return Theme.green
-        case .failed, .identityMissing: return Theme.red
-        case .liveFallback, .stopped: return Theme.orange
+        case .localStreaming, .streaming: return AppleProColors.charge
+        case .failed, .identityMissing: return AppleProColors.danger
+        case .liveFallback, .stopped: return AppleProColors.warning
         default: return Theme.brand
         }
     }
@@ -725,7 +725,7 @@ struct MirrorView: View {
     private var dashboardCastRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("投到极核仪表", isOn: $store.castToZeeho)
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundStyle(Theme.label)
                 .tint(BentoTokens.accentFill)
                 .onChange(of: store.castToZeeho) { _, value in
@@ -735,7 +735,7 @@ struct MirrorView: View {
             if store.castToZeeho {
             HStack(spacing: 8) {
                 Text(controller.zeehoStatus == "未启用" ? "启动后连仪表" : controller.zeehoStatus)
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(12, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
                 Spacer(minLength: 0)
                 if controller.phase.isRunning,
@@ -750,6 +750,8 @@ struct MirrorView: View {
                         Text(controller.zeehoStatus.contains("退回主页") ? "恢复投屏" : "重试投屏")
                             .font(Theme.caption.weight(.semibold))
                             .foregroundStyle(Theme.brand)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
                 }
@@ -794,13 +796,13 @@ struct MirrorView: View {
                 Text(controller.phase.isRunning ? "停止 CarPlay" : "启动本机 CarPlay")
                     .font(Theme.headline)
             }
-            .foregroundStyle(controller.phase.isRunning ? Color.white : AppleProColors.onAction)
+            .foregroundStyle(AppleProColors.onAction)
             .frame(maxWidth: .infinity)
-            .frame(height: 48)
+            .frame(minHeight: 48)
             .contentShape(Rectangle())
             .background(
                 RoundedRectangle(cornerRadius: BentoTokens.controlRadius, style: .continuous)
-                    .fill(controller.phase.isRunning ? AnyShapeStyle(Theme.red) : AnyShapeStyle(AppleProColors.action))
+                    .fill(controller.phase.isRunning ? AnyShapeStyle(AppleProColors.danger) : AnyShapeStyle(AppleProColors.action))
             )
         }
         .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
@@ -913,9 +915,10 @@ struct MirrorView: View {
                             .shadow(color: .black.opacity(0.4), radius: 6, y: 2)
                     }
                     .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
+                    .accessibilityLabel("退出全屏")
                 }
                 .padding(16)
-                .transition(.opacity)
+                .transition(Motion.gatedTransition(.opacity))
             }
         }
         .onAppear {
@@ -951,12 +954,12 @@ struct MirrorView: View {
     /// 全屏退出按钮：5 秒无操作淡出到消失，触摸画面立即恢复。
     private func reviveFullscreenExit() {
         exitFadeTask?.cancel()
-        withAnimation(.easeInOut(duration: 0.2)) { exitButtonVisible = true }
+        withAnimation(Motion.gated(.easeInOut(duration: 0.2))) { exitButtonVisible = true }
         exitFadeTask = Task {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                withAnimation(.easeInOut(duration: 0.3)) { exitButtonVisible = false }
+                withAnimation(Motion.gated(.easeInOut(duration: 0.3))) { exitButtonVisible = false }
             }
         }
     }

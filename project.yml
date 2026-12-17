@@ -86,6 +86,7 @@ targets:
       - path: Polaris/Core/SigninInfo.swift
       - path: Polaris/Customizations/Design/AppleProPalette.swift
       - path: Polaris/Customizations/Design/AppleProColors.swift
+      - path: Polaris/Core/Design/DynamicType.swift
       - path: Polaris/Core/ChargeActivityAttributes.swift
       - path: Polaris/Core/CastActivityAttributes.swift
       - path: Polaris/Core/BatteryInfo.swift

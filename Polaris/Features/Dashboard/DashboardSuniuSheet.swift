@@ -30,11 +30,15 @@ private struct DashboardSuniuSheet: View {
                             Text(ble.suniuStatus).font(.subheadline.weight(.medium))
                             if ble.suniuBusy {
                                 Button("断开连接", role: .destructive) { ble.stopSuniu() }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             } else {
                                 Button(ble.suniuScanning ? "停止扫描" : "扫描设备") {
                                     if ble.suniuScanning { ble.stopSuniuScan() }
                                     else { ble.startSuniuScan() }
                                 }.buttonStyle(.borderedProminent).tint(BentoTokens.accentFill).foregroundStyle(BentoTokens.coloredInk)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                                 ForEach(ble.suniuCandidates) { device in
                                     Button { selected = device.id; confirm = true } label: {
                                         HStack {
@@ -42,7 +46,11 @@ private struct DashboardSuniuSheet: View {
                                             Spacer()
                                             Text("\(device.rssi) dBm").font(.caption)
                                             Image(systemName: "chevron.right")
-                                        }.foregroundStyle(BentoTokens.text).padding(.vertical, 8)
+                                        }
+                                        .foregroundStyle(BentoTokens.text)
+                                        .frame(minHeight: 44)
+                                        .padding(.vertical, 4)
+                                        .contentShape(Rectangle())
                                     }.buttonStyle(.plain)
                                 }
                             }

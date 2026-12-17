@@ -12,6 +12,6 @@ struct PressableStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? (sink > 0 ? 1 : scale) : 1)
             .offset(y: configuration.isPressed ? sink : 0)
             .brightness(configuration.isPressed ? brightness : 0)
-            .animation(Motion.quick, value: configuration.isPressed)
+            .animation(Motion.gated(Motion.quick), value: configuration.isPressed)
     }
 }

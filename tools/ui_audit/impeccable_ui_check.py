@@ -49,7 +49,19 @@ DEFAULT_SCAN_ROOTS: tuple[str, ...] = ("Polaris", "PolarisWidget")
 
 #: Vendored / non-first-party paths excluded from the default scan.
 #: (AUDIT_BRIEF.md: "Upstream third-party code (Polaris/ThirdParty/BigInt) is out of scope".)
-DEFAULT_EXCLUDES: tuple[str, ...] = ("Polaris/ThirdParty/**",)
+#:
+#: Also excluded: the five Swift files that project.yml excludes from the app target. They are
+#: pinned upstream copies (CustomizationOverlay.json `reviewed_base_blob`): editing them breaks
+#: the base-drift check and they are not part of the shipped UI. The active replacements live in
+#: Polaris/Customizations/Projection and ARE scanned.
+PROJECT_EXCLUDED_FILES: tuple[str, ...] = (
+    "Polaris/Core/CarPlayMirror/CPVideoTranscoder.swift",
+    "Polaris/Features/Mirror/BMSOverlayCard.swift",
+    "Polaris/Features/Mirror/MirrorView.swift",
+    "Polaris/Features/Mirror/MirrorView+Settings.swift",
+    "Polaris/Features/Device/BLE/HuangjinProtocol.swift",
+)
+DEFAULT_EXCLUDES: tuple[str, ...] = ("Polaris/ThirdParty/**",) + PROJECT_EXCLUDED_FILES
 
 DEFAULT_BASELINE = "tools/ui_audit/baseline.json"
 
@@ -94,8 +106,9 @@ RULES: tuple[Rule, ...] = (
             "Dynamic Type. Icon-only Image(systemName:) receivers are excluded."
         ),
         remediation=(
-            "Use a Dynamic Type text style (.body/.headline/…) or "
-            ".font(.system(size: N, relativeTo: .body))."
+            "Use a Dynamic Type text style (.body/.headline/…) or the Dynamic Type-aware "
+            "helper .scaledFont(N, weight: …, design: …, relativeTo: .body) "
+            "(Polaris/Core/Design/DynamicType.swift)."
         ),
     ),
     Rule(
@@ -104,11 +117,13 @@ RULES: tuple[Rule, ...] = (
         description=(
             "File uses animation APIs (withAnimation, .animation, .transition, "
             "repeatForever, symbolEffect, …) but never reads accessibilityReduceMotion "
+            "or uses the Motion.gated / gatedTransition / gatedContentTransition gate "
             "(reported once per file)."
         ),
         remediation=(
-            "Read @Environment(\\.accessibilityReduceMotion) and gate or replace the "
-            "animation / transition."
+            "Read @Environment(\\.accessibilityReduceMotion) or wrap the animation in "
+            "Motion.gated(…) / Motion.gatedTransition(…) / Motion.gatedContentTransition(…), "
+            "and replace motion with an immediate or crossfade change when Reduce Motion is on."
         ),
     ),
     Rule(
@@ -549,6 +564,7 @@ RAW_COLOR_RE = re.compile(
 )
 
 FONT_RE = re.compile(r"\.font\s*\(")
+SCALED_FONT_RE = re.compile(r"\.scaledFont\s*\(")
 SYSTEM_FONT_RE = re.compile(r"\.system\s*\(")
 CUSTOM_FONT_RE = re.compile(r"\.custom\s*\(")
 RELATIVE_TO_RE = re.compile(r"\brelativeTo\s*:")
@@ -564,7 +580,9 @@ ANIMATION_API_RE = re.compile(
     r"|\.keyframeAnimator\s*\("
     r"|\.contentTransition\s*\("
 )
-REDUCE_MOTION_RE = re.compile(r"\baccessibilityReduceMotion\b")
+REDUCE_MOTION_RE = re.compile(
+    r"\baccessibilityReduceMotion\b|\bMotion\.(?:gated|gatedTransition|gatedContentTransition)\b"
+)
 
 REPEAT_FOREVER_RE = re.compile(r"\brepeatForever\b")
 ON_TAP_RE = re.compile(r"\.onTapGesture\b")
@@ -741,7 +759,7 @@ def check_fonts(src: Source) -> list[Finding]:
                 src,
                 m.start(),
                 f"fixed text font size {shown} bypasses Dynamic Type; use a text style "
-                "or .system(size:relativeTo:)",
+                "or .scaledFont(…)",
             )
         )
         if size < 11:
@@ -754,13 +772,53 @@ def check_fonts(src: Source) -> list[Finding]:
                     "or at least 11 pt",
                 )
             )
+
+    # `.scaledFont(N, …)` is Dynamic Type aware (see Polaris/Core/Design/DynamicType.swift),
+    # so it is not a fixed-font-size finding — but a base size below 11 pt is still tiny text.
+    for m in SCALED_FONT_RE.finditer(src.code):
+        open_idx = m.end() - 1
+        close = match_delim(src.code, open_idx)
+        if close < 0:
+            continue
+        args = src.code[open_idx + 1 : close]
+        parts = split_top_level(args)
+        if not parts:
+            continue
+        a, b = parts[0]
+        value = args[a:b].strip()
+        if not NUMBER_RE.fullmatch(value):
+            continue
+        size = float(value)
+        if size < 11:
+            shown = f"{size:g}"
+            out.append(
+                _finding(
+                    "tiny-text",
+                    src,
+                    m.start(),
+                    f"font size {shown} is below 11 pt; use a Dynamic Type caption style "
+                    "or at least 11 pt",
+                )
+            )
     return out
+
+
+def _is_noop_animation(code: str, m: re.Match[str]) -> bool:
+    """`.animation(nil, value:)` disables animation; it is not an animation site."""
+    if not m.group(0).startswith(".animation"):
+        return False
+    open_idx = m.end() - 1
+    close = match_delim(code, open_idx)
+    if close < 0:
+        return False
+    args = code[open_idx + 1 : close]
+    return args.split(",", 1)[0].strip() == "nil"
 
 
 def check_animation(src: Source) -> list[Finding]:
     if REDUCE_MOTION_RE.search(src.code):
         return []
-    matches = list(ANIMATION_API_RE.finditer(src.code))
+    matches = [m for m in ANIMATION_API_RE.finditer(src.code) if not _is_noop_animation(src.code, m)]
     if not matches:
         return []
     first = matches[0]

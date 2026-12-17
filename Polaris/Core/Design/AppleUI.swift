@@ -103,7 +103,7 @@ struct SectionHeader: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 13, weight: .semibold))
+            .scaledFont(13, weight: .semibold)
             .foregroundStyle(Theme.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 4)
@@ -138,7 +138,7 @@ struct SkeletonBar: View {
             .opacity(dim ? 0.42 : 1)
             .frame(width: width, height: height)
             .onAppear {
-                withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
+                withAnimation(Motion.gated(.easeInOut(duration: 0.85).repeatForever(autoreverses: true))) {
                     dim = true
                 }
             }
@@ -225,10 +225,10 @@ struct StatusPill: View {
                 .fill(color)
                 .frame(width: 7, height: 7)
                 .scaleEffect(pulsing && breathe ? 1.35 : 1)
-                .animation(pulsing ? Motion.breathe : nil, value: breathe)
+                .animation(Motion.gated(pulsing ? Motion.breathe : nil), value: breathe)
 
             Text(text)
-                .font(.system(size: 13, weight: .medium))
+                .scaledFont(13, weight: .medium)
                 .foregroundStyle(color)
         }
         .padding(.horizontal, 10)
@@ -246,7 +246,7 @@ struct ToastView: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 14, weight: .semibold))
+            .scaledFont(14, weight: .semibold)
             .foregroundStyle(.white)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
@@ -286,7 +286,7 @@ struct PrimaryButton: View {
                             .font(.system(size: 16, weight: .semibold))
                     }
                     Text(label)
-                        .font(.system(size: 17, weight: .semibold))
+                        .scaledFont(17, weight: .semibold)
                 }
             }
             .foregroundStyle(filled ? AppleProColors.readableInk(on: color, scheme: colorScheme) : color)
@@ -329,7 +329,7 @@ struct HeaderAction: View {
 struct SoftBanner: View {
     let text: String
     var icon: String = "exclamationmark.triangle.fill"
-    var tone: Color = Theme.orange
+    var tone: Color = AppleProColors.warning
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -337,7 +337,7 @@ struct SoftBanner: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(tone)
             Text(text)
-                .font(.system(size: 15))
+                .scaledFont(15)
                 .foregroundStyle(Theme.label)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -377,7 +377,7 @@ struct MetricChip: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 20, weight: .regular))
+                    .scaledFont(20, weight: .regular)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -411,7 +411,7 @@ struct GlassTag: View {
                     .font(.system(size: 10, weight: .semibold))
             }
             Text(text)
-                .font(.system(size: 13, weight: .medium))
+                .scaledFont(13, weight: .medium)
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 10)
@@ -447,19 +447,19 @@ struct RingProgress: View {
         }
         .frame(width: size, height: size)
         .onAppear {
-            withAnimation(Motion.gauge) { shown = max(0, min(1, progress)) }
+            withAnimation(Motion.gated(Motion.gauge)) { shown = max(0, min(1, progress)) }
             if charging {
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                withAnimation(Motion.gated(.easeInOut(duration: 0.9).repeatForever(autoreverses: true))) {
                     glow = true
                 }
             }
         }
         .onChange(of: progress) { _, value in
-            withAnimation(Motion.gauge) { shown = max(0, min(1, value)) }
+            withAnimation(Motion.gated(Motion.gauge)) { shown = max(0, min(1, value)) }
         }
         .onChange(of: charging) { _, value in
             if value {
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                withAnimation(Motion.gated(.easeInOut(duration: 0.9).repeatForever(autoreverses: true))) {
                     glow = true
                 }
             } else {
@@ -523,10 +523,9 @@ struct ChargingBar: View {
             if charging {
                 Image(systemName: "bolt.fill")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Theme.green)
+                    .foregroundStyle(AppleProColors.charge)
                     .scaleEffect(boltPulse ? 1.18 : 0.88)
                     .opacity(boltPulse ? 1 : 0.55)
-                    .shadow(color: Theme.green.opacity(boltPulse ? 0.7 : 0.2), radius: 4)
             }
         }
         .onAppear { startMotion() }
@@ -541,10 +540,10 @@ struct ChargingBar: View {
     private func startMotion() {
         guard charging else { return }
         shine = -24
-        withAnimation(.linear(duration: 1.15).repeatForever(autoreverses: false)) {
+        withAnimation(Motion.gated(.linear(duration: 1.15).repeatForever(autoreverses: false))) {
             shine = width
         }
-        withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
+        withAnimation(Motion.gated(.easeInOut(duration: 0.7).repeatForever(autoreverses: true))) {
             boltPulse = true
         }
     }
@@ -588,11 +587,11 @@ struct InfoRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 15))
+                .scaledFont(15)
                 .foregroundStyle(Theme.secondary)
             Spacer(minLength: 8)
             Text(value)
-                .font(.system(size: 15, weight: .medium, design: mono ? .monospaced : .default))
+                .scaledFont(15, weight: .medium, design: mono ? .monospaced : .default)
                 .foregroundStyle(valueColor)
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
@@ -633,7 +632,7 @@ struct SheetHeader<Trailing: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.system(size: 13))
+                            .scaledFont(13)
                             .foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }

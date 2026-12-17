@@ -20,7 +20,8 @@ actor NativeThumbnailCache {
     var count: Int { images.count }
 
     func image(theme: DashboardTheme, model: NinebotDashboardModel, scale: Double) -> CGImage? {
-        guard [60.0, 80, 100, 120].contains(scale), NativeThemeSelection.canRender(theme, model: model) else { return nil }
+        // Keep in sync with NativeThemeStore.scaleOptions (25 is a valid maxScaleKmh).
+        guard [25.0, 60, 80, 100, 120].contains(scale), NativeThemeSelection.canRender(theme, model: model) else { return nil }
         let key = Key(theme: theme, model: model, scale: scale)
         if let hit = images[key] {
             order.removeAll { $0 == key }

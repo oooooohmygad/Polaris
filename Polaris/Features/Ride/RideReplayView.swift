@@ -340,15 +340,18 @@ struct RideReplayView: View {
                     .foregroundStyle(Theme.label)
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(Theme.surface))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+            .accessibilityLabel("返回")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("轨迹回放")
-                    .font(.system(size: 20, weight: .semibold))
+                    .scaledFont(20, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 Text(subtitle)
-                    .font(.system(size: 12.5))
+                    .scaledFont(12.5)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -363,6 +366,8 @@ struct RideReplayView: View {
                     .foregroundStyle(Theme.label)
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(Theme.surface))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
             .accessibilityLabel("全屏")
@@ -440,7 +445,7 @@ struct RideReplayView: View {
             Image(systemName: icon)
                 .font(.system(size: 9, weight: .bold))
             Text(text)
-                .font(.system(size: 11, weight: .medium))
+                .scaledFont(11, weight: .medium)
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 8)
@@ -475,17 +480,17 @@ struct RideReplayView: View {
     private func metric(_ title: String, _ value: String, _ unit: String) -> some View {
         VStack(spacing: 4) {
             Text(title)
-                .font(.system(size: 11.5))
+                .scaledFont(11.5)
                 .foregroundStyle(Theme.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 21, weight: .semibold))
+                    .scaledFont(21, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Text(unit)
-                    .font(.system(size: 10.5))
+                    .scaledFont(10.5)
                     .foregroundStyle(Theme.tertiary)
             }
         }
@@ -509,7 +514,7 @@ struct RideReplayView: View {
                         .foregroundStyle(Theme.label)
                     Spacer(minLength: 0)
                     Text(speeds.count > 1 ? String(format: "峰值 %.0f km/h", maxSpeedValue) : "无速度采样")
-                        .font(.system(size: 11.5))
+                        .scaledFont(11.5)
                         .foregroundStyle(Theme.secondary)
                 }
 
@@ -533,16 +538,16 @@ struct RideReplayView: View {
 
                 HStack(spacing: 0) {
                     Text(timeText(0))
-                        .font(.system(size: 10.5))
+                        .scaledFont(10.5)
                         .foregroundStyle(Theme.tertiary)
                         .monospacedDigit()
                     Spacer(minLength: 0)
                     Text("拖动曲线可定位")
-                        .font(.system(size: 10.5))
+                        .scaledFont(10.5)
                         .foregroundStyle(Theme.tertiary)
                     Spacer(minLength: 0)
                     Text(timeText(1))
-                        .font(.system(size: 10.5))
+                        .scaledFont(10.5)
                         .foregroundStyle(Theme.tertiary)
                         .monospacedDigit()
                 }
@@ -590,11 +595,11 @@ struct RideReplayView: View {
                 .foregroundStyle(tint)
                 .frame(width: 18)
             Text(title)
-                .font(.system(size: 13))
+                .scaledFont(13)
                 .foregroundStyle(Theme.secondary)
             Spacer(minLength: 12)
             Text(value)
-                .font(.system(size: 13, weight: .medium))
+                .scaledFont(13, weight: .medium)
                 .foregroundStyle(Theme.label)
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
@@ -603,7 +608,7 @@ struct RideReplayView: View {
 
     private var footnote: some View {
         Text("轨迹点由车机通过 4G 上报，约 10 秒一个点，所以路线会有折角；速度与里程按轮胎校准还原，仅用于回看。")
-            .font(.system(size: 11.5))
+            .scaledFont(11.5)
             .foregroundStyle(Theme.tertiary)
             .lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
@@ -620,30 +625,25 @@ struct RideReplayView: View {
             } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppleProColors.onAction)
                     .frame(width: 46, height: 46)
                     .background(
-                        Circle().fill(
-                            LinearGradient(
-                                colors: [Theme.brand, Color(hex: 0x4B5BFF)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                        Circle().fill(Theme.brand)
                     )
                     .shadow(color: Theme.brand.opacity(0.35), radius: 12, x: 0, y: 5)
             }
             .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
+            .accessibilityLabel(playing ? "暂停回放" : "播放回放")
 
             VStack(spacing: 2) {
                 HStack(spacing: 0) {
                     Text(timeText(progress))
-                        .font(.system(size: 11, weight: .semibold))
+                        .scaledFont(11, weight: .semibold)
                         .foregroundStyle(Theme.label)
                         .monospacedDigit()
                     Spacer(minLength: 0)
                     Text(String(format: "%.0f%%", progress * 100))
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.secondary)
                         .monospacedDigit()
                 }
@@ -658,7 +658,7 @@ struct RideReplayView: View {
                 rate = rate >= 4 ? 1 : rate * 2
             } label: {
                 Text("\(Int(rate))x")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .frame(width: 38, height: 30)
                     .background(Capsule().fill(Theme.surfaceAlt))
@@ -728,6 +728,8 @@ struct RideReplayView: View {
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(Color.black.opacity(0.42)))
                     .shadow(color: Color.black.opacity(0.28), radius: 8, y: 2)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
             .accessibilityLabel("关闭")
@@ -750,6 +752,8 @@ struct RideReplayView: View {
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(Color.black.opacity(0.42)))
                         .shadow(color: Color.black.opacity(0.28), radius: 8, y: 2)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                 .accessibilityLabel(overview ? "返回跟车视角" : "查看整段轨迹")
@@ -764,6 +768,8 @@ struct RideReplayView: View {
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(Color.black.opacity(0.42)))
                         .shadow(color: Color.black.opacity(0.28), radius: 8, y: 2)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                 .accessibilityLabel(nightMode ? "切换为日间底图" : "切换为夜景底图")
@@ -774,24 +780,26 @@ struct RideReplayView: View {
             } label: {
                 HStack(spacing: 0) {
                     Text("3D")
-                        .foregroundStyle(prefer3D ? Color.white : Color.white.opacity(0.62))
+                        .foregroundStyle(prefer3D ? AppleProColors.onAction : Color.white.opacity(0.62))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 7)
                         .background(
                             Capsule().fill(prefer3D ? Theme.brand : Color.clear)
                         )
                     Text("2D")
-                        .foregroundStyle(!prefer3D ? Color.white : Color.white.opacity(0.62))
+                        .foregroundStyle(!prefer3D ? AppleProColors.onAction : Color.white.opacity(0.62))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 7)
                         .background(
                             Capsule().fill(!prefer3D ? Theme.brand : Color.clear)
                         )
                 }
-                .font(.system(size: 12, weight: .bold))
+                .scaledFont(12, weight: .bold)
                 .padding(3)
                 .background(Capsule().fill(Color.black.opacity(0.42)))
                 .shadow(color: Color.black.opacity(0.28), radius: 8, y: 2)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.94, brightness: 0))
             .accessibilityLabel(prefer3D ? "切换为2D圆点" : "切换为3D车模")
@@ -817,13 +825,13 @@ struct RideReplayView: View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(String(format: "%.1f km", track.mileage))
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .scaledFont(32, weight: .bold, design: .rounded)
                     .foregroundStyle(onMap ? Color.white : Theme.label)
                     .shadow(color: onMap ? Color.black.opacity(0.45) : .clear, radius: 8, y: 2)
                     .monospacedDigit()
                 if progress > 0.02, progress < 0.995 {
                     Text(String(format: "已骑 %.1f km", traveledKm))
-                        .font(.system(size: 11, weight: .semibold))
+                        .scaledFont(11, weight: .semibold)
                         .foregroundStyle(onMap ? Color.white.opacity(0.7) : Theme.secondary)
                         .monospacedDigit()
                 }
@@ -849,7 +857,7 @@ struct RideReplayView: View {
                 .frame(width: 8, height: 8)
                 .padding(.top, 5)
             Text(text)
-                .font(.system(size: 12, weight: .semibold))
+                .scaledFont(12, weight: .semibold)
                 // 地图上方的文字按底图明暗取色：浅色底图用深字，深色底图用白字。
                 // 原来固定白色，浅色模式下几乎看不见。
                 .foregroundStyle(onMap ? (mapIsDark ? Color.white : Color(hex: 0x1B1F27))
@@ -872,21 +880,21 @@ struct RideReplayView: View {
         return VStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text(String(format: "%.1f", track.mileage))
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .scaledFont(28, weight: .bold, design: .rounded)
                     .foregroundStyle(ink)
                     .monospacedDigit()
                 Text("km")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(mute)
                 if progress > 0.02, progress < 0.995 {
                     Text(String(format: "已骑 %.1f", traveledKm))
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(12, weight: .medium)
                         .foregroundStyle(faint)
                         .monospacedDigit()
                 }
                 Spacer(minLength: 0)
                 Text(RideTrackService.durationText(track.durationMinutes))
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(12, weight: .medium)
                     .foregroundStyle(mute)
             }
 
@@ -894,11 +902,11 @@ struct RideReplayView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("速度")
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, weight: .semibold)
                             .foregroundStyle(mute)
                         Spacer(minLength: 0)
                         Text(String(format: "峰值 %.0f km/h", maxSpeedValue))
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(faint)
                             .monospacedDigit()
                     }
@@ -925,19 +933,12 @@ struct RideReplayView: View {
                 } label: {
                     Image(systemName: playing ? "pause.fill" : "play.fill")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppleProColors.onAction)
                         .frame(width: 44, height: 44)
-                        .background(
-                            Circle().fill(
-                                LinearGradient(
-                                    colors: [Theme.brand, Color(hex: 0x4B5BFF)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                        )
+                        .background(Circle().fill(Theme.brand))
                 }
                 .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
+                .accessibilityLabel(playing ? "暂停回放" : "播放回放")
 
                 ReplayTimeline(
                     progress: $progress,
@@ -955,12 +956,16 @@ struct RideReplayView: View {
                     rate = rate >= 4 ? 1 : rate * 2
                 } label: {
                     Text("\(Int(rate))x")
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundStyle(ink)
                         .frame(width: 40, height: 32)
                         .background(Capsule().fill(.ultraThinMaterial))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
+                .accessibilityLabel("播放速度")
+                .accessibilityValue("\(Int(rate))x")
             }
         }
         .padding(.horizontal, 14)
@@ -1182,13 +1187,13 @@ private struct ReplayTimeline: View {
         VStack(spacing: 6) {
             HStack(spacing: 0) {
                 Text(current)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .scaledFont(13, weight: .semibold, design: .rounded)
                     .foregroundStyle(onDark ? Color.white : Theme.label)
                     .monospacedDigit()
                 Spacer(minLength: 0)
                 if let speed {
                     Text(String(format: "%.0f km/h", speed))
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundStyle(onDark ? Color(hex: 0x38BDF8) : AppleProColors.action)
                         .monospacedDigit()
                 }
@@ -1215,6 +1220,8 @@ private struct ReplayTimeline: View {
                         .shadow(color: Color.black.opacity(0.18), radius: 2, y: 1)
                         .offset(x: min(max(x - 7, 0), geo.size.width - 14))
                 }
+                .frame(height: 14)
+                .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -1223,17 +1230,45 @@ private struct ReplayTimeline: View {
                             progress = min(max(Double(value.location.x / max(geo.size.width, 1)), 0), 1)
                         }
                 )
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("回放进度")
+                .accessibilityValue(accessibilityValue)
+                .accessibilityHint("上下轻扫调整回放进度")
+                .accessibilityAdjustableAction { direction in
+                    adjustProgress(direction)
+                }
             }
-            .frame(height: 14)
+            .frame(height: 44)
 
             HStack {
                 Text(start)
                 Spacer(minLength: 0)
                 Text(end)
             }
-            .font(.system(size: 10, weight: .medium, design: .rounded))
+            .scaledFont(11, weight: .medium, design: .rounded)
             .foregroundStyle(onDark ? Color.white.opacity(0.55) : Theme.tertiary)
             .monospacedDigit()
+        }
+    }
+
+    private var accessibilityValue: String {
+        let percent = Int((min(max(progress, 0), 1) * 100).rounded())
+        if let speed {
+            return "\(current)，\(percent)%，\(String(format: "%.0f km/h", speed))"
+        }
+        return "\(current)，\(percent)%"
+    }
+
+    private func adjustProgress(_ direction: AccessibilityAdjustmentDirection) {
+        playing = false
+        let step = 0.05
+        switch direction {
+        case .increment:
+            progress = min(1, progress + step)
+        case .decrement:
+            progress = max(0, progress - step)
+        @unknown default:
+            break
         }
     }
 }
@@ -1290,6 +1325,31 @@ private struct SpeedCurve: View {
             )
         }
         .frame(height: height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("速度曲线")
+        .accessibilityValue(accessibilityValue)
+        .accessibilityHint("上下轻扫按速度曲线定位回放")
+        .accessibilityAdjustableAction { direction in
+            adjustProgress(direction)
+        }
+    }
+
+    private var accessibilityValue: String {
+        let clamped = min(max(progress, 0), 1)
+        let speed = ReplayClock.sampleValue(speeds, times: times, duration: span, progress: clamped)
+        return String(format: "%.0f%%，%.0f km/h", clamped * 100, speed)
+    }
+
+    private func adjustProgress(_ direction: AccessibilityAdjustmentDirection) {
+        let step = 0.05
+        switch direction {
+        case .increment:
+            onScrub(min(1, progress + step))
+        case .decrement:
+            onScrub(max(0, progress - step))
+        @unknown default:
+            break
+        }
     }
 
     private func grid(size: CGSize) -> some View {
@@ -1356,7 +1416,7 @@ private struct SpeedCurve: View {
     private func peakTag(_ points: [CGPoint], size: CGSize) -> some View {
         if let peak = points.max(by: { $0.y > $1.y }) {
             Text(String(format: "%.0f", maxValue))
-                .font(.system(size: 10, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(tint)
                 .monospacedDigit()
                 .position(x: min(max(peak.x, 18), size.width - 18), y: max(peak.y - 9, 7))

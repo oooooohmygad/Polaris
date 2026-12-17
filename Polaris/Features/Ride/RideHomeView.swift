@@ -61,7 +61,7 @@ struct RideHomeView: View {
                             RideListSkeleton()
                                 .padding(.top, 4)
                         } else if let errorText, groups.isEmpty {
-                            SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                            SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                                 .padding(.top, 12)
                         } else if groups.isEmpty {
                             Text("本月暂无骑行记录")
@@ -88,7 +88,7 @@ struct RideHomeView: View {
             }
         }
         .offset(x: backDrag)
-        .animation(backDragging ? nil : Motion.quick, value: backDrag)
+        .animation(Motion.gated(backDragging ? nil : Motion.quick), value: backDrag)
         .overlay(alignment: .topLeading) {
             // 左边缘滑动返回（与系统返回手势同向）：全屏 cover 没有自带手势。
             // contentShape 必须放在 padding 之前：放在后面热区会盖住顶部整块，
@@ -143,18 +143,19 @@ struct RideHomeView: View {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Theme.label)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 44, height: 44)
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+                .accessibilityLabel("返回")
             }
 
             VStack(alignment: .leading, spacing: 3) {
                 Text("全部行程")
-                    .font(.system(size: showsClose ? 18 : 28, weight: .semibold))
+                    .scaledFont(showsClose ? 18 : 28, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 if !groups.isEmpty {
                     Text("本月 \(monthRideCount) 次骑行记录")
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(12, weight: .medium)
                         .foregroundStyle(Theme.secondary)
                         .monospacedDigit()
                 }
@@ -164,14 +165,17 @@ struct RideHomeView: View {
 
             if !groups.isEmpty {
                 Button {
-                    withAnimation(Motion.quick) {
+                    withAnimation(Motion.gated(Motion.quick)) {
                         selecting.toggle()
                         if !selecting { picked.removeAll() }
                     }
                 } label: {
                     Text(selecting ? "取消" : "多选")
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                         .foregroundStyle(Theme.brand)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
             }
@@ -185,8 +189,11 @@ struct RideHomeView: View {
                         .foregroundStyle(Theme.secondary)
                         .frame(width: 34, height: 34)
                         .background(Circle().fill(Theme.surfaceAlt))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+                .accessibilityLabel("关闭")
             }
         }
     }
@@ -222,12 +229,12 @@ struct RideHomeView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("已选 \(picked.count) 条")
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 if let pickHint {
                     Text(pickHint)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Theme.orange)
+                        .scaledFont(11, weight: .medium)
+                        .foregroundStyle(AppleProColors.warning)
                 }
             }
             Spacer(minLength: 0)
@@ -237,11 +244,13 @@ struct RideHomeView: View {
                 replayBundle = RideReplayBundle(tracks: tracks)
             } label: {
                 Text(picked.count > 1 ? "合并回放" : "回放")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .scaledFont(15, weight: .semibold)
+                    .foregroundStyle(AppleProColors.onAction)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                     .background(Capsule().fill(picked.isEmpty ? Theme.tertiary : Theme.brand))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
             .disabled(picked.isEmpty)
@@ -261,16 +270,17 @@ struct RideHomeView: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Theme.secondary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+            .accessibilityLabel("上个月")
 
             Button {
                 showMonthPicker = true
             } label: {
                 HStack(spacing: 6) {
                     Text(monthTitle)
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                         .foregroundStyle(Theme.label)
                         .monospacedDigit()
                     Image(systemName: "chevron.down")
@@ -281,6 +291,8 @@ struct RideHomeView: View {
                 .padding(.vertical, 8)
                 .background(Capsule().fill(Theme.surface))
                 .shadow(color: Theme.cardShadow, radius: 8, y: 2)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
 
@@ -290,9 +302,10 @@ struct RideHomeView: View {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(canGoNextMonth ? Theme.secondary : Theme.tertiary.opacity(0.35))
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+            .accessibilityLabel("下个月")
             .disabled(!canGoNextMonth)
 
             Spacer(minLength: 0)
@@ -312,22 +325,22 @@ struct RideHomeView: View {
                     .frame(width: 26, height: 26)
                     .background(Circle().fill(Theme.brand.opacity(0.12)))
                 Text("本月总览")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
                 Spacer(minLength: 0)
                 Text(monthTitle)
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(12, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
                     .monospacedDigit()
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(formatKm(km))
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .scaledFont(40, weight: .bold, design: .rounded)
                     .foregroundStyle(Theme.label)
                     .monospacedDigit()
                 Text("km")
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
                     .foregroundStyle(Theme.brand)
             }
 
@@ -401,7 +414,7 @@ struct RideHomeView: View {
                             .foregroundStyle(Theme.tertiary)
                     }
                 }
-                .font(.system(size: 10, weight: .medium))
+                .scaledFont(11, weight: .medium)
                 .monospacedDigit()
             }
         }
@@ -417,15 +430,15 @@ struct RideHomeView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .scaledFont(16, weight: .semibold, design: .rounded)
                     .foregroundStyle(Theme.label)
                     .monospacedDigit()
                 Text(unit)
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
             }
             Text(label)
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -437,11 +450,11 @@ struct RideHomeView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text(group.title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .scaledFont(16, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 Spacer(minLength: 8)
                 Text("\(group.tracks.count)次 · \(formatKm(group.totalKm))km")
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(12, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
                     .monospacedDigit()
             }
@@ -495,18 +508,18 @@ struct RideHomeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(timeRange(track))
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .scaledFont(15, weight: .semibold, design: .rounded)
                         .foregroundStyle(Theme.label)
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
                     Spacer(minLength: 6)
                     Text(formatKm(track.mileage))
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .scaledFont(20, weight: .bold, design: .rounded)
                         .foregroundStyle(Theme.brand)
                         .monospacedDigit()
                     Text("km")
-                        .font(.system(size: 11, weight: .semibold))
+                        .scaledFont(11, weight: .semibold)
                         .foregroundStyle(Theme.secondary)
                     if !selecting {
                         Image(systemName: "chevron.right")
@@ -540,7 +553,7 @@ struct RideHomeView: View {
                 .frame(width: 6, height: 6)
                 .padding(.top, 5)
             Text(text)
-                .font(.system(size: 13, weight: .medium))
+                .scaledFont(13, weight: .medium)
                 .foregroundStyle(Theme.label)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -552,13 +565,13 @@ struct RideHomeView: View {
     private func rideMetric(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 12.5, weight: .semibold))
+                .scaledFont(12.5, weight: .semibold)
                 .foregroundStyle(Theme.label)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(label)
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -924,15 +937,18 @@ private struct MonthPickerSheet: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Text("选择月份")
-                    .font(.system(size: 17, weight: .semibold))
+                    .scaledFont(17, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 Spacer(minLength: 0)
                 Button {
                     apply(year: currentYear, month: currentMonth)
                 } label: {
                     Text("回到本月")
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(13, weight: .semibold)
                         .foregroundStyle(Theme.brand)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
             }
@@ -968,8 +984,8 @@ private struct MonthPickerSheet: View {
                 apply()
             } label: {
                 Text("确定")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .scaledFont(16, weight: .semibold)
+                    .foregroundStyle(AppleProColors.onAction)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.brand))

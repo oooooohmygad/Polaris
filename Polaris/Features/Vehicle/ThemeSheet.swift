@@ -44,7 +44,7 @@ struct ThemeSheet: View {
                     }
 
                     if let error = videoStore.errorText {
-                        SoftBanner(text: error, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                        SoftBanner(text: error, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                             .padding(.top, 14)
                     }
                 }
@@ -54,7 +54,7 @@ struct ThemeSheet: View {
             .onAppear {
                 guard focus == .theme else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    withAnimation(Motion.spring) {
+                    withAnimation(Motion.gated(Motion.spring)) {
                         reader.scrollTo("theme", anchor: .top)
                     }
                 }
@@ -105,11 +105,11 @@ struct ThemeSheet: View {
                     HStack(spacing: 10) {
                         Image(systemName: "trash")
                             .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Theme.red)
+                            .foregroundStyle(AppleProColors.danger)
                             .frame(width: 22)
                         Text("清除我的素材")
-                            .font(.system(size: 15))
-                            .foregroundStyle(Theme.red)
+                            .scaledFont(15)
+                            .foregroundStyle(AppleProColors.danger)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 14)
@@ -146,7 +146,7 @@ struct ThemeSheet: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 15, weight: .medium))
+                    .scaledFont(15, weight: .medium)
                     .foregroundStyle(Theme.label)
                 Text(detail)
                     .font(Theme.caption)
@@ -164,7 +164,7 @@ struct ThemeSheet: View {
                     .foregroundStyle(Theme.brand)
             } else {
                 Text("选择")
-                    .font(.system(size: 13, weight: .medium))
+                    .scaledFont(13, weight: .medium)
                     .foregroundStyle(Theme.brand)
             }
         }
@@ -178,7 +178,7 @@ struct ThemeSheet: View {
     private var defaultThemeCell: some View {
         let selected = themeStore.selectedID.isEmpty
         return Button {
-            withAnimation(Motion.quick) { themeStore.select("") }
+            withAnimation(Motion.gated(Motion.quick)) { themeStore.select("") }
             dismiss()
         } label: {
             themeTile(selected: selected, name: "默认") {
@@ -191,12 +191,13 @@ struct ThemeSheet: View {
             }
         }
         .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func videoThemeCell(_ theme: VehicleTheme) -> some View {
         let selected = themeStore.selectedID == theme.id
         return Button {
-            withAnimation(Motion.quick) { themeStore.select(theme.id) }
+            withAnimation(Motion.gated(Motion.quick)) { themeStore.select(theme.id) }
         } label: {
             themeTile(selected: selected, name: theme.name, badge: "play.circle.fill") {
                 ZStack {
@@ -208,6 +209,7 @@ struct ThemeSheet: View {
             }
         }
         .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// 封面放在固定比例盒子里再裁切，防止 LazyVGrid 被图片理想尺寸撑歪
@@ -242,13 +244,13 @@ struct ThemeSheet: View {
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 17))
-                            .foregroundStyle(.white, Theme.brand)
+                            .foregroundStyle(AppleProColors.onAction, Theme.brand)
                             .padding(6)
                     }
                 }
 
             Text(name)
-                .font(.system(size: 12, weight: .medium))
+                .scaledFont(12, weight: .medium)
                 .foregroundStyle(selected ? Theme.brand : Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -267,7 +269,7 @@ struct ThemeSheet: View {
             }
             try await videoStore.save(from: transfer.url)
             try? FileManager.default.removeItem(at: transfer.url)
-            withAnimation(Motion.quick) { themeStore.select(ThemeStore.videoID) }
+            withAnimation(Motion.gated(Motion.quick)) { themeStore.select(ThemeStore.videoID) }
         } catch {
             videoStore.errorText = error.localizedDescription
         }
@@ -281,6 +283,6 @@ struct ThemeSheet: View {
             return
         }
         wallpaperStore.save(image)
-        withAnimation(Motion.quick) { themeStore.select(ThemeStore.photoID) }
+        withAnimation(Motion.gated(Motion.quick)) { themeStore.select(ThemeStore.photoID) }
     }
 }

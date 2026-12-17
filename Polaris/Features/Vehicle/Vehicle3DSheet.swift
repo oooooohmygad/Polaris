@@ -10,6 +10,7 @@ struct Vehicle3DSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appearance: AppearanceStore
     @EnvironmentObject private var seatLinkage: SeatLinkageStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var loader = VehicleModelLoader()
     @State private var resetToken = 0
     @State private var glbFile: URL?
@@ -184,7 +185,7 @@ struct Vehicle3DSheet: View {
         if live.isGLBModel {
             glbStage
         } else if let scene = loader.scene {
-            VehicleSceneView(scene: scene, interactive: true, autoSpin: true, resetToken: resetToken)
+            VehicleSceneView(scene: scene, interactive: true, autoSpin: !reduceMotion, resetToken: resetToken)
         } else {
             switch loader.state {
             case .loading:
@@ -194,9 +195,9 @@ struct Vehicle3DSheet: View {
                     Image(systemName: "cube.transparent")
                         .font(.system(size: 30, weight: .light))
                     Text("模型加载失败")
-                        .font(.system(size: 15, weight: .semibold))
+                        .scaledFont(15, weight: .semibold)
                     Text(message)
-                        .font(.system(size: 11.5))
+                        .scaledFont(11.5)
                         .multilineTextAlignment(.center)
                         .opacity(0.72)
                         .padding(.horizontal, 20)
@@ -235,9 +236,9 @@ struct Vehicle3DSheet: View {
                 Image(systemName: "cube.transparent")
                     .font(.system(size: 30, weight: .light))
                 Text("模型下载失败")
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
                 Text("接口返回的 GLB 地址无法访问，检查网络后重试")
-                    .font(.system(size: 11.5))
+                    .scaledFont(11.5)
                     .multilineTextAlignment(.center)
                     .opacity(0.72)
                     .padding(.horizontal, 20)
@@ -287,7 +288,7 @@ struct Vehicle3DSheet: View {
             .frame(maxWidth: .infinity)
 
             Text("该车型接口未返回 3D 模型")
-                .font(.system(size: 11.5, weight: .medium))
+                .scaledFont(11.5, weight: .medium)
                 .foregroundStyle(stageFgSoft)
         }
     }
@@ -296,10 +297,10 @@ struct Vehicle3DSheet: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(live.name)
-                    .font(.system(size: 20, weight: .semibold))
+                    .scaledFont(20, weight: .semibold)
                     .foregroundStyle(stageFg)
                 Text(live.model3DURL != nil ? "官方 3D 模型" : "官方车辆图片")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .scaledFont(11.5, weight: .medium)
                     .foregroundStyle(stageFgSoft)
             }
 
@@ -314,6 +315,8 @@ struct Vehicle3DSheet: View {
                         .foregroundStyle(seatOpen ? Theme.brand : stageFg)
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(.ultraThinMaterial))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                 .accessibilityLabel("切换模型坐垫，实际坐垫\(seatCaption)")
@@ -321,15 +324,18 @@ struct Vehicle3DSheet: View {
 
             if live.model3DURL != nil {
                 Button {
-                    withAnimation(Motion.quick) { resetToken += 1 }
+                    withAnimation(Motion.gated(Motion.quick)) { resetToken += 1 }
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(stageFg)
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(.ultraThinMaterial))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+                .accessibilityLabel("复位 3D 视角")
             }
 
             Button {
@@ -340,8 +346,11 @@ struct Vehicle3DSheet: View {
                         .foregroundStyle(stageFg)
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(.ultraThinMaterial))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+            .accessibilityLabel("关闭")
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)
@@ -352,7 +361,7 @@ struct Vehicle3DSheet: View {
             Image(systemName: "hand.draw.fill")
                 .font(.system(size: 10, weight: .medium))
             Text("拖动旋转 · 双指缩放 · 双击复位")
-                .font(.system(size: 11, weight: .medium))
+                .scaledFont(11, weight: .medium)
         }
         .foregroundStyle(stageFgHint)
         .padding(.horizontal, 11)
@@ -369,14 +378,14 @@ struct Vehicle3DSheet: View {
                 if !seatHint.isEmpty {
                     HStack(spacing: 6) {
                         Image(systemName: "bolt.car.fill").font(.system(size: 11))
-                        Text(seatHint).font(.system(size: 11.5, weight: .medium))
+                        Text(seatHint).scaledFont(11.5, weight: .medium)
                         Spacer(minLength: 0)
                     }
-                    .foregroundStyle(Theme.orange)
+                    .foregroundStyle(AppleProColors.warning)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Theme.orange.opacity(0.12)))
+                        .fill(AppleProColors.warning.opacity(0.10)))
                 }
                 AppleCard(padding: 14) {
                     VStack(spacing: 12) {
@@ -386,17 +395,17 @@ struct Vehicle3DSheet: View {
                             columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
                             spacing: 10
                         ) {
-                            metric("电量", "\(vehicle.soc)%", Theme.brand)
-                            metric("续航", "\(vehicle.rangeKm) km", Theme.green)
-                            metric("总里程", String(format: "%.0f km", vehicle.totalMileKm), Theme.indigo)
-                            metric("车锁", vehicle.isLocked ? "已上锁" : "未锁", vehicle.isLocked ? Theme.label : Theme.orange)
-                            metric("状态", vehicle.isOnline ? "在线" : "离线", vehicle.isOnline ? Theme.green : Theme.secondary)
-                            metric("信号", "\(vehicle.signalLevel) 级", Theme.teal)
+                            metric("电量", "\(vehicle.soc)%", AppleProColors.action)
+                            metric("续航", "\(vehicle.rangeKm) km", AppleProColors.charge)
+                            metric("总里程", String(format: "%.0f km", vehicle.totalMileKm), AppleProColors.action)
+                            metric("车锁", vehicle.isLocked ? "已上锁" : "未锁", vehicle.isLocked ? Theme.label : AppleProColors.warning)
+                            metric("状态", vehicle.isOnline ? "在线" : "离线", vehicle.isOnline ? AppleProColors.charge : Theme.secondary)
+                            metric("信号", "\(vehicle.signalLevel) 级", AppleProColors.secondary)
                             metric(
                                 "坐垫",
                                 seatCaption,
                                 realSeatOpen == nil ? Theme.secondary
-                                    : (realSeatOpen == true ? Theme.orange : Theme.label)
+                                    : (realSeatOpen == true ? AppleProColors.warning : Theme.label)
                             )
                         }
                     }
@@ -426,12 +435,12 @@ struct Vehicle3DSheet: View {
     private func metric(_ title: String, _ value: String, _ tint: Color) -> some View {
         VStack(spacing: 3) {
             Text(value)
-                .font(.system(size: 15, weight: .semibold))
+                .scaledFont(15, weight: .semibold)
                 .foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(title)
-                .font(.system(size: 10.5, weight: .medium))
+                .scaledFont(10.5, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity)

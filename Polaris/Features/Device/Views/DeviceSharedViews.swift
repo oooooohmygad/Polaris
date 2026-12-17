@@ -20,7 +20,7 @@ struct MetricTile: View {
                 .foregroundStyle(Theme.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
-                    .font(.system(size: 21, weight: .semibold, design: .rounded))
+                    .scaledFont(21, weight: .semibold, design: .rounded)
                     .foregroundStyle(accent)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -67,12 +67,12 @@ struct StatusTile: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(valueColor.opacity(0.85))
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(12, weight: .medium)
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
             }
             Text(value)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .scaledFont(15, weight: .semibold, design: .rounded)
                 .foregroundStyle(valueColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -89,15 +89,15 @@ struct ConnectionBannerTile: View {
     let deviceName: String
 
     var body: some View {
-        let tint: Color = connected ? Theme.green : Theme.secondary
+        let tint: Color = connected ? AppleProColors.charge : Theme.secondary
         return HStack(spacing: 10) {
             CircleIconBadge(icon: connected ? "antenna.rtl.fill" : "antenna.rtl.slash", color: tint, size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(connected ? "已连接" : "未连接")
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundStyle(connected ? tint : Theme.secondary)
                 Text(deviceName.isEmpty ? "--" : deviceName)
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .scaledFont(12, weight: .medium, design: .monospaced)
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -126,18 +126,18 @@ struct MetricCard: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(iconColor)
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
             }
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
-                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .scaledFont(19, weight: .bold, design: .rounded)
                     .foregroundStyle(valueColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(unit)
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(valueColor.opacity(0.7))
             }
         }
@@ -175,7 +175,7 @@ struct LogPanel: View {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(logs.indices, id: \.self) { index in
                                 Text(logs[index])
-                                    .font(.system(size: 11, design: .monospaced))
+                                    .scaledFont(11, design: .monospaced)
                                     .foregroundStyle(Theme.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -316,10 +316,10 @@ struct DeviceScanSheet: View {
                     if activeFilter != .controller, let error = ble.lastError {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
                             .font(Theme.footnote)
-                            .foregroundStyle(Theme.red)
+                            .foregroundStyle(AppleProColors.danger)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
-                            .background(Theme.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(AppleProColors.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     filterChips
                     if activeFilter == .controller {
@@ -437,7 +437,7 @@ struct DeviceScanSheet: View {
             scanReady = true
             ble.startScan()
         }
-        withAnimation(.easeOut(duration: 0.18)) { activeFilter = item }
+        withAnimation(Motion.gated(.easeOut(duration: 0.18))) { activeFilter = item }
     }
 
     @ViewBuilder
@@ -478,7 +478,7 @@ struct DeviceScanSheet: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(scanIsActive ? "正在搜索附近设备" : "扫描已暂停")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(scanIsActive ? Theme.brand : Theme.secondary)
                 Text(scanIsActive
                      ? "约 15 秒后自动停止，可随时手动重扫"
@@ -491,7 +491,7 @@ struct DeviceScanSheet: View {
 
             if !visibleDevices.isEmpty {
                 Text("\(visibleDevices.count) 台")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .scaledFont(12, weight: .bold, design: .rounded)
                     .foregroundStyle(Theme.brand)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -532,14 +532,17 @@ struct DeviceScanSheet: View {
                 Image(systemName: icon)
                     .font(.system(size: 11, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .scaledFont(13, weight: selected ? .semibold : .regular)
             }
             .foregroundStyle(selected ? AppleProColors.onAction : Theme.label)
             .padding(.horizontal, 13)
             .padding(.vertical, 7)
             .background(selected ? tint : Theme.surface, in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: 设备卡
@@ -587,7 +590,7 @@ struct DeviceScanSheet: View {
                         signalMeter(rssi: device.rssi)
                     }
                 }
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(isConnecting ? accent : Theme.secondary)
             }
 
@@ -605,8 +608,11 @@ struct DeviceScanSheet: View {
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 18))
                     .foregroundStyle(Theme.secondary)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("按类型打开")
+            .accessibilityValue("当前类型：\(device.kind.title)")
             .opacity(isConnecting ? 0.35 : 1)
 
             Button {
@@ -632,10 +638,10 @@ struct DeviceScanSheet: View {
             } label: {
                 if isConnecting {
                     ProgressView()
-                        .frame(width: 44)
+                        .frame(width: 44, height: 44)
                 } else {
                     Text("连接")
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(13, weight: .semibold)
                         .foregroundStyle(AppleProColors.onAction)
                         .padding(.horizontal, 15)
                         .padding(.vertical, 7)
@@ -647,6 +653,8 @@ struct DeviceScanSheet: View {
                                 )
                             )
                         )
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
             .buttonStyle(PressableStyle(scale: 0.94, brightness: 0))
@@ -662,7 +670,7 @@ struct DeviceScanSheet: View {
     @ViewBuilder
     private func signalMeter(rssi: Int) -> some View {
         let bars = rssi >= -63 ? 3 : (rssi >= -76 ? 2 : 1)
-        let tint: Color = bars == 3 ? Theme.green : (bars == 2 ? Theme.orange : Theme.red)
+        let tint: Color = bars == 3 ? AppleProColors.charge : (bars == 2 ? AppleProColors.warning : AppleProColors.danger)
         HStack(spacing: 4) {
             Image(systemName: "dot.radiowaves.left.and.right")
                 .font(.system(size: 10, weight: .semibold))
@@ -675,7 +683,7 @@ struct DeviceScanSheet: View {
                 }
             }
             Text("\(rssi)")
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .scaledFont(10, weight: .semibold, design: .monospaced)
                 .foregroundStyle(Theme.tertiary)
         }
     }
@@ -701,7 +709,7 @@ struct DeviceScanSheet: View {
                         .foregroundStyle(Theme.brand)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("上次连接：\(names.joined(separator: "、"))")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .foregroundStyle(Theme.label)
                         Text("记忆已保留，设备上电进入范围后扫到即连")
                             .font(Theme.caption)
@@ -722,7 +730,7 @@ struct DeviceScanSheet: View {
         if activeFilter == .kind(.charger) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("充电器协议品牌")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .scaledFont(12.5, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -733,13 +741,16 @@ struct DeviceScanSheet: View {
                                 UserDefaults.standard.set(brand.rawValue, forKey: "device.charger.selectedBrand")
                             } label: {
                                 Text(brand.shortTitle)
-                                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                                    .scaledFont(12, weight: selected ? .semibold : .regular)
                                     .foregroundStyle(selected ? AppleProColors.onAction : Theme.label)
                                     .padding(.horizontal, 11)
                                     .padding(.vertical, 6)
                                     .background(selected ? PolarisDeviceStyle.chargerTint : Theme.surfaceAlt, in: Capsule())
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
                 }
@@ -773,7 +784,7 @@ struct DeviceScanSheet: View {
                 Text(canConnectAsWaterCooler
                      ? "附近蓝牙设备（点选你的水冷连接，\(items.count)）"
                      : (canConnectAsCharger ? "附近蓝牙设备（按 \(selectedChargerBrand.shortTitle) 连接，\(items.count)）" : "其他蓝牙设备（\(items.count)）"))
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
                 VStack(spacing: 8) {
                     ForEach(items) { item in
@@ -785,11 +796,11 @@ struct DeviceScanSheet: View {
                                 .frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name)
-                                    .font(.system(size: 14, weight: .medium))
+                                    .scaledFont(14, weight: .medium)
                                     .foregroundStyle(Theme.label)
                                     .lineLimit(1)
                                 Text("\(item.rssi) dBm")
-                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .scaledFont(11, weight: .semibold, design: .rounded)
                                     .foregroundStyle(Theme.tertiary)
                             }
                             Spacer(minLength: 4)
@@ -819,16 +830,18 @@ struct DeviceScanSheet: View {
                                     }
                                 } label: {
                                     if isConnecting {
-                                        ProgressView().frame(width: 44)
+                                        ProgressView().frame(width: 44, height: 44)
                                     } else {
                                         Text("连接")
-                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .scaledFont(12.5, weight: .semibold)
                                             .foregroundStyle(AppleProColors.onAction)
                                             .padding(.horizontal, 12)
                                             .padding(.vertical, 6)
                                             .background(
                                                 Capsule().fill(canConnectAsWaterCooler ? PolarisDeviceStyle.waterCoolerTint : PolarisDeviceStyle.chargerTint)
                                             )
+                                            .frame(minHeight: 44)
+                                            .contentShape(Rectangle())
                                     }
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.94, brightness: 0))
@@ -869,7 +882,7 @@ struct DeviceScanSheet: View {
 
             VStack(spacing: 5) {
                 Text(scanIsActive ? "正在搜索附近的车辆设备…" : "没有发现设备")
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 Text(scanIsActive
                      ? "请确认设备已上电并在附近，首次搜索可能需要几秒"

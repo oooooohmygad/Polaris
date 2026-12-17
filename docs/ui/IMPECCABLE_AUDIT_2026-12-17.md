@@ -6,6 +6,11 @@
 > **方法**：Impeccable native audit（源码级，5 维 0–4 分） + SwiftUI 静态检查器（`tools/ui_audit/`）
 > **分区明细**：[Vehicle](audit/vehicle.md) · [Device](audit/device.md) · [Instrument](audit/instrument.md) · [Shell / Ride / Map / Login / Settings / Widget](audit/shell.md)
 
+> **📌 2026-12-17 后续：P1 修复已完成（`fix/impeccable-p1`）。**
+> 30 / 30 条 P1 已修；静态检查器 1,337 → **320** 条（P1 954 → **0**），`baseline.json` 已下调；
+> 剩余 320 条均为 P2/P3。详见 [`IMPECCABLE_P1_FIXES_2026-12-17.md`](IMPECCABLE_P1_FIXES_2026-12-17.md)。
+> **本报告保留为修复前的审计快照**（评分 / 发现 / 计数均为审计时点状态），不是当前状态。
+
 ---
 
 ## 0. 结论

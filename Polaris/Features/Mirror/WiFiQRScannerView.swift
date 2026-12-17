@@ -26,13 +26,14 @@ struct WiFiQRScannerView: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
+                            .frame(width: 44, height: 44)
                             .background(Circle().fill(Color.white.opacity(0.18)))
                     }
                     .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+                    .accessibilityLabel("关闭扫码")
                     Spacer(minLength: 0)
                     Text("2×")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .scaledFont(13, weight: .bold, design: .rounded)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
@@ -52,16 +53,17 @@ struct WiFiQRScannerView: View {
 
                 VStack(spacing: 8) {
                     Text("扫描 Wi-Fi 二维码")
-                        .font(.system(size: 18, weight: .bold))
+                        .scaledFont(18, weight: .bold)
                         .foregroundStyle(.white)
                     Text("2× 焦距 · 识别成功后自动填入并关闭")
-                        .font(.system(size: 13))
+                        .scaledFont(13)
                         .foregroundStyle(.white.opacity(0.72))
                         .multilineTextAlignment(.center)
                     if let errorMessage {
                         Text(errorMessage)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Theme.orange)
+                            .scaledFont(12, weight: .semibold)
+                            // 相机取景始终是黑底，用深色档的 warning 才能保证 ≥4.5:1。
+                            .foregroundStyle(AppleProColors.rgb(AppleProPalette.warningDark))
                             .padding(.top, 4)
                     }
                 }

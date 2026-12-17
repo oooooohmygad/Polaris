@@ -106,14 +106,20 @@ enum BMSOverlayConfig {
     private static let rangeMigratedKey = "mirror.bmsOverlay.rangeMigrated"
     private static let opacityKey = "mirror.bmsOverlay.opacity"
 
-    // MARK: 叠画卡片背景透明度（0.15…0.95，越大越实）
+    // MARK: 叠画卡片背景透明度（0.80…0.95，越大越实）
+
+    /// 下限 0.80：白色正文在亮画面上的对比度 ≥4.5:1（0.82 白字实测 4.99:1）。
+    static let opacityRange: ClosedRange<Double> = 0.80...0.95
+    static let defaultOpacity: Double = 0.80
 
     static var overlayOpacity: Double {
         get {
             let stored = UserDefaults.standard.double(forKey: opacityKey)
-            return stored > 0 ? min(0.95, max(0.15, stored)) : 0.55
+            return stored > 0 ? min(opacityRange.upperBound, max(opacityRange.lowerBound, stored)) : defaultOpacity
         }
-        set { UserDefaults.standard.set(min(0.95, max(0.15, newValue)), forKey: opacityKey) }
+        set {
+            UserDefaults.standard.set(min(opacityRange.upperBound, max(opacityRange.lowerBound, newValue)), forKey: opacityKey)
+        }
     }
 
     static var enabled: Bool {

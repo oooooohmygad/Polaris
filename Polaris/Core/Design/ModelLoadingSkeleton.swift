@@ -11,7 +11,7 @@ struct ModelLoadingSkeleton: View {
                 .scaleEffect(1.1 * scale)
                 .padding(6 * scale)
             Text("正在加载 3D 模型")
-                .font(.system(size: 11.5, weight: .medium))
+                .scaledFont(11.5, weight: .medium)
                 .foregroundStyle(.secondary)
         }
     }

@@ -165,7 +165,7 @@ struct DeviceTabView: View {
             if let error = ble.lastError {
                 Text(error)
                     .font(Theme.footnote)
-                    .foregroundStyle(Theme.red)
+                    .foregroundStyle(AppleProColors.danger)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -215,7 +215,7 @@ struct DeviceTabView: View {
                 if ble.isConnected {
                     // 清除全部蓝牙缓存并断开：忘记连接记忆 + 清空扫描/日志，
                     // 下次启动不自动回连（危险操作，先确认）
-                    circleButton(icon: "trash", label: "清除缓存并断开", tint: Theme.red) {
+                    circleButton(icon: "trash", label: "清除缓存并断开", tint: AppleProColors.danger) {
                         showClearAllConfirm = true
                     }
                 }
@@ -300,7 +300,7 @@ struct DeviceTabView: View {
                             .font(Theme.headline)
                             .foregroundStyle(Theme.label)
                         if connectedKind != nil {
-                            StatusPill(text: "已连接", color: Theme.green, pulsing: true)
+                            StatusPill(text: "已连接", color: AppleProColors.charge, pulsing: true)
                         }
                         #if POLARIS_FULL_RUNTIME
                         if connectedKind == nil, let native {
@@ -446,7 +446,7 @@ struct DeviceTabView: View {
                                 .font(Theme.headline)
                                 .foregroundStyle(Theme.label)
                             if connected {
-                                StatusPill(text: "已连接", color: Theme.green, pulsing: true)
+                                StatusPill(text: "已连接", color: AppleProColors.charge, pulsing: true)
                             }
                             #if POLARIS_FULL_RUNTIME
                             if !connected, let native {
@@ -469,6 +469,8 @@ struct DeviceTabView: View {
                             Image(systemName: "xmark.circle")
                                 .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(Theme.secondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                         .accessibilityLabel("断开\(kind.title)")
@@ -509,10 +511,10 @@ struct DeviceTabView: View {
             let missing = isHuangjin && rt == nil
             let soc = rt?.soc ?? 0
             return AnyView(HStack(spacing: 8) {
-                summaryTile(value: missing ? "--" : "\(soc)", unit: "%", label: "电量", color: Theme.green)
+                summaryTile(value: missing ? "--" : "\(soc)", unit: "%", label: "电量", color: AppleProColors.charge)
                 summaryTile(value: missing ? "--" : String(format: "%.1f", rt?.totalVoltage ?? 0), unit: "V", label: "电压", color: Theme.brand)
-                summaryTile(value: missing ? "--" : String(format: "%.1f", abs(rt?.current ?? 0)), unit: "A", label: "电流", color: Color(hex: 0x0EA5E9))
-                summaryTile(value: missing ? "--" : "\(rt.map { abs($0.power) } ?? 0)", unit: "W", label: "功率", color: Theme.orange)
+                summaryTile(value: missing ? "--" : String(format: "%.1f", abs(rt?.current ?? 0)), unit: "A", label: "电流", color: AppleProColors.action)
+                summaryTile(value: missing ? "--" : "\(rt.map { abs($0.power) } ?? 0)", unit: "W", label: "功率", color: AppleProColors.warning)
             })
         case .shilanLight:
             // 已存记忆：显示记忆预设，点击直接下发移动（不进详情页）；未存：显示当前角度
@@ -520,15 +522,15 @@ struct DeviceTabView: View {
             if saved.isEmpty {
                 let p = headlightStore.params
                 return AnyView(HStack(spacing: 8) {
-                    summaryTile(value: "\(p.absolutePercent)", unit: "%", label: "当前高度", color: Theme.teal)
-                    summaryTile(value: "\(p.targetPercent)", unit: "%", label: "目标", color: Theme.orange)
+                    summaryTile(value: "\(p.absolutePercent)", unit: "%", label: "当前高度", color: AppleProColors.action)
+                    summaryTile(value: "\(p.targetPercent)", unit: "%", label: "目标", color: AppleProColors.warning)
                     summaryTile(value: "\(p.minPercent)–\(p.maxPercent)", unit: "%", label: "限位", color: Theme.label)
-                    summaryTile(value: headlightStore.busy ? "运行" : "空闲", unit: "", label: "电机", color: headlightStore.busy ? Theme.orange : Theme.green)
+                    summaryTile(value: headlightStore.busy ? "运行" : "空闲", unit: "", label: "电机", color: headlightStore.busy ? AppleProColors.warning : AppleProColors.charge)
                 })
             }
             return AnyView(HStack(spacing: 8) {
                 ForEach(saved.prefix(4)) { item in
-                    summaryTile(value: "\(item.percent)", unit: "%", label: item.name, color: Theme.teal)
+                    summaryTile(value: "\(item.percent)", unit: "%", label: item.name, color: AppleProColors.action)
                         .onTapGesture { triggerHeadlightMemory(item.percent) }
                 }
             })
@@ -536,10 +538,10 @@ struct DeviceTabView: View {
             // 连接即轮询/监听实时帧；兼容蚂蚁及 6 套只读多品牌充电器协议
             let rt = chargerStore.realtime
             return AnyView(HStack(spacing: 8) {
-                summaryTile(value: rt?.parsed == true ? String(format: "%.1f", rt?.outputVoltage ?? 0) : "--", unit: "V", label: "输出电压", color: Theme.green)
+                summaryTile(value: rt?.parsed == true ? String(format: "%.1f", rt?.outputVoltage ?? 0) : "--", unit: "V", label: "输出电压", color: AppleProColors.charge)
                 summaryTile(value: rt?.parsed == true ? String(format: "%.1f", rt?.chargerCurrent ?? 0) : "--", unit: "A", label: "输出电流", color: Theme.brand)
-                summaryTile(value: rt?.parsed == true ? "\(abs(rt?.power ?? 0))" : "--", unit: "W", label: "功率", color: Theme.orange)
-                summaryTile(value: chargerStore.activeBrand.shortTitle, unit: "", label: rt?.parsed == true ? "实时帧" : "协议", color: rt?.parsed == true ? Theme.green : Theme.secondary)
+                summaryTile(value: rt?.parsed == true ? "\(abs(rt?.power ?? 0))" : "--", unit: "W", label: "功率", color: AppleProColors.warning)
+                summaryTile(value: chargerStore.activeBrand.shortTitle, unit: "", label: rt?.parsed == true ? "实时帧" : "协议", color: rt?.parsed == true ? AppleProColors.charge : Theme.secondary)
             })
         case .dianjingMeter:
             // 实时配置摘要：显示模式（单显/轮切）· 表盘颜色/模式 · 轮换速度 · 背光亮度
@@ -551,26 +553,26 @@ struct DeviceTabView: View {
             let backlightIndex = max(0, min(2, dianjingStore.backlight - 1))
             return AnyView(HStack(spacing: 8) {
                 summaryTile(value: mode, unit: "", label: "显示模式",
-                            color: rotating ? Theme.teal : Theme.brand)
+                            color: rotating ? AppleProColors.action : Theme.brand)
                 summaryTile(value: dianjingStore.dialStyle.isEmpty ? "--" : dianjingStore.dialStyle,
                             unit: "", label: theme.isEmpty ? "颜色/模式" : theme, color: .indigo)
                 summaryTile(value: rotation, unit: "", label: "轮换速度",
-                            color: rotating ? Theme.green : Theme.secondary)
+                            color: rotating ? AppleProColors.charge : Theme.secondary)
                 summaryTile(value: ["低", "中", "高"][backlightIndex], unit: "", label: "背光亮度",
-                            color: Theme.orange)
+                            color: AppleProColors.warning)
             })
         case .lamp:
             // 灯具：显示目录识别产品与模式库数量，点击卡片进详情调节（通道对用户无意义，不展示）
             return AnyView(HStack(spacing: 8) {
                 summaryTile(value: lampStore.catalogProductName ?? "通用 RGB", unit: "", label: "产品", color: Theme.brand)
-                summaryTile(value: "\(lampStore.libraryModes.count)", unit: "个", label: "模式库", color: Theme.teal)
+                summaryTile(value: "\(lampStore.libraryModes.count)", unit: "个", label: "模式库", color: AppleProColors.action)
             })
         case .dashcam:
             // 记录仪：电量 / 录像状态 / 实时画面帧率 / 直连地址
             return AnyView(HStack(spacing: 8) {
-                summaryTile(value: dashcamStore.battery.map { "\($0)" } ?? "--", unit: "%", label: "电量", color: Theme.green)
+                summaryTile(value: dashcamStore.battery.map { "\($0)" } ?? "--", unit: "%", label: "电量", color: AppleProColors.charge)
                 summaryTile(value: dashcamStore.recording ? "录像中" : "待机", unit: "", label: "状态",
-                            color: dashcamStore.recording ? Theme.red : Theme.secondary)
+                            color: dashcamStore.recording ? AppleProColors.danger : Theme.secondary)
                 summaryTile(value: dashcamStore.liveActive ? String(format: "%.0f", dashcamStore.liveFPS) : "--",
                             unit: dashcamStore.liveActive ? "fps" : "", label: "实时画面",
                             color: dashcamStore.liveActive ? Theme.brand : Theme.secondary)
@@ -581,7 +583,7 @@ struct DeviceTabView: View {
             return AnyView(HStack(spacing: 8) {
                 summaryTile(value: snap.flatMap { $0.soc > 0 ? "\($0.soc)" : nil } ?? "--", unit: "%", label: "电量", color: PolarisDeviceStyle.meterGroupTint)
                 summaryTile(value: snap.flatMap { $0.totalVoltage > 0 ? String(format: "%.1f", $0.totalVoltage) : nil } ?? "--", unit: "V", label: "电压", color: Theme.brand)
-                summaryTile(value: snap.flatMap { $0.dischargeCurrent > 0 ? String(format: "%.1f", $0.dischargeCurrent) : nil } ?? "--", unit: "A", label: "放电电流", color: Theme.orange)
+                summaryTile(value: snap.flatMap { $0.dischargeCurrent > 0 ? String(format: "%.1f", $0.dischargeCurrent) : nil } ?? "--", unit: "A", label: "放电电流", color: AppleProColors.warning)
                 summaryTile(value: snap.flatMap { $0.carModel.isEmpty ? nil : $0.carModel } ?? "--", unit: "", label: "车型", color: Theme.secondary)
             })
         case .meterBlueBabe:
@@ -612,7 +614,7 @@ struct DeviceTabView: View {
                     value: waterCoolerStore.outputPercent.map(String.init) ?? "--",
                     unit: "%",
                     label: "输出",
-                    color: Theme.green
+                    color: AppleProColors.charge
                 )
                 summaryTile(
                     value: waterCoolerStore.averageRPM.map(String.init) ?? "--",
@@ -624,7 +626,7 @@ struct DeviceTabView: View {
                     value: waterCoolerStore.currentMode?.shortTitle ?? waterCoolerStore.runningStatusText,
                     unit: "",
                     label: "模式",
-                    color: Theme.orange
+                    color: AppleProColors.warning
                 )
             })
         }
@@ -671,18 +673,18 @@ struct DeviceTabView: View {
         VStack(spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .scaledFont(16, weight: .bold, design: .rounded)
                     .foregroundStyle(color)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if !unit.isEmpty {
                     Text(unit)
-                        .font(.system(size: 11, weight: .semibold))
+                        .scaledFont(11, weight: .semibold)
                         .foregroundStyle(Theme.secondary)
                 }
             }
             Text(label)
-                .font(.system(size: 10.5))
+                .scaledFont(10.5)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity)
@@ -712,17 +714,17 @@ struct DeviceTabView: View {
         return AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("连接记忆")
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.label)
                 if saved.isEmpty && controllerName == nil {
                     Text("暂无记忆。连接过设备后会按类型记住，后续靠近车机自动回连。")
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.secondary)
                 }
                 ForEach(DeviceKind.allCases) { kind in
                     if let entry = saved[kind] {
                         let status: (String, Color)? = {
-                            if ble.isConnected(kind) { return ("使用中", Theme.green) }
+                            if ble.isConnected(kind) { return ("使用中", AppleProColors.charge) }
                             if ble.isWatching(kind) { return ("等待靠近", Theme.brand) }
                             if ble.isManuallyPaused(kind) { return ("已暂停", Theme.secondary) }
                             return nil
@@ -738,7 +740,7 @@ struct DeviceTabView: View {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         let connected = instrumentRuntime.session?.controllerConnected == true
                         let status: (String, Color)? = connected
-                            ? ("使用中", Theme.green)
+                            ? ("使用中", AppleProColors.charge)
                             : (DeviceBLEManager.autoReconnectEnabled ? ("等待靠近", Theme.brand) : nil)
                         memoryRow(title: "控制器", name: controllerName, icon: DeviceKind.controllerIcon,
                                   color: Theme.brand, status: status) {
@@ -760,10 +762,10 @@ struct DeviceTabView: View {
                 .frame(width: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 Text(name)
-                    .font(.system(size: 11, design: .monospaced))
+                    .scaledFont(11, design: .monospaced)
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
             }
@@ -771,11 +773,13 @@ struct DeviceTabView: View {
             if let status { StatusPill(text: status.0, color: status.1, pulsing: false) }
             Button(action: onForget) {
                 Text("忘记")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Theme.red)
+                    .scaledFont(12, weight: .bold)
+                    .foregroundStyle(AppleProColors.danger)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(Theme.red.opacity(0.10), in: Capsule())
+                    .background(AppleProColors.danger.opacity(0.10), in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.93, brightness: 0))
             .accessibilityLabel("忘记" + title)
@@ -794,10 +798,10 @@ struct DeviceTabView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("靠近自动回连")
-                                    .font(.system(size: 14, weight: .bold))
+                                    .scaledFont(14, weight: .bold)
                                     .foregroundStyle(Theme.label)
                                 Text("自动守候连接记忆里的全部设备，离开后再靠近车机即可秒连（省电无后台轮询）")
-                                    .font(.system(size: 11))
+                                    .scaledFont(11)
                                     .foregroundStyle(Theme.secondary)
                             }
                             Spacer()
@@ -816,10 +820,10 @@ struct DeviceTabView: View {
                     AppleCard(padding: 14) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("按类型扫描")
-                                .font(.system(size: 14, weight: .bold))
+                                .scaledFont(14, weight: .bold)
                                 .foregroundStyle(Theme.label)
                             Text("点某类设备卡片只扫描该类型；点右上角「扫描设备」扫全部类型，扫描页内也可随时切换类型筛选。")
-                                .font(.system(size: 12))
+                                .scaledFont(12)
                                 .foregroundStyle(Theme.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -846,10 +850,10 @@ struct DeviceTabView: View {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("绑定 POLARIS 智能云盒")
-                            .font(.system(size: 14, weight: .bold))
+                            .scaledFont(14, weight: .bold)
                             .foregroundStyle(Theme.label)
                         Text("已连接的设备将支持 4G 远程数据监测以及调试")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -862,10 +866,10 @@ struct DeviceTabView: View {
                 if polarisCloudBoxEnabled {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("设备号")
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                         TextField("请输入设备号", text: $polarisCloudBoxDeviceNo)
-                            .font(.system(size: 14, design: .monospaced))
+                            .scaledFont(14, design: .monospaced)
                             .foregroundStyle(Theme.label)
                             .padding(.horizontal, 12)
                             .frame(height: 40)
@@ -877,13 +881,13 @@ struct DeviceTabView: View {
                             .textInputAutocapitalization(.never)
                             .disabled(true)
                         Text("设备号录入即将开放")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.tertiary)
                     }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(Motion.gatedTransition(.opacity.combined(with: .move(edge: .top))))
                 }
             }
-            .animation(.easeInOut(duration: 0.2), value: polarisCloudBoxEnabled)
+            .animation(Motion.gated(.easeInOut(duration: 0.2)), value: polarisCloudBoxEnabled)
         }
     }
 
@@ -902,13 +906,15 @@ struct DeviceTabView: View {
                             UIPasteboard.general.string = ble.logs.joined(separator: "\n")
                         } label: {
                             Label("复制全部日志", systemImage: "doc.on.doc")
-                                .font(.system(size: 13, weight: .semibold))
+                                .scaledFont(13, weight: .semibold)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .padding(.bottom, 4)
 
                         ForEach(ble.logs.indices, id: \.self) { index in
                             Text(ble.logs[index])
-                                .font(.system(size: 11, design: .monospaced))
+                                .scaledFont(11, design: .monospaced)
                                 .foregroundStyle(Theme.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }

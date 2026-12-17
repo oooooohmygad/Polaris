@@ -43,6 +43,8 @@ struct PolarisVehiclePowerButton: View {
     var body: some View {
         let accent = locked ? AppleProColors.action : BentoAccent.amber.fill
         let foreground = locked ? AppleProColors.onAction : BentoTokens.coloredInk
+        let actionTitle = loading ? "请求中…" : (locked ? "开机" : "关机")
+        let stateText = online ? (locked ? "车辆已关机" : "车辆已开机") : "离线 · 指令将排队"
 
         return Button {
             action()
@@ -62,19 +64,19 @@ struct PolarisVehiclePowerButton: View {
                             Image(systemName: locked ? "lock.fill" : "lock.open.fill")
                                 .font(.system(size: 18, weight: .bold))
                                 .foregroundStyle(foreground)
-                                .contentTransition(.symbolEffect(.replace))
+                                .contentTransition(Motion.gatedContentTransition(.symbolEffect(.replace)))
                         }
                     }
                     Spacer(minLength: 0)
                 }
 
                 VStack(spacing: 2) {
-                    Text(loading ? "请求中…" : (locked ? "开机" : "关机"))
+                    Text(actionTitle)
                         .font(.headline)
                         .foregroundStyle(foreground)
                         .lineLimit(1)
-                    Text(online ? (locked ? "车辆已关机" : "车辆已开机") : "离线 · 指令将排队")
-                        .font(.system(size: 10, weight: .semibold))
+                    Text(stateText)
+                        .scaledFont(10, weight: .semibold)
                         .foregroundStyle(foreground.opacity(0.85))
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -93,8 +95,9 @@ struct PolarisVehiclePowerButton: View {
         }
         .buttonStyle(PressableStyle(scale: 0.97, brightness: 0.03))
         .disabled(disabled)
-        .animation(Motion.spring, value: locked)
-        .animation(Motion.quick, value: online)
-        .accessibilityLabel(locked ? "开机" : "关机")
+        .animation(Motion.gated(Motion.spring), value: locked)
+        .animation(Motion.gated(Motion.quick), value: online)
+        .accessibilityLabel(actionTitle)
+        .accessibilityValue(stateText)
     }
 }

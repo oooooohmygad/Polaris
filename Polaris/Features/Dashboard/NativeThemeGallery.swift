@@ -71,6 +71,8 @@ struct NativeThemeGallery: View {
                     Text("全屏主题预览").font(.headline)
                     Spacer()
                     Button("完成") { fullScreen = false }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Spacer()
                 if let theme = focused, NativeThemeSelection.canRender(theme, model: store.model) {
@@ -132,7 +134,10 @@ struct NativeThemeGallery: View {
                             Label("避让框", systemImage: store.guides ? "checkmark.circle.fill" : "circle")
                                 .font(.caption2.weight(.medium)).padding(6)
                                 .foregroundStyle(.white).background(.black.opacity(0.65), in: Capsule())
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }.buttonStyle(.plain)
+                            .accessibilityAddTraits(store.guides ? .isSelected : [])
                     }
                     Spacer()
                     HStack {
@@ -153,11 +158,21 @@ struct NativeThemeGallery: View {
                     Button("应用") { store.apply(theme) }.font(.caption2.weight(.semibold))
                         .padding(5).foregroundStyle(BentoTokens.coloredInk)
                         .background(BentoAccent.lavender.fill, in: Capsule()).buttonStyle(.plain)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Button { store.toggleFavorite(theme) } label: {
                     Image(systemName: store.favorites.contains(theme) ? "star.fill" : "star")
-                }.buttonStyle(.plain).accessibilityLabel("收藏主题")
-                Button { info = true } label: { Image(systemName: "info.circle") }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(store.favorites.contains(theme)
+                        ? "取消收藏 \(theme.displayName)" : "收藏 \(theme.displayName)")
+                Button { info = true } label: {
+                    Image(systemName: "info.circle")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
                     .buttonStyle(.plain).accessibilityLabel("主题信息")
                 Spacer(minLength: 0)
             }
@@ -178,10 +193,11 @@ struct NativeThemeGallery: View {
                             if value == .navigation { simulated = false; if selectedRoute.route == nil { showingNavigation = true } }
                         } label: {
                             Text(value.rawValue).font(.caption2.weight(.medium)).lineLimit(1)
-                                .minimumScaleFactor(0.75).frame(maxWidth: .infinity, minHeight: 34)
+                                .minimumScaleFactor(0.75).frame(maxWidth: .infinity, minHeight: 44)
                                 .foregroundStyle(mode == value ? AppleProColors.selectionInk : Theme.secondary)
                                 .background(mode == value ? AppleProColors.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: 8))
                         }.buttonStyle(.plain)
+                            .accessibilityAddTraits(mode == value ? .isSelected : [])
                     }
                 }.padding(3).background(BentoTokens.elevated, in: RoundedRectangle(cornerRadius: 12))
                 Picker("仪表型号", selection: Binding(get: { store.model }, set: store.selectModel)) {
@@ -198,6 +214,8 @@ struct NativeThemeGallery: View {
         Button(action: action) {
             Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                 .frame(width: 32, height: 32).background(.black.opacity(0.6), in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(label)
     }
 
@@ -209,11 +227,17 @@ struct NativeThemeGallery: View {
                         .aspectRatio(CGFloat(store.model.width) / CGFloat(store.model.height), contentMode: .fit)
                         .frame(maxWidth: .infinity)
                 }.buttonStyle(.plain)
+                    .accessibilityLabel("查看主题 \(theme.displayName)")
+                    .accessibilityAddTraits(focused == theme ? .isSelected : [])
                 Button { store.toggleFavorite(theme) } label: {
                     Image(systemName: store.favorites.contains(theme) ? "star.fill" : "star")
                         .font(.caption.weight(.semibold)).foregroundStyle(.white)
                         .frame(width: 28, height: 28).background(.black.opacity(0.65), in: Circle())
-                }.buttonStyle(.plain).accessibilityLabel("收藏" + theme.displayName).padding(4)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityLabel((store.favorites.contains(theme) ? "取消收藏 " : "收藏 ") + theme.displayName)
+                    .padding(4)
             }
             Button { inspected = theme } label: {
                 VStack(alignment: .leading, spacing: 4) {
@@ -227,7 +251,10 @@ struct NativeThemeGallery: View {
                     Text(theme.styleTags.map(\.displayName).joined(separator: " / ") + " · " + theme.author)
                         .font(.caption2).foregroundStyle(BentoTokens.secondary).lineLimit(1)
                 }.foregroundStyle(BentoTokens.text)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             }.buttonStyle(.plain)
+                .accessibilityAddTraits(focused == theme ? .isSelected : [])
         }.padding(8).appleProCardSurface(radius: 16)
             .overlay(RoundedRectangle(cornerRadius: 16)
                 .strokeBorder(store.activeTheme == theme ? AppleProColors.action : focused == theme ? AppleProColors.selectionInk : .clear, lineWidth: 2))

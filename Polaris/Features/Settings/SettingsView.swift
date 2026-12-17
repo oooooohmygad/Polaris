@@ -122,7 +122,7 @@ struct SettingsView: View {
             }
 
             Text(linkHint)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -194,7 +194,7 @@ struct SettingsView: View {
 
                     Spacer(minLength: 0)
 
-                    StatusPill(text: "已登录", color: Theme.green)
+                    StatusPill(text: "已登录", color: AppleProColors.charge)
                 }
 
                 HairLine()
@@ -269,13 +269,13 @@ struct SettingsView: View {
 
     private var logoutButton: some View {
         Button {
-            withAnimation(Motion.spring) {
+            withAnimation(Motion.gated(Motion.spring)) {
                 model.logout()
             }
         } label: {
             Text("退出登录")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Theme.red)
+                .scaledFont(17, weight: .semibold)
+                .foregroundStyle(AppleProColors.danger)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
                 .background(

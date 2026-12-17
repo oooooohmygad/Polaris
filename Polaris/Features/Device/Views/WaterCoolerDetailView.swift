@@ -4,6 +4,7 @@ import UIKit
 /// 水冷设备详情页（潘驴科技 FFE0/FFE1 Modbus RTU 实时监控 + 四模式切换 + 日志导出）。
 struct WaterCoolerDetailView: View {
     @EnvironmentObject private var ble: DeviceBLEManager
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: WaterCoolerStore
 
     @State private var showSettings = false
@@ -18,8 +19,8 @@ struct WaterCoolerDetailView: View {
 
     private var statusColor: Color {
         guard connected else { return Theme.secondary }
-        if let temp = store.temperatureC, temp >= 85 { return Theme.red }
-        if (store.outputPercent ?? 0) > 0 { return Theme.green }
+        if let temp = store.temperatureC, temp >= 85 { return AppleProColors.danger }
+        if (store.outputPercent ?? 0) > 0 { return AppleProColors.charge }
         return PolarisDeviceStyle.waterCoolerTint
     }
 
@@ -86,8 +87,8 @@ struct WaterCoolerDetailView: View {
                 toastPill("已复制全部水冷日志到剪贴板")
             }
         }
-        .animation(.easeOut(duration: 0.2), value: store.controlToast)
-        .animation(.easeOut(duration: 0.2), value: copyToast)
+        .animation(Motion.gated(.easeOut(duration: 0.2)), value: store.controlToast)
+        .animation(Motion.gated(.easeOut(duration: 0.2)), value: copyToast)
     }
 
     // MARK: - 顶栏
@@ -96,17 +97,17 @@ struct WaterCoolerDetailView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(ble.connectedDevice(for: .waterCooler)?.displayName ?? (store.deviceName.isEmpty ? "潘驴水冷" : store.deviceName))
-                    .font(.system(size: 24, weight: .bold))
+                    .scaledFont(24, weight: .bold)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                 Text(store.currentMode.map { "当前：\($0.title)" } ?? "潘驴科技 · 实时监控与四模式控制")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 8)
             StatusPill(
                 text: connected ? "已连接" : "未连接",
-                color: connected ? Theme.green : Theme.secondary,
+                color: connected ? AppleProColors.charge : Theme.secondary,
                 pulsing: connected
             )
         }
@@ -124,29 +125,29 @@ struct WaterCoolerDetailView: View {
                         .trim(from: 0, to: temperatureArcProgress)
                         .stroke(
                             AngularGradient(
-                                colors: [PolarisDeviceStyle.waterCoolerTint, Theme.green, Theme.orange],
+                                colors: [PolarisDeviceStyle.waterCoolerTint, AppleProColors.charge, AppleProColors.warning],
                                 center: .center
                             ),
                             style: StrokeStyle(lineWidth: 10, lineCap: .round)
                         )
                         .rotationEffect(.degrees(-90))
-                        .animation(.easeOut(duration: 0.35), value: temperatureArcProgress)
+                        .animation(Motion.gated(.easeOut(duration: 0.35)), value: temperatureArcProgress)
 
                     VStack(spacing: 6) {
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
                             Text(store.temperatureC.map { String(format: "%.1f", $0) } ?? "--")
-                                .font(.system(size: 46, weight: .bold, design: .rounded))
+                                .scaledFont(46, weight: .bold, design: .rounded)
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.label)
                             Text("°C")
-                                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                                .scaledFont(18, weight: .semibold, design: .rounded)
                                 .foregroundStyle(Theme.secondary)
                         }
                         Text("当前运行状态")
-                            .font(.system(size: 11, weight: .medium))
+                            .scaledFont(11, weight: .medium)
                             .foregroundStyle(Theme.tertiary)
                         Text(connected ? store.runningStatusText : "未连接")
-                            .font(.system(size: 12, weight: .bold))
+                            .scaledFont(12, weight: .bold)
                             .foregroundStyle(statusColor)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 4)
@@ -178,19 +179,19 @@ struct WaterCoolerDetailView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 5) {
                             Circle()
-                                .fill((outputPct ?? 0) > 0 ? Theme.green : Theme.orange)
+                                .fill((outputPct ?? 0) > 0 ? AppleProColors.charge : AppleProColors.warning)
                                 .frame(width: 7, height: 7)
                             Text("当前输出")
-                                .font(.system(size: 12, weight: .semibold))
+                                .scaledFont(12, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
                             Text(outputPct.map { "\($0)" } ?? "--")
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .scaledFont(28, weight: .bold, design: .rounded)
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.label)
                             Text("%")
-                                .font(.system(size: 14, weight: .semibold))
+                                .scaledFont(14, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                         }
                     }
@@ -204,19 +205,19 @@ struct WaterCoolerDetailView: View {
                     VStack(alignment: .trailing, spacing: 4) {
                         HStack(spacing: 5) {
                             Text("平均转速")
-                                .font(.system(size: 12, weight: .semibold))
+                                .scaledFont(12, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                             Circle()
-                                .fill((rpm ?? 0) > 0 ? PolarisDeviceStyle.waterCoolerTint : Theme.orange)
+                                .fill((rpm ?? 0) > 0 ? PolarisDeviceStyle.waterCoolerTint : AppleProColors.warning)
                                 .frame(width: 7, height: 7)
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(rpm.map { "\($0)" } ?? "--")
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .scaledFont(28, weight: .bold, design: .rounded)
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.label)
                             Text("RPM")
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .scaledFont(13, weight: .semibold, design: .rounded)
                                 .foregroundStyle(Theme.secondary)
                         }
                     }
@@ -230,13 +231,13 @@ struct WaterCoolerDetailView: View {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(
                                 LinearGradient(
-                                    colors: [PolarisDeviceStyle.waterCoolerTint, Theme.green],
+                                    colors: [PolarisDeviceStyle.waterCoolerTint, AppleProColors.charge],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
                             )
                             .frame(width: max(ratio > 0 ? 10 : 0, geo.size.width * ratio))
-                            .animation(.easeOut(duration: 0.3), value: ratio)
+                            .animation(Motion.gated(.easeOut(duration: 0.3)), value: ratio)
                     }
                 }
                 .frame(height: 12)
@@ -257,21 +258,21 @@ struct WaterCoolerDetailView: View {
                         VStack(spacing: 8) {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(active ? Theme.orange : Theme.surfaceAlt)
+                                    .fill(active ? AppleProColors.warning : Theme.surfaceAlt)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .strokeBorder(active ? Theme.orange.opacity(0.6) : Theme.separator.opacity(0.4), lineWidth: 1)
+                                            .strokeBorder(active ? AppleProColors.warning.opacity(0.6) : Theme.separator.opacity(0.4), lineWidth: 1)
                                     )
-                                    .shadow(color: active ? Theme.orange.opacity(0.32) : .clear, radius: 8, y: 3)
+                                    .shadow(color: active ? AppleProColors.warning.opacity(0.32) : .clear, radius: 8, y: 3)
                                 Image(systemName: mode.symbol)
                                     .font(.system(size: 20, weight: .semibold))
-                                    .foregroundStyle(active ? .white : Theme.secondary)
+                                    .foregroundStyle(active ? AppleProColors.readableInk(on: AppleProColors.warning, scheme: colorScheme) : Theme.secondary)
                             }
                             .frame(height: 56)
 
                             Text(mode.title)
-                                .font(.system(size: 11.5, weight: active ? .bold : .medium))
-                                .foregroundStyle(active ? Theme.orange : Theme.secondary)
+                                .scaledFont(11.5, weight: active ? .bold : .medium)
+                                .foregroundStyle(active ? AppleProColors.warning : Theme.secondary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }
@@ -290,11 +291,11 @@ struct WaterCoolerDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Label("定速目标输出", systemImage: "fanblades.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     Text("\(Int(fixedSpeedDraft.rounded()))%")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .scaledFont(15, weight: .bold, design: .rounded)
                         .monospacedDigit()
                         .foregroundStyle(PolarisDeviceStyle.waterCoolerTint)
                 }
@@ -322,14 +323,16 @@ struct WaterCoolerDetailView: View {
                             Task { await store.setFixedSpeed(pct) }
                         } label: {
                             Text(pct == 0 ? "停止" : "\(pct)%")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .scaledFont(12, weight: .semibold, design: .rounded)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 32)
-                                .foregroundStyle(selected ? .white : Theme.label)
+                                .foregroundStyle(selected ? AppleProColors.readableInk(on: PolarisDeviceStyle.waterCoolerTint, scheme: colorScheme) : Theme.label)
                                 .background(
                                     selected ? PolarisDeviceStyle.waterCoolerTint : Theme.surfaceAlt,
                                     in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 )
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
                         .disabled(!connected || store.isBusyCommand)
@@ -345,9 +348,9 @@ struct WaterCoolerDetailView: View {
         AppleCard(padding: 14) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                 paramTile("启动温度", store.startTempC.map { "\($0)°C" } ?? "--", PolarisDeviceStyle.waterCoolerTint)
-                paramTile("全速温度", store.fullSpeedTempC.map { "\($0)°C" } ?? "--", Theme.orange)
-                paramTile("关闭温度", store.stopTempC.map { "\($0)°C" } ?? "--", Theme.red)
-                paramTile("初始转速", store.initialSpeedPercent.map { "\($0)%" } ?? "--", Theme.green)
+                paramTile("全速温度", store.fullSpeedTempC.map { "\($0)°C" } ?? "--", AppleProColors.warning)
+                paramTile("关闭温度", store.stopTempC.map { "\($0)°C" } ?? "--", AppleProColors.danger)
+                paramTile("初始转速", store.initialSpeedPercent.map { "\($0)%" } ?? "--", AppleProColors.charge)
             }
         }
     }
@@ -355,11 +358,11 @@ struct WaterCoolerDetailView: View {
     private func paramTile(_ title: String, _ value: String, _ tint: Color) -> some View {
         VStack(spacing: 4) {
             Text(value)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .scaledFont(15, weight: .bold, design: .rounded)
                 .monospacedDigit()
                 .foregroundStyle(tint)
             Text(title)
-                .font(.system(size: 10.5, weight: .medium))
+                .scaledFont(10.5, weight: .medium)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -384,7 +387,7 @@ struct WaterCoolerDetailView: View {
                                     .foregroundStyle(Theme.secondary)
                                 Spacer()
                                 Text("\(store.ratedMaxRPM) RPM")
-                                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                                    .scaledFont(14, weight: .bold, design: .rounded)
                                     .monospacedDigit()
                                     .foregroundStyle(PolarisDeviceStyle.waterCoolerTint)
                             }
@@ -394,7 +397,7 @@ struct WaterCoolerDetailView: View {
                                     .foregroundStyle(Theme.tertiary)
                             }
                             Text("潘驴水冷 BLE 实时轮询仅上报温度与输出百分比，平均转速按「当前输出% × 满速额定 RPM」实时换算。")
-                                .font(.system(size: 11))
+                                .scaledFont(11)
                                 .foregroundStyle(Theme.tertiary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -409,7 +412,9 @@ struct WaterCoolerDetailView: View {
                                 Spacer()
                                 Button("清空") { store.clearLogsOnly() }
                                     .font(Theme.caption)
-                                    .foregroundStyle(Theme.red)
+                                    .foregroundStyle(AppleProColors.danger)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                                     .disabled(store.entries.isEmpty)
                             }
                             HStack(spacing: 10) {
@@ -420,10 +425,10 @@ struct WaterCoolerDetailView: View {
                                     }
                                 } label: {
                                     Label("导出 .txt", systemImage: "square.and.arrow.up")
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .scaledFont(13, weight: .semibold)
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 38)
-                                        .foregroundStyle(.white)
+                                        .frame(minHeight: 44)
+                                        .foregroundStyle(AppleProColors.readableInk(on: PolarisDeviceStyle.waterCoolerTint, scheme: colorScheme))
                                         .background(PolarisDeviceStyle.waterCoolerTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 }
                                 .disabled(store.entries.isEmpty && store.characteristics.isEmpty)
@@ -434,9 +439,9 @@ struct WaterCoolerDetailView: View {
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copyToast = false }
                                 } label: {
                                     Label("复制日志", systemImage: "doc.on.doc")
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .scaledFont(13, weight: .semibold)
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 38)
+                                        .frame(minHeight: 44)
                                         .foregroundStyle(Theme.label)
                                         .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 }
@@ -447,7 +452,7 @@ struct WaterCoolerDetailView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     ForEach(Array(store.entries.suffix(20).reversed())) { entry in
                                         Text(entry.formattedLine)
-                                            .font(.system(size: 10, design: .monospaced))
+                                            .scaledFont(10, design: .monospaced)
                                             .foregroundStyle(Theme.secondary)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                     }
@@ -487,14 +492,9 @@ struct WaterCoolerDetailView: View {
     }
 
     private func toastPill(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .background(Theme.label.opacity(0.88), in: Capsule())
+        ToastView(text: text)
             .padding(.bottom, 24)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
     }
 
     private func exportLogFile() {

@@ -20,7 +20,7 @@ struct DianjingDetailView: View {
     /// 是否处于轮切模式（寄存器语义 1=轮切）
     private var isRotationMode: Bool { declaredMode == 1 }
 
-    private var connected: Bool { ble.isConnected }
+    private var connected: Bool { ble.isConnected(.dianjingMeter) }
 
     // 2 列网格 + 底部确定按钮，配色沿用 App 主题色
     private var pageBackground: Color { Theme.groupedBackground }
@@ -97,12 +97,12 @@ struct DianjingDetailView: View {
                     .fill(connected ? accent : textSecondary.opacity(0.5))
                     .frame(width: 7, height: 7)
                 Text(connected ? "已连接" : "未连接")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(textSecondary)
                 Spacer(minLength: 8)
                 if !store.dialStyle.isEmpty {
                     Text("使用中 \(store.dialStyle)")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .scaledFont(12, weight: .bold, design: .monospaced)
                         .foregroundStyle(textPrimary)
                 }
                 // 单屏/轮切：点按即下发显示方式
@@ -121,7 +121,7 @@ struct DianjingDetailView: View {
                               ? "arrow.triangle.2.circlepath" : "circle.circle")
                             .font(.system(size: 12, weight: .bold))
                         Text(isRotationMode ? "轮切显示" : "单屏显示")
-                            .font(.system(size: 13, weight: .bold))
+                            .scaledFont(13, weight: .bold)
                         Image(systemName: "chevron.down")
                             .font(.system(size: 10, weight: .bold))
                     }
@@ -132,6 +132,8 @@ struct DianjingDetailView: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(Theme.surfaceAlt)
                     )
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .disabled(!connected)
             }
@@ -139,7 +141,7 @@ struct DianjingDetailView: View {
             if isRotationMode {
                 HStack {
                     Text("轮换时间")
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(13, weight: .semibold)
                         .foregroundStyle(textSecondary)
                     Spacer()
                     Stepper(
@@ -150,11 +152,11 @@ struct DianjingDetailView: View {
                     .fixedSize()
                 }
                 Text("点选下方主题参与轮换（已选 \(rotationSelection.count) 个，至少保留 1 个），按底部按钮保存。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(textSecondary.opacity(0.75))
             } else {
                 Text("点选主题后按底部「确定使用」下发；切到轮切可多选参与轮换。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(textSecondary.opacity(0.75))
             }
         }
@@ -205,7 +207,7 @@ struct DianjingDetailView: View {
                     styleGroupIndex = index
                 } label: {
                     Text(styleGroups[index].name)
-                        .font(.system(size: 13, weight: selected ? .bold : .medium))
+                        .scaledFont(13, weight: selected ? .bold : .medium)
                         .foregroundStyle(selected ? textPrimary : textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
@@ -213,6 +215,8 @@ struct DianjingDetailView: View {
                             selected ? Theme.surfaceAlt : .clear,
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                         )
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
             }
@@ -268,8 +272,8 @@ struct DianjingDetailView: View {
                     .overlay(alignment: .topLeading) {
                         if inUse {
                             Text("使用中")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white)
+                                .scaledFont(10, weight: .bold)
+                                .foregroundStyle(AppleProColors.onAction)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
                                 .background(Capsule().fill(Theme.brand))
@@ -286,7 +290,7 @@ struct DianjingDetailView: View {
                         }
                     }
                 Text(style.title)
-                    .font(.system(size: 13, weight: selected ? .bold : .medium))
+                    .scaledFont(13, weight: selected ? .bold : .medium)
                     .foregroundStyle(selected ? textPrimary : textSecondary)
                     .lineLimit(1)
             }
@@ -327,8 +331,8 @@ struct DianjingDetailView: View {
             }
         } label: {
             Text(buttonTitle)
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(.white)
+                .scaledFont(16, weight: .bold)
+                .foregroundStyle(AppleProColors.onAction)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
                 .background(
@@ -384,7 +388,7 @@ struct DianjingDetailView: View {
         AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 14) {
                 Text("显示与提醒")
-                    .font(.system(size: 15, weight: .bold))
+                    .scaledFont(15, weight: .bold)
                     .foregroundStyle(Theme.label)
 
                 configSegmentedRow("电量显示", options: ["电量格", "容量", "电压"], selection: store.batteryDisplayMode) { value in
@@ -421,18 +425,18 @@ struct DianjingDetailView: View {
                     }
                 } label: {
                     Label("清零单次里程", systemImage: "odometer")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Theme.red)
+                        .scaledFont(13, weight: .bold)
+                        .foregroundStyle(AppleProColors.danger)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .background(Theme.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .frame(minHeight: 44)
+                        .background(AppleProColors.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
                 .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
                 .disabled(!connected)
 
                 HStack {
                     Text("续航更新阈值")
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(13, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     Stepper(
@@ -447,7 +451,7 @@ struct DianjingDetailView: View {
                     .fixedSize()
                 }
                 Text("取值 1~100，续航低于该阈值时仪表提示。设置即时下发。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.tertiary)
             }
         }
@@ -459,7 +463,7 @@ struct DianjingDetailView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundStyle(Theme.label)
             Picker(title, selection: Binding(
                 get: { max(0, selection - 1) },
@@ -477,7 +481,7 @@ struct DianjingDetailView: View {
     private func configToggleRow(_ title: String, isOn: Bool, onChange: @escaping (Bool) -> Void) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundStyle(Theme.label)
             Spacer()
             Toggle("", isOn: Binding(

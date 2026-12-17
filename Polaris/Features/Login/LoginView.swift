@@ -65,14 +65,16 @@ struct LoginView: View {
     private var disclaimerFooter: some View {
         HStack(spacing: 0) {
             Text("登录即代表你已阅读并同意")
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
             Button {
                 showDisclaimer = true
             } label: {
                 Text("《免责声明》")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(Theme.brand)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
         }
@@ -113,8 +115,8 @@ struct LoginView: View {
 
             if let message {
                 Text(message)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Theme.red)
+                    .scaledFont(12, weight: .medium)
+                    .foregroundStyle(AppleProColors.danger)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 10)
             }
@@ -151,7 +153,7 @@ struct LoginView: View {
                 .font(.largeTitle.weight(.bold))
                 .foregroundStyle(Theme.label)
             Text("验证手机号，或粘贴 Token 进入")
-                .font(.system(size: 14, weight: .medium))
+                .scaledFont(14, weight: .medium)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -161,13 +163,13 @@ struct LoginView: View {
         HStack(spacing: 4) {
             ForEach(Mode.allCases) { item in
                 Button {
-                    withAnimation(Motion.spring) {
+                    withAnimation(Motion.gated(Motion.spring)) {
                         mode = item
                         message = nil
                     }
                 } label: {
                     Text(item.title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                         .foregroundStyle(mode == item ? AppleProColors.selectionInk : Theme.secondary)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 44)
@@ -198,7 +200,7 @@ struct LoginView: View {
                     .foregroundStyle(Theme.tertiary)
                     .frame(width: 20)
                 LoginKitField(text: $phone, placeholder: "手机号", keyboard: .numberPad)
-                    .frame(height: 22)
+                    .frame(height: 44)
             }
             .padding(.horizontal, 4)
             .frame(height: 48)
@@ -211,10 +213,10 @@ struct LoginView: View {
                     .foregroundStyle(Theme.tertiary)
                     .frame(width: 20)
                 LoginKitField(text: $code, placeholder: "短信验证码", keyboard: .numberPad)
-                    .frame(height: 22)
+                    .frame(height: 44)
                 Button(action: sendCode) {
                     Text(countdown > 0 ? "\(countdown)s" : (sending ? "发送中" : "获取验证码"))
-                        .font(.system(size: 12.5, weight: .bold))
+                        .scaledFont(12.5, weight: .bold)
                         .foregroundStyle(canSendCode ? Theme.brand : Theme.tertiary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
@@ -222,6 +224,8 @@ struct LoginView: View {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(canSendCode ? Theme.brand.opacity(0.10) : Theme.surfaceAlt)
                         )
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.93))
                 .disabled(!canSendCode)
@@ -252,13 +256,13 @@ struct LoginView: View {
     private func sendCode() {
         guard canSendCode else { return }
         sending = true
-        withAnimation(Motion.quick) { message = nil }
+        withAnimation(Motion.gated(Motion.quick)) { message = nil }
         Task {
             do {
                 try await model.requestCode(phone: phone)
                 startCountdown()
             } catch {
-                withAnimation(Motion.quick) { message = error.localizedDescription }
+                withAnimation(Motion.gated(Motion.quick)) { message = error.localizedDescription }
             }
             sending = false
         }
@@ -280,7 +284,7 @@ struct LoginView: View {
         guard canSubmit else { return }
         hideKeyboard()
         submitting = true
-        withAnimation(Motion.quick) { message = nil }
+        withAnimation(Motion.gated(Motion.quick)) { message = nil }
         Task {
             do {
                 switch mode {
@@ -293,7 +297,7 @@ struct LoginView: View {
                     token = ""
                 }
             } catch {
-                withAnimation(Motion.quick) { message = error.localizedDescription }
+                withAnimation(Motion.gated(Motion.quick)) { message = error.localizedDescription }
             }
             submitting = false
         }
@@ -311,7 +315,8 @@ private struct LoginKitField: UIViewRepresentable {
         let field = UITextField()
         field.placeholder = placeholder
         field.keyboardType = keyboard
-        field.font = .systemFont(ofSize: 17)
+        field.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 17))
+        field.adjustsFontForContentSizeCategory = true
         field.textColor = .label
         field.tintColor = .systemBlue
         field.borderStyle = .none
@@ -358,7 +363,9 @@ private struct LoginKitArea: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
-        view.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
+        view.font = UIFontMetrics(forTextStyle: .body)
+            .scaledFont(for: .monospacedSystemFont(ofSize: 14, weight: .regular))
+        view.adjustsFontForContentSizeCategory = true
         view.textColor = .label
         view.tintColor = .systemBlue
         view.backgroundColor = .clear
@@ -394,7 +401,9 @@ private struct LoginKitArea: UIViewRepresentable {
         init(text: Binding<String>) {
             self.text = text
             super.init()
-            placeholder.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
+            placeholder.font = UIFontMetrics(forTextStyle: .body)
+                .scaledFont(for: .monospacedSystemFont(ofSize: 14, weight: .regular))
+            placeholder.adjustsFontForContentSizeCategory = true
             placeholder.textColor = .placeholderText
         }
 

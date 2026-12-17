@@ -29,8 +29,8 @@ struct PolarisControllerDeviceCard: View {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
                                 Text("控制器").font(Theme.headline).foregroundStyle(Theme.label)
-                                if connected { StatusPill(text: "已连接", color: Theme.green, pulsing: true) }
-                                else if active { StatusPill(text: "连接中", color: Theme.orange, pulsing: true) }
+                                if connected { StatusPill(text: "已连接", color: AppleProColors.charge, pulsing: true) }
+                                else if active { StatusPill(text: "连接中", color: AppleProColors.warning, pulsing: true) }
                             }
                             Text(connected ? (remembered.isEmpty ? (session?.controllerProtocol ?? "控制器") : remembered) : (remembered.isEmpty ? "远驱 / 凌博 / 速牛 / SPD / AUSI / APT" : "上次连接：\(remembered)"))
                                 .font(Theme.caption).foregroundStyle(Theme.secondary).lineLimit(1)
@@ -39,6 +39,8 @@ struct PolarisControllerDeviceCard: View {
                         if active {
                             Button { session?.disconnectController() } label: {
                                 Image(systemName: "xmark.circle").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.secondary)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                             .accessibilityLabel("断开控制器")
@@ -49,10 +51,10 @@ struct PolarisControllerDeviceCard: View {
                     if connected, let session {
                         let readings = session.controllerReadings(now: timeline.date)
                         HStack(spacing: 8) {
-                            PolarisDeviceSummaryTile(value: format(readings.speed, "%.1f"), unit: "km/h", label: "车速", color: Theme.green)
+                            PolarisDeviceSummaryTile(value: format(readings.speed, "%.1f"), unit: "km/h", label: "车速", color: AppleProColors.charge)
                             PolarisDeviceSummaryTile(value: format(readings.voltage, "%.1f"), unit: "V", label: "电压", color: Theme.brand)
-                            PolarisDeviceSummaryTile(value: format(readings.current, "%.1f"), unit: "A", label: "电流", color: Theme.teal)
-                            PolarisDeviceSummaryTile(value: format(readings.power, "%.0f"), unit: "W", label: "功率", color: Theme.orange)
+                            PolarisDeviceSummaryTile(value: format(readings.current, "%.1f"), unit: "A", label: "电流", color: AppleProColors.action)
+                            PolarisDeviceSummaryTile(value: format(readings.power, "%.0f"), unit: "W", label: "功率", color: AppleProColors.warning)
                         }
                     }
                 }

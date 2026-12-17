@@ -150,10 +150,10 @@ struct VehicleView: View {
                         .background(Circle().fill(.regularMaterial))
                         .shadow(color: Color.black.opacity(0.12), radius: 10, y: 3)
                         .padding(.top, heroSeam - 19)
-                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                        .transition(Motion.gatedTransition(.opacity.combined(with: .scale(scale: 0.8))))
                 }
             }
-            .animation(Motion.quick, value: showSpinner)
+            .animation(Motion.gated(Motion.quick), value: showSpinner)
         }
         .ignoresSafeArea(edges: .top)
         .background(Theme.groupedBackground.ignoresSafeArea())
@@ -161,7 +161,7 @@ struct VehicleView: View {
             if let message = toast {
                 ToastView(text: message)
                     .padding(.bottom, 104)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
             }
         }
         .sheet(isPresented: $showPicker) { VehiclePickerSheet() }
@@ -560,7 +560,7 @@ struct VehicleView: View {
             ridingCard(vehicle)
 
             if let error = model.errorMessage {
-                SoftBanner(text: error, icon: "wifi.exclamationmark", tone: Theme.orange)
+                SoftBanner(text: error, icon: "wifi.exclamationmark", tone: AppleProColors.warning)
             }
             updatedAtFooter
         }
@@ -575,7 +575,7 @@ struct VehicleView: View {
         Group {
             if let date = model.lastUpdatedAt {
                 Text("更新于 " + Self.timeFormatter.string(from: date))
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.tertiary)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 2)
@@ -713,11 +713,12 @@ struct VehicleView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12, weight: .semibold))
                     Text("重新加载")
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(AppleProColors.onAction)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
+                .frame(minHeight: 44)
                 .background(Capsule().fill(Theme.brand))
             }
             .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
@@ -747,10 +748,10 @@ struct VehicleView: View {
     }
 
     private func showToast(_ text: String) {
-        withAnimation(Motion.spring) { toast = text }
+        withAnimation(Motion.gated(Motion.spring)) { toast = text }
         Task {
             try? await Task.sleep(nanoseconds: 2_200_000_000)
-            withAnimation(Motion.quick) { toast = nil }
+            withAnimation(Motion.gated(Motion.quick)) { toast = nil }
         }
     }
 }

@@ -268,13 +268,22 @@ Polaris 的手机界面是一块被极光点亮的仪表：Apple 原生的骨架
 
 ### Fixed point-size ramp（遗留现状，不是新增许可）
 
-2026-12-17 对活动源码做 grep（`Polaris/` 排除 `ThirdParty` 与 `project.yml` 排除的旧 Mirror 副本，加上 `PolarisWidget/`，共 260 个 Swift 文件）：`.font(.system(size: …))` 共 **1,068** 处，`relativeTo:` **0** 处。整数 11–20 pt 共 839 处：11 pt 148、12 pt 189、13 pt 172、14 pt 116、15 pt 112、16 pt 45、17 pt 19、18 pt 15、19 pt 5、20 pt 18；低于 11 pt 共 116 处（9–10 pt 为主），>20 pt 64 处，半档 77 处（22–54 pt 主要给大数字与仪表式读数）。
+2026-12-17 审计时点对活动源码做 grep（`Polaris/` 排除 `ThirdParty` 与 `project.yml` 排除的旧 Mirror 副本，加上 `PolarisWidget/`，共 260 个 Swift 文件）：`.font(.system(size: …))` 共 **1,068** 处，`relativeTo:` **0** 处。整数 11–20 pt 共 839 处：11 pt 148、12 pt 189、13 pt 172、14 pt 116、15 pt 112、16 pt 45、17 pt 19、18 pt 15、19 pt 5、20 pt 18；低于 11 pt 共 116 处（9–10 pt 为主），>20 pt 64 处，半档 77 处（22–54 pt 主要给大数字与仪表式读数）。
 
-frontmatter 的 `legacy-fixed-*` 只是这条现状刻度的记录，不是新代码的许可。**新文字必须用系统文本样式，或带 `relativeTo:` 的 `.system(size:relativeTo:)`，且不低于 11 pt。**
+**2026-12-17 P1 修复后**：文本字号的 `.font(.system(size: …))` 已全部改为
+[`Polaris/Core/Design/DynamicType.swift`](Polaris/Core/Design/DynamicType.swift) 的
+`.scaledFont(size, weight:design:relativeTo:)`（`@ScaledMetric` 驱动，默认字号不变、随系统字号缩放）；
+只有 `Image(systemName:)` 图标字号仍用 `.font(.system(size:))`。`relativeTo:` 仍为 0，因为缩放由
+`@ScaledMetric` 提供。新文字优先用系统文本样式；必须用固定点值时用 `.scaledFont(...)`，不得回退到
+裸 `.font(.system(size:))`。
+
+frontmatter 的 `legacy-fixed-*` 只是这条历史刻度的记录，不是新代码的许可。**新文字必须用系统文本样式，
+或 `.scaledFont(...)`，且不低于 11 pt。**
 
 ### Named Rules
 
-**The System Type Rule.** 文字只用系统文本样式（`Theme.largeTitle` … `Theme.caption`）或带 `relativeTo:` 的 `.system(size:relativeTo:)`；不新增固定点值。
+**The System Type Rule.** 文字只用系统文本样式（`Theme.largeTitle` … `Theme.caption`）或
+`.scaledFont(size, weight:design:relativeTo:)`；不新增裸固定点值。
 
 **The Tabular Number Rule.** 数字读数用 `.monospacedDigit()`；不要用等宽字体做装饰性的「技术感」。
 
@@ -282,9 +291,9 @@ frontmatter 的 `legacy-fixed-*` 只是这条现状刻度的记录，不是新�
 
 ### Known gaps
 
-- 固定点值字号仍多于系统文本样式；Dynamic Type 尚未在大字号下逐页验收。
+- P1 修复后文本字号已走 `.scaledFont`（Dynamic Type）；尚未在模拟器 / 真机大字号下逐页验收。
 - 半档（11.5、12.5、13.5 等）与 22–54 pt 的展示字号没有进入 frontmatter，只存在于代码。
-- `Theme.caption` 等别名已接入，但大量旧视图仍直接调用 `.font(.system(size:))`。
+- 仍有 84 处 `<11pt` 的 `tiny-text` 与 109 处 `lineLimit(1)`（P2/P3 债务，见 `tools/ui_audit/baseline.json`）。
 
 ## Layout
 
@@ -401,7 +410,7 @@ iPhone-only 的纵向布局（`TARGETED_DEVICE_FAMILY=1`，iOS 17+）。`Info.pl
 ### Do:
 
 - **Do** 从 `AppleProColors`（或兼容别名 `Theme.*` / `BentoPhoneTheme.*` / `BentoTokens.*`）取色与圆角；新语义色先进 `AppleProPalette`，同时给 light / dark 两值。
-- **Do** 用系统文本样式（`Theme.largeTitle` … `Theme.caption`）或带 `relativeTo:` 的 `.system(size:relativeTo:)`；数字读数加 `.monospacedDigit()`。
+- **Do** 用系统文本样式（`Theme.largeTitle` … `Theme.caption`）或 `.scaledFont(size, weight:design:relativeTo:)`；数字读数加 `.monospacedDigit()`。
 - **Do** 保持 44×44 pt 最小触控；头部圆形按钮 44×44；主按钮高 50；设置行 minHeight 52。
 - **Do** 页面左右 16 pt、卡片内边距 16 pt、分组间 16 pt；卡片 20 / 控件 13 / hero 24 / sheet 28。
 - **Do** 内容卡片用实色 `surface` + 0.5 pt `line` 描边（`appleProCardSurface` / `AppleCard`）；层级只用 canvas → surface → elevated 三档。
@@ -415,7 +424,7 @@ iPhone-only 的纵向布局（`TARGETED_DEVICE_FAMILY=1`，iOS 17+）。`Info.pl
 
 - **Don't** 重新引入旧 Color Bento 色值（`#E8E8E6`、`#A79CF4`、`#E5B354`、`#D8EE2E`、`#F2A6D8`、`#121214`）；它们是历史，已被 Apple Pro / Aurora Blue 取代。
 - **Don't** 在视图里写裸 hex 或 `UIColor(...)`；不要用 `Color(uiColor: .systemGreen)` 等系统色做新的品牌 / 表面色（`Theme.green` / `orange` / `red` / … 只是遗留状态色）。
-- **Don't** 新增固定点值字号；不要低于 11 pt；不要省略 `relativeTo:`。
+- **Don't** 新增裸 `.font(.system(size:))` 文本字号；不要低于 11 pt；用 `.scaledFont(...)` 保持 Dynamic Type。
 - **Don't** 重绘、替换或覆盖 NinebotDash 主题 artwork / renderer；不要修改主题颜色、作者、收藏与 keepout。
 - **Don't** 嵌套卡片、堆叠同尺寸 icon 卡网格、渐变文字、彩色 glow、`repeatForever` 装饰脉冲；不要复制 `RingProgress` / `ChargingBar` / `SkeletonBar` 的旧动效。
 - **Don't** 用玻璃 / 材质铺数据面（只用于导航 chrome）。

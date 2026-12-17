@@ -176,6 +176,21 @@ class RawColorRuleTests(FixtureCase):
         self.assertEqual(payload["scannedFiles"], 1)
         self.assertEqual(payload["counts"]["total"], 1)
 
+    def test_project_yml_excluded_pinned_files_are_out_of_scope(self):
+        for rel in (
+            "Polaris/Features/Mirror/MirrorView.swift",
+            "Polaris/Features/Mirror/MirrorView+Settings.swift",
+            "Polaris/Features/Mirror/BMSOverlayCard.swift",
+            "Polaris/Core/CarPlayMirror/CPVideoTranscoder.swift",
+            "Polaris/Features/Device/BLE/HuangjinProtocol.swift",
+        ):
+            self.write(rel, 'let c = Color(red: 1, green: 0, blue: 0)\n')
+        self.write("Polaris/Features/A.swift", 'let c = Color(red: 1, green: 0, blue: 0)\n')
+        proc, payload = self.scan_json()
+        self.assertEqual(payload["scannedFiles"], 1)
+        self.assertEqual(payload["counts"]["total"], 1)
+        self.assertIn("Polaris/Features/Mirror/MirrorView.swift", payload["excluded"])
+
 
 class FixedFontSizeRuleTests(FixtureCase):
     def test_text_fonts_are_flagged_and_icons_are_excluded(self):
@@ -187,7 +202,7 @@ class FixedFontSizeRuleTests(FixtureCase):
                 var body: some View {
                     Text("A").font(.system(size: 13))
                     Text("B").font(.custom("Avenir", size: 14))
-                    Text("C").font(.system(size: 13, relativeTo: .body))
+                    Text("C").scaledFont(13)
                     Text("D").font(.body)
                     Text("E").font(.system(size: someValue))
                     Image(systemName: "xmark").font(.system(size: 20))
@@ -226,6 +241,27 @@ class FixedFontSizeRuleTests(FixtureCase):
         self.assertEqual(len(tiny), 3)
         self.assertEqual([f["line"] for f in tiny], [4, 5, 7])
         self.assertEqual(payload["counts"]["byRule"]["fixed-font-size"], 4)
+
+    def test_scaled_font_is_dynamic_type_aware_but_still_checks_tiny_text(self):
+        self.write(
+            "Polaris/Features/Scaled.swift",
+            '''
+            import SwiftUI
+            struct Scaled: View {
+                var body: some View {
+                    Text("a").scaledFont(13, weight: .semibold)
+                    Text("b").scaledFont(10, weight: .bold, design: .rounded)
+                    Text("c").scaledFont(10.5)
+                    Text("d").scaledFont(11)
+                    Image(systemName: "xmark").font(.system(size: 9))
+                }
+            }
+            ''',
+        )
+        _, payload = self.scan_json()
+        self.assertNotIn("fixed-font-size", payload["counts"]["byRule"])
+        tiny = [f for f in payload["findings"] if f["rule"] == "tiny-text"]
+        self.assertEqual([f["line"] for f in tiny], [5, 6])
 
     def test_custom_fixed_size_and_fixedSize_label(self):
         self.write(

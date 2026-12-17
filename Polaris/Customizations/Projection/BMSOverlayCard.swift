@@ -37,15 +37,15 @@ struct BMSOverlayCard: View {
         guard connected else { return Theme.secondary }
         guard let realtime else {
             switch batterySample?.flow {
-            case .charging: return Theme.green
+            case .charging: return AppleProColors.charge
             case .discharging: return Color(hex: 0x38BDF8)
             default: return Theme.brand
             }
         }
         switch realtime.flowLabel {
-        case "充电中": return Theme.green
+        case "充电中": return AppleProColors.charge
         case "放电中": return Color(hex: 0x38BDF8)
-        case "均衡中": return Theme.orange
+        case "均衡中": return AppleProColors.warning
         default: return Theme.brand
         }
     }
@@ -94,6 +94,8 @@ struct BMSOverlayCard: View {
         return String(format: "%@ %.0f km", prefix, min(km, 999))
     }
 
+    // 对比度契约：背景透明度下限 0.80（BMSOverlayConfig.opacityRange）时，
+    // 亮画面最差情况下 0.82 白字仍约 4.99:1；辅助文字不再用 0.42 / 0.5 这类低透明度。
     var body: some View {
         VStack(alignment: .leading, spacing: cardWidth * 0.032) {
             // 顶行：状态灯+标签 ｜ 电量（横排，电量不再独霸竖向空间）
@@ -105,7 +107,7 @@ struct BMSOverlayCard: View {
                         .shadow(color: accent.opacity(0.7), radius: flowSize * 0.28)
                     Text(statusText)
                         .font(.system(size: flowSize, weight: .semibold, design: .rounded))
-                        .foregroundStyle(connected ? Color.white.opacity(0.88) : Color.white.opacity(0.42))
+                        .foregroundStyle(connected ? Color.white.opacity(0.92) : Color.white.opacity(0.82))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -118,7 +120,7 @@ struct BMSOverlayCard: View {
                             .foregroundStyle(.white)
                         Text("%")
                             .font(.system(size: unitSize, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.5))
+                            .foregroundStyle(.white.opacity(0.82))
                     }
                 }
             }
@@ -133,7 +135,7 @@ struct BMSOverlayCard: View {
                                     colors: [socBarColor.opacity(0.9), socBarColor.opacity(0.5)],
                                     startPoint: .leading, endPoint: .trailing))
                                 .frame(width: max(0, geo.size.width * min(max(Double(connected ? (soc ?? 0) : 0), 0), 100) / 100))
-                                .animation(.easeOut(duration: 0.3), value: connected ? (soc ?? 0) : 0)
+                                .animation(Motion.gated(.easeOut(duration: 0.3)), value: connected ? (soc ?? 0) : 0)
                         }
                     }
                     .frame(height: barHeight)
@@ -151,7 +153,7 @@ struct BMSOverlayCard: View {
                 Text(rangeLine(rangeKm))
                     .font(.system(size: metricSize, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(rangeIsLearned ? Color(hex: 0x38BDF8).opacity(0.95) : .white.opacity(0.82))
+                    .foregroundStyle(rangeIsLearned ? Color(hex: 0xBAE6FD) : .white.opacity(0.82))
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
             }
@@ -167,7 +169,7 @@ struct BMSOverlayCard: View {
                 Text(footerLine)
                     .font(.system(size: metricSize * 0.9, weight: .medium))
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(.white.opacity(0.82))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -300,7 +302,7 @@ struct BMSDraggableOverlay: View {
         .scaleEffect(dragging ? 1.04 : 1)
         .opacity(dragging ? 0.92 : 1)
         .position(x: x, y: y)
-        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: dragging)
+        .animation(Motion.gated(.spring(response: 0.28, dampingFraction: 0.8)), value: dragging)
         // highPriorityGesture：设置弹窗里 mock 预览嵌在 ScrollView 内，
         // 普通 gesture 会被滚动手势抢走（拖两下页面先滚），高优先级保证卡片拖拽优先。
         .highPriorityGesture(

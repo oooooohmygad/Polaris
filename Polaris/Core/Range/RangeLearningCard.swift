@@ -58,28 +58,28 @@ struct RangeLearningStatusCard: View {
         HStack(spacing: 8) {
             Image(systemName: "waveform.path.ecg")
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(AppleProColors.onAction)
                 .frame(width: 28, height: 28)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(progress.isReady ? Theme.green : Theme.brand)
+                        .fill(progress.isReady ? AppleProColors.charge : AppleProColors.action)
                 )
             VStack(alignment: .leading, spacing: 1) {
                 Text("续航自学习")
-                    .font(.system(size: 15, weight: .bold))
+                    .scaledFont(15, weight: .bold)
                     .foregroundStyle(Theme.label)
                 Text(progress.activeTrackTitle)
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
             }
             Spacer(minLength: 6)
             Text(progress.isReady ? "已启用实测" : "学习中 · 暂用云端")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(progress.isReady ? Theme.green : Theme.brand)
+                .scaledFont(11, weight: .bold)
+                .foregroundStyle(progress.isReady ? AppleProColors.charge : AppleProColors.action)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(
-                    (progress.isReady ? Theme.green : Theme.brand).opacity(0.12),
+                    (progress.isReady ? AppleProColors.charge : AppleProColors.action).opacity(0.12),
                     in: Capsule()
                 )
         }
@@ -91,15 +91,15 @@ struct RangeLearningStatusCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(progress.isReady ? "学习完成" : "学习进度")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
                 Spacer()
                 Text("\(progress.progressPercent)%")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .scaledFont(13, weight: .bold, design: .rounded)
                     .monospacedDigit()
-                    .foregroundStyle(progress.isReady ? Theme.green : Theme.brand)
+                    .foregroundStyle(progress.isReady ? AppleProColors.charge : AppleProColors.action)
                 Text(progressDetailText)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .scaledFont(11.5, weight: .medium)
                     .monospacedDigit()
                     .foregroundStyle(Theme.tertiary)
             }
@@ -109,9 +109,9 @@ struct RangeLearningStatusCard: View {
                     Capsule()
                         .fill(Theme.surfaceAlt)
                     Capsule()
-                        .fill(progress.isReady ? Theme.green : Theme.brand)
+                        .fill(progress.isReady ? AppleProColors.charge : AppleProColors.action)
                         .frame(width: max(progress.progressRatio > 0 ? 6 : 0, geo.size.width * min(1, max(0, progress.progressRatio))))
-                        .animation(.easeOut(duration: 0.25), value: progress.progressRatio)
+                        .animation(Motion.gated(.easeOut(duration: 0.25)), value: progress.progressRatio)
                 }
             }
             .frame(height: 6)
@@ -201,16 +201,16 @@ struct RangeLearningStatusCard: View {
     private func statCell(title: String, value: String, sub: String) -> some View {
         VStack(spacing: 2) {
             Text(title)
-                .font(.system(size: 10.5, weight: .medium))
+                .scaledFont(11, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
             Text(value)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .scaledFont(14, weight: .bold, design: .rounded)
                 .monospacedDigit()
                 .foregroundStyle(Theme.label)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             Text(sub)
-                .font(.system(size: 10, weight: .medium))
+                .scaledFont(11, weight: .medium)
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -229,19 +229,19 @@ struct RangeLearningStatusCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text("电池满电总容量")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .scaledFont(12.5, weight: .semibold)
                             .foregroundStyle(Theme.label)
                         Text(packSourceBadgeText)
-                            .font(.system(size: 10, weight: .bold))
+                            .scaledFont(11, weight: .bold)
                             .foregroundStyle(packSourceBadgeColor)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1.5)
                             .background(packSourceBadgeColor.opacity(0.12), in: Capsule())
                     }
                     Text(packSpecSubtitle)
-                        .font(.system(size: 10.5, weight: .medium))
+                        .scaledFont(11, weight: .medium)
                         .monospacedDigit()
-                        .foregroundStyle(progress.estimatedPackWh == nil ? Theme.orange : Theme.tertiary)
+                        .foregroundStyle(progress.estimatedPackWh == nil ? AppleProColors.warning : Theme.tertiary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                 }
@@ -269,9 +269,9 @@ struct RangeLearningStatusCard: View {
 
     private var packSourceBadgeColor: Color {
         switch progress.packEnergySource {
-        case .manual, .bms, .batterySettings: return Theme.green
-        case .cloudOrInferred: return Theme.brand
-        case .unknown: return Theme.orange
+        case .manual, .bms, .batterySettings: return AppleProColors.charge
+        case .cloudOrInferred: return AppleProColors.action
+        case .unknown: return AppleProColors.warning
         }
     }
 
@@ -384,16 +384,17 @@ struct RangeLearningStatusCard: View {
                                         draftVoltageV = v
                                     } label: {
                                         Text("\(Int(v))V")
-                                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                                            .scaledFont(13, weight: .bold, design: .rounded)
                                             .frame(maxWidth: .infinity)
-                                            .frame(height: 36)
-                                            .foregroundStyle(selected ? .white : Theme.label)
+                                            .frame(minHeight: 44)
+                                            .foregroundStyle(selected ? AppleProColors.onAction : Theme.label)
                                             .background(
                                                 selected ? Theme.brand : Theme.surfaceAlt,
                                                 in: RoundedRectangle(cornerRadius: 9, style: .continuous)
                                             )
                                     }
                                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                                    .accessibilityAddTraits(selected ? .isSelected : [])
                                 }
                             }
                         }
@@ -410,7 +411,7 @@ struct RangeLearningStatusCard: View {
                                     TextField("如 116.9", text: $draftCapacityText)
                                         .keyboardType(.decimalPad)
                                         .multilineTextAlignment(.trailing)
-                                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                                        .scaledFont(17, weight: .bold, design: .rounded)
                                         .monospacedDigit()
                                         .foregroundStyle(Theme.brand)
                                         .frame(width: 96)
@@ -428,17 +429,17 @@ struct RangeLearningStatusCard: View {
                                             }
                                         }
                                     Text("Ah")
-                                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                                        .scaledFont(14, weight: .bold, design: .rounded)
                                         .foregroundStyle(Theme.secondary)
                                 }
                             }
                             Text("支持自定义输入任意整数或小数（5 ~ 500 Ah，如 116.9、117、120、140）")
-                                .font(.system(size: 11))
+                                .scaledFont(11)
                                 .foregroundStyle(Theme.tertiary)
                             if let capacityInputError {
                                 Text(capacityInputError)
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(Theme.red)
+                                    .scaledFont(11.5, weight: .semibold)
+                                    .foregroundStyle(AppleProColors.danger)
                             }
                             Slider(value: sliderBinding, in: 10...250, step: 1)
                                 .tint(Theme.brand)
@@ -451,16 +452,17 @@ struct RangeLearningStatusCard: View {
                                         capacityInputError = nil
                                     } label: {
                                         Text("\(Int(ah))Ah")
-                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                            .scaledFont(12, weight: .semibold, design: .rounded)
                                             .frame(maxWidth: .infinity)
-                                            .frame(height: 30)
-                                            .foregroundStyle(selected ? .white : Theme.label)
+                                            .frame(minHeight: 44)
+                                            .foregroundStyle(selected ? AppleProColors.onAction : Theme.label)
                                             .background(
                                                 selected ? Theme.brand : Theme.surfaceAlt,
                                                 in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                                             )
                                     }
                                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                                    .accessibilityAddTraits(selected ? .isSelected : [])
                                 }
                             }
                         }
@@ -470,24 +472,24 @@ struct RangeLearningStatusCard: View {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 Text("满电总能量（0%～100%）")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .scaledFont(13, weight: .semibold)
                                     .foregroundStyle(Theme.secondary)
                                 Spacer()
                                 Text(String(format: "%.0f Wh", totalWh))
-                                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                                    .scaledFont(16, weight: .bold, design: .rounded)
                                     .monospacedDigit()
                                     .foregroundStyle(Theme.label)
                             }
                             if let previewFullKm, let whPerKm = progress.effectiveWhPerKm {
                                 HStack {
                                     Text(String(format: "按实测综合电耗 %.1f Wh/km", whPerKm))
-                                        .font(.system(size: 12))
+                                        .scaledFont(12)
                                         .foregroundStyle(Theme.tertiary)
                                     Spacer()
                                     Text(String(format: "满电约 %.0f km", previewFullKm))
-                                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                                        .scaledFont(13, weight: .bold, design: .rounded)
                                         .monospacedDigit()
-                                        .foregroundStyle(Theme.green)
+                                        .foregroundStyle(AppleProColors.charge)
                                 }
                             }
                         }
@@ -506,10 +508,10 @@ struct RangeLearningStatusCard: View {
                         showBatterySpecSheet = false
                     } label: {
                         Text("保存电池规格")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.white)
+                            .scaledFont(15, weight: .bold)
+                            .foregroundStyle(AppleProColors.onAction)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 46)
+                            .frame(minHeight: 46)
                             .background(Theme.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(PressableStyle(scale: 0.98, brightness: 0))
@@ -520,10 +522,12 @@ struct RangeLearningStatusCard: View {
                             showBatterySpecSheet = false
                         } label: {
                             Text("恢复自动同步（保护板 / 电量源设置）")
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .scaledFont(13.5, weight: .semibold)
+                                .foregroundStyle(AppleProColors.danger)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 42)
+                                .frame(minHeight: 44)
                         }
+                        .buttonStyle(.plain)
                         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                 }
@@ -549,24 +553,24 @@ struct RangeLearningStatusCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text("后台持续学习")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .scaledFont(12.5, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     if keepAlive.isRunning {
                         Text("采集中")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Theme.green)
+                            .scaledFont(11, weight: .bold)
+                            .foregroundStyle(AppleProColors.charge)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1.5)
-                            .background(Theme.green.opacity(0.12), in: Capsule())
+                            .background(AppleProColors.charge.opacity(0.12), in: Capsule())
                     }
                 }
                 Text(backgroundLearningSubtitle)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(keepAlive.isEnabled && keepAlive.isAuthorizationDenied ? Theme.orange : Theme.tertiary)
+                    .scaledFont(11, weight: .medium)
+                    .foregroundStyle(keepAlive.isEnabled && keepAlive.isAuthorizationDenied ? AppleProColors.warning : Theme.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Toggle("", isOn: $keepAlive.isEnabled)
+            Toggle("后台持续学习", isOn: $keepAlive.isEnabled)
                 .labelsHidden()
                 .tint(Theme.brand)
         }
@@ -618,7 +622,7 @@ struct RangeLearningStatusCard: View {
                     )
                 }
                 Text("学满 20 km（100%）后正式启用实测续航；长期窗口记住你的日常风格，近期窗口自动适应临时载重与路况变化，无需手动切换。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.tertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 2)
@@ -626,8 +630,10 @@ struct RangeLearningStatusCard: View {
             .padding(.top, 8)
         } label: {
             Text("能耗模型明细（长期习惯 + 近期动态）")
-                .font(.system(size: 12, weight: .semibold))
+                .scaledFont(12, weight: .semibold)
                 .foregroundStyle(Theme.secondary)
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
         }
         .tint(Theme.secondary)
     }
@@ -635,11 +641,11 @@ struct RangeLearningStatusCard: View {
     private func detailRow(title: String, value: String) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 11.5, weight: .medium))
+                .scaledFont(11.5, weight: .medium)
                 .foregroundStyle(Theme.secondary)
             Spacer(minLength: 6)
             Text(value)
-                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                .scaledFont(11.5, weight: .semibold, design: .monospaced)
                 .monospacedDigit()
                 .foregroundStyle(Theme.label)
         }
@@ -649,14 +655,16 @@ struct RangeLearningStatusCard: View {
     private var resetRow: some View {
         HStack {
             Text("重置仅清空骑行样本，保留已设电池规格")
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundStyle(Theme.tertiary)
             Spacer()
             Button("重置样本") {
                 confirmReset = true
             }
-            .font(.system(size: 11.5, weight: .semibold))
-            .foregroundStyle(Theme.red)
+            .scaledFont(11.5, weight: .semibold)
+            .foregroundStyle(AppleProColors.danger)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .padding(.top, 2)
     }
@@ -678,19 +686,19 @@ struct RangeLearningSummaryRow: View {
                 HStack(spacing: 8) {
                     Image(systemName: "waveform.path.ecg")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(progress.isReady ? Theme.green : Theme.brand)
+                        .foregroundStyle(progress.isReady ? AppleProColors.charge : AppleProColors.action)
                     Text("续航自学习")
-                        .font(.system(size: 13, weight: .bold))
+                        .scaledFont(13, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer(minLength: 4)
                     Text(badgeText)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .scaledFont(11, weight: .bold, design: .rounded)
                         .monospacedDigit()
-                        .foregroundStyle(progress.isReady ? Theme.green : Theme.brand)
+                        .foregroundStyle(progress.isReady ? AppleProColors.charge : AppleProColors.action)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(
-                            (progress.isReady ? Theme.green : Theme.brand).opacity(0.12),
+                            (progress.isReady ? AppleProColors.charge : AppleProColors.action).opacity(0.12),
                             in: Capsule()
                         )
                     Image(systemName: "chevron.right")
@@ -702,14 +710,14 @@ struct RangeLearningSummaryRow: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(Theme.surfaceAlt)
                         Capsule()
-                            .fill(progress.isReady ? Theme.green : Theme.brand)
+                            .fill(progress.isReady ? AppleProColors.charge : AppleProColors.action)
                             .frame(width: max(progress.progressRatio > 0 ? 5 : 0, geo.size.width * min(1, max(0, progress.progressRatio))))
                     }
                 }
                 .frame(height: 4)
 
                 Text(summaryText)
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .monospacedDigit()
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(2)
@@ -760,13 +768,13 @@ struct RangeLearningDetailSheet: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text("学习与回落说明")
-                            .font(.system(size: 13, weight: .bold))
+                            .scaledFont(13, weight: .bold)
                             .foregroundStyle(Theme.label)
                         Text("• 需累计真实有效骑行满 20 km（学习进度达 100%）后正式启用实测续航；未满 100% 或无法推算时自动回落极核云端续航；")
                         Text("• 满电总能量直接同步自电池设置（三元锂/磷酸铁锂 + 电压 + 容量）与蓝牙保护板，按完整 0%～100% 计算，不扣低电余量；")
                         Text("• 采用「长期习惯 + 近期动态窗口」双窗自学习，自动适应激烈满把、临时载重与季节变化，绝不混入极核云端旧数据。")
                     }
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.secondary)
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)

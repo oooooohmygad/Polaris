@@ -45,8 +45,17 @@ struct SigninPanel: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
-            .accessibilityLabel("今日签到，点按查看详情")
+            .accessibilityLabel(accessibilitySummary)
+            .accessibilityHint("查看签到详情")
         }
+    }
+
+    /// VoiceOver 摘要：保留已签/未签、社区任务与连签积分，不能被静态 label 覆盖。
+    private var accessibilitySummary: String {
+        var parts = ["今日签到", store.signedToday ? "已签" : "未签"]
+        parts.append(store.communityDone ? "社区完成" : "社区未完成")
+        parts.append(subtitle)
+        return parts.joined(separator: "，")
     }
 
     /// 一行摘要：状态 + 连签天数 + 今日积分变化；异常/未登录优雅降级
@@ -67,25 +76,27 @@ struct SigninPanel: View {
 
     private var statusBadge: some View {
         let signed = store.signedToday
+        let tint = signed ? AppleProColors.charge : AppleProColors.warning
         return Text(signed ? "已签" : "未签")
-            .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(signed ? Theme.green : Theme.orange)
+            .scaledFont(11, weight: .bold)
+            .foregroundStyle(tint)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(
-                Capsule().fill((signed ? Theme.green : Theme.orange).opacity(0.14))
+                Capsule().fill(tint.opacity(0.12))
             )
     }
 
     private var communityBadge: some View {
         let done = store.communityDone
+        let tint = done ? AppleProColors.charge : AppleProColors.warning
         return Text(done ? "社区完成" : "社区未完成")
-            .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(done ? Theme.green : Theme.orange)
+            .scaledFont(11, weight: .bold)
+            .foregroundStyle(tint)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(
-                Capsule().fill((done ? Theme.green : Theme.orange).opacity(0.14))
+                Capsule().fill(tint.opacity(0.12))
             )
     }
 }
@@ -123,6 +134,8 @@ struct SigninDetailSheet: View {
                         .foregroundStyle(Theme.secondary)
                         .frame(width: 32, height: 32)
                         .background(Circle().fill(Theme.surfaceAlt))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                 .accessibilityLabel("签到设置")
@@ -131,7 +144,7 @@ struct SigninDetailSheet: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
                     if let error = store.error, !error.isEmpty {
-                        SoftBanner(text: error, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                        SoftBanner(text: error, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                     }
                     heroCard
                     actionRow
@@ -167,34 +180,34 @@ struct SigninDetailSheet: View {
                     ZStack {
                         RingProgress(
                             progress: cycleProgress,
-                            color: untilBox == 0 ? Theme.orange : Theme.brand,
+                            color: untilBox == 0 ? AppleProColors.warning : AppleProColors.action,
                             track: Theme.surfaceAlt,
                             lineWidth: 8,
                             size: 86
                         )
                         VStack(spacing: 0) {
                             Text("\(untilBox)")
-                                .font(.system(size: 26, weight: .bold, design: .rounded))
-                                .foregroundStyle(untilBox == 0 ? Theme.orange : Theme.label)
+                                .scaledFont(26, weight: .bold, design: .rounded)
+                                .foregroundStyle(untilBox == 0 ? AppleProColors.warning : Theme.label)
                                 .monospacedDigit()
                             Text(untilBox == 0 ? "可抽" : "天")
-                                .font(.system(size: 11, weight: .semibold))
+                                .scaledFont(11, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                         }
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text(untilBox == 0 ? "盲盒已就绪" : "距下一轮盲盒")
-                            .font(.system(size: 15, weight: .semibold))
+                            .scaledFont(15, weight: .semibold)
                             .foregroundStyle(Theme.label)
                         Text("连续签到 30 天一轮，本轮已走 \(cycleDay) 天")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if store.signedToday {
-                            StatusPill(text: "今日已签到", color: Theme.green)
+                            StatusPill(text: "今日已签到", color: AppleProColors.charge)
                         } else {
-                            StatusPill(text: "今日未签到", color: Theme.orange)
+                            StatusPill(text: "今日未签到", color: AppleProColors.warning)
                         }
                     }
                     Spacer(minLength: 0)
@@ -204,7 +217,7 @@ struct SigninDetailSheet: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(Theme.surfaceAlt)
                         Capsule()
-                            .fill(untilBox == 0 ? Theme.orange : Theme.brand)
+                            .fill(untilBox == 0 ? AppleProColors.warning : AppleProColors.action)
                             .frame(width: cycleProgress <= 0 ? 0 : max(8, geo.size.width * cycleProgress))
                     }
                 }
@@ -212,11 +225,11 @@ struct SigninDetailSheet: View {
 
                 HStack {
                     Text("本轮进度")
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(11, weight: .medium)
                         .foregroundStyle(Theme.tertiary)
                     Spacer()
                     Text("\(cycleDay) / 30")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .scaledFont(11, weight: .semibold, design: .rounded)
                         .foregroundStyle(Theme.secondary)
                         .monospacedDigit()
                 }
@@ -231,7 +244,7 @@ struct SigninDetailSheet: View {
 
                 if let last = info?.lastTime, !last.isEmpty {
                     Text("最近签到 \(last)")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                         .frame(maxWidth: .infinity)
                 }
@@ -242,11 +255,11 @@ struct SigninDetailSheet: View {
     private func metric(_ value: String, _ label: String, accent: Bool = false) -> some View {
         VStack(spacing: 4) {
             Text(value)
-                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .scaledFont(20, weight: .bold, design: .rounded)
                 .foregroundStyle(accent ? Theme.brand : Theme.label)
                 .monospacedDigit()
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .scaledFont(11, weight: .medium)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -264,14 +277,14 @@ struct SigninDetailSheet: View {
                     Text(store.signedToday
                          ? "今日已签"
                          : (store.signingIn ? "签到中…" : "立即签到 +\(info?.todayRuleScore ?? 0)"))
-                        .font(.system(size: 14, weight: .bold))
+                        .scaledFont(14, weight: .bold)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(AppleProColors.onAction)
                 .frame(maxWidth: .infinity)
                 .frame(height: 46)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(store.signedToday ? Theme.green : Theme.brand)
+                        .fill(store.signedToday ? AppleProColors.charge : AppleProColors.action)
                 )
             }
             .buttonStyle(PressableStyle(scale: 0.98, brightness: 0))
@@ -281,11 +294,11 @@ struct SigninDetailSheet: View {
                 Task { await store.runCommunity() }
             } label: {
                 HStack(spacing: 6) {
-                    if store.communityRunning { ProgressView().tint(Theme.brand) }
+                    if store.communityRunning { ProgressView().tint(AppleProColors.action) }
                     Text(store.communityDone ? "社区已完成" : (store.communityRunning ? "执行中…" : "社区 +3"))
-                        .font(.system(size: 14, weight: .bold))
+                        .scaledFont(14, weight: .bold)
                 }
-                .foregroundStyle(store.communityDone ? Theme.tertiary : Theme.brand)
+                .foregroundStyle(store.communityDone ? AppleProColors.secondary : AppleProColors.action)
                 .frame(maxWidth: .infinity)
                 .frame(height: 46)
                 .background(
@@ -293,7 +306,7 @@ struct SigninDetailSheet: View {
                         .fill(Theme.surface)
                         .overlay(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(Theme.brand.opacity(store.communityDone ? 0.15 : 0.35), lineWidth: 1)
+                                .strokeBorder(AppleProColors.action.opacity(store.communityDone ? 0.15 : 0.35), lineWidth: 1)
                         )
                 )
             }
@@ -309,11 +322,11 @@ struct SigninDetailSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Text("7 天积分循环")
-                        .font(.system(size: 15, weight: .semibold))
+                        .scaledFont(15, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     Text("当天高亮")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
 
@@ -328,16 +341,16 @@ struct SigninDetailSheet: View {
                                 if current && store.signedToday {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 13, weight: .bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(AppleProColors.onAction)
                                 } else {
                                     Text("+\(rule.score)")
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundStyle(current ? Color.white : Theme.label)
+                                        .scaledFont(12, weight: .bold)
+                                        .foregroundStyle(current ? AppleProColors.onAction : Theme.label)
                                 }
                             }
                             Text("D\(rule.days)")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(current ? Theme.brand : Theme.secondary)
+                                .scaledFont(10, weight: .semibold)
+                                .foregroundStyle(current ? AppleProColors.action : Theme.secondary)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -360,11 +373,11 @@ struct SigninDetailSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("盲盒奖励")
-                    .font(.system(size: 16, weight: .bold))
+                    .scaledFont(16, weight: .bold)
                     .foregroundStyle(Theme.label)
                 Spacer()
                 Text("连签 30 天可得 · \(store.prizes.count) 个")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.tertiary)
             }
             .padding(.horizontal, 4)
@@ -382,10 +395,10 @@ struct SigninDetailSheet: View {
                             .font(.system(size: 26, weight: .semibold))
                             .foregroundStyle(Theme.tertiary)
                         Text("暂无盲盒奖励")
-                            .font(.system(size: 15, weight: .semibold))
+                            .scaledFont(15, weight: .semibold)
                             .foregroundStyle(Theme.label)
                         Text("连续签到 30 天可获得盲盒奖品")
-                            .font(.system(size: 13))
+                            .scaledFont(13)
                             .foregroundStyle(Theme.secondary)
                     }
                     .frame(maxWidth: .infinity)
@@ -401,7 +414,7 @@ struct SigninDetailSheet: View {
                     }
                 }
                 Text("以上是全部奖励")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.tertiary)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 4)
@@ -426,7 +439,7 @@ struct SigninDetailSheet: View {
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(Theme.brand.opacity(0.7))
                         Text("盲盒")
-                            .font(.system(size: 10, weight: .semibold))
+                            .scaledFont(10, weight: .semibold)
                             .foregroundStyle(Theme.tertiary)
                     }
                 }
@@ -440,13 +453,13 @@ struct SigninDetailSheet: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(prize.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 if !prize.createDate.isEmpty {
                     Text(prize.createDate)
-                        .font(.system(size: 10))
+                        .scaledFont(10)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -462,13 +475,14 @@ struct SigninDetailSheet: View {
     }
 
     private func prizeStatusBadge(_ prize: SigninPrize) -> some View {
-        Text(prize.distributed ? "已发放" : "已获取")
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(prize.distributed ? Theme.green : Theme.orange)
+        let tint = prize.distributed ? AppleProColors.charge : AppleProColors.warning
+        return Text(prize.distributed ? "已发放" : "已获取")
+            .scaledFont(9, weight: .bold)
+            .foregroundStyle(tint)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .background(
-                Capsule().fill((prize.distributed ? Theme.green : Theme.orange).opacity(0.16))
+                Capsule().fill(tint.opacity(0.12))
             )
     }
 }
@@ -495,7 +509,7 @@ struct SigninSettingsSheet: View {
                     autoCard
                     contentCard
                     Text("开启后，打开 App 或刷新页面时若今日未完成，会自动补签并执行社区任务（发帖 → 点赞 → 分享 → 删帖）；小组件刷新也会自动补签。以上均通过非官方接口完成。")
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -522,7 +536,7 @@ struct SigninSettingsSheet: View {
             if let toast {
                 ToastView(text: toast)
                     .padding(.bottom, 30)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
             }
         }
     }
@@ -553,16 +567,16 @@ struct SigninSettingsSheet: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("自动签到与社区任务")
-                        .font(.system(size: 17))
+                        .scaledFont(17)
                         .foregroundStyle(Theme.label)
                     Text(autoOn ? "已开启：补签 + 社区全自动" : "已关闭：全部手动操作")
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.secondary)
                 }
 
                 Spacer(minLength: 6)
 
-                Toggle("", isOn: autoBinding)
+                Toggle("自动签到与社区任务", isOn: autoBinding)
                     .labelsHidden()
                     .tint(Theme.brand)
             }
@@ -579,16 +593,16 @@ struct SigninSettingsSheet: View {
                         .frame(width: 28, height: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("社区帖子内容")
-                            .font(.system(size: 17))
+                            .scaledFont(17)
                             .foregroundStyle(Theme.label)
                         Text("社区任务用这条内容发帖，发完即删，只拿积分")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundStyle(Theme.secondary)
                     }
                 }
 
                 TextEditor(text: $draft)
-                    .font(.system(size: 15))
+                    .scaledFont(15)
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 96)
                     .padding(10)
@@ -602,10 +616,10 @@ struct SigninSettingsSheet: View {
                         saveContent()
                     } label: {
                         Text("保存")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .scaledFont(15, weight: .semibold)
+                            .foregroundStyle(AppleProColors.onAction)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 42)
+                            .frame(height: 44)
                             .background(
                                 Theme.brand,
                                 in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
@@ -619,10 +633,10 @@ struct SigninSettingsSheet: View {
                         showToast("已恢复默认文案")
                     } label: {
                         Text("恢复默认")
-                            .font(.system(size: 15, weight: .semibold))
+                            .scaledFont(15, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 42)
+                            .frame(height: 44)
                             .background(
                                 Theme.surfaceAlt,
                                 in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
@@ -632,7 +646,7 @@ struct SigninSettingsSheet: View {
                 }
 
                 Text("默认：\(CommunityTask.defaultPostContent)")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.tertiary)
             }
         }
@@ -652,10 +666,10 @@ struct SigninSettingsSheet: View {
     }
 
     private func showToast(_ text: String) {
-        withAnimation(Motion.spring) { toast = text }
+        withAnimation(Motion.gated(Motion.spring)) { toast = text }
         Task {
             try? await Task.sleep(nanoseconds: 1_800_000_000)
-            withAnimation(Motion.quick) { toast = nil }
+            withAnimation(Motion.gated(Motion.quick)) { toast = nil }
         }
     }
 }

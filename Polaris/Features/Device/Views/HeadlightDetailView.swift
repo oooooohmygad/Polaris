@@ -27,7 +27,7 @@ struct HeadlightDetailView: View {
 
     private var current: Int { store.params.absolutePercent }
     private var target: Int { store.params.targetPercent }
-    private var accent: Color { Theme.teal }
+    private var accent: Color { AppleProColors.action }
 
     /// 滑块拖动中显示拖动值，否则显示目标值
     private var displayPercent: Double {
@@ -161,7 +161,7 @@ struct HeadlightDetailView: View {
         } else if glbFailed {
             VStack(spacing: 8) {
                 Text("3D 模型不可用")
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundStyle(stageFg)
                 Text("当前车辆未提供 3D 模型，下方为示意视图")
                     .font(Theme.caption)
@@ -184,7 +184,7 @@ struct HeadlightDetailView: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("大灯高度")
-                    .font(.system(size: 18, weight: .semibold))
+                    .scaledFont(18, weight: .semibold)
                     .foregroundStyle(stageFg)
                 Text(model.selectedVehicle?.name ?? "LED大灯")
                     .font(Theme.caption)
@@ -193,7 +193,7 @@ struct HeadlightDetailView: View {
             Spacer(minLength: 8)
             StatusPill(
                 text: store.status,
-                color: store.busy ? Theme.orange : (store.paramsLoaded ? Theme.green : Theme.secondary)
+                color: store.busy ? AppleProColors.warning : (store.paramsLoaded ? AppleProColors.charge : Theme.secondary)
             )
         }
         .padding(.horizontal, 14)
@@ -206,9 +206,11 @@ struct HeadlightDetailView: View {
                 .font(Theme.caption)
                 .foregroundStyle(stageFgSoft)
             Spacer()
-            Button("复位视角") { withAnimation(Motion.quick) { resetToken += 1 } }
+            Button("复位视角") { withAnimation(Motion.gated(Motion.quick)) { resetToken += 1 } }
                 .font(Theme.caption)
                 .foregroundStyle(stageDark ? .white : Theme.brand)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .padding(.horizontal, 14)
         .padding(.bottom, 10)
@@ -234,11 +236,11 @@ struct HeadlightDetailView: View {
             VStack(alignment: .trailing, spacing: 4) {
                 HStack(spacing: 5) {
                     Rectangle()
-                        .fill(Theme.orange)
+                        .fill(AppleProColors.warning)
                         .frame(width: 12, height: 2)
                     Text("目标 \(target)%")
                         .font(Theme.footnote)
-                        .foregroundStyle(Theme.orange)
+                        .foregroundStyle(AppleProColors.warning)
                 }
                 Text("限位 \(store.params.minPercent)–\(store.params.maxPercent)%")
                     .font(Theme.caption)
@@ -251,11 +253,11 @@ struct HeadlightDetailView: View {
     private var bigPercentText: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text("\(scrubbing ? Int(scrubValue) : current)")
-                .font(.system(size: 44, weight: .semibold, design: .rounded))
+                .scaledFont(44, weight: .semibold, design: .rounded)
                 .foregroundStyle(Theme.label)
-                .contentTransition(.numericText())
+                .contentTransition(Motion.gatedContentTransition(.numericText()))
             Text("%")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .scaledFont(17, weight: .semibold, design: .rounded)
                 .foregroundStyle(Theme.secondary)
             Text(scrubbing ? "拖动预览" : "当前高度")
                 .font(Theme.caption)
@@ -314,7 +316,7 @@ struct HeadlightDetailView: View {
                 .font(Theme.footnote)
                 .foregroundStyle(Theme.secondary)
             Text("点按直达 · 长按管理")
-                .font(.system(size: 10.5))
+                .scaledFont(10.5)
                 .foregroundStyle(Theme.tertiary)
             Spacer()
             // 新增记忆：以当前滑杆角度保存（点图标才弹命名窗口）
@@ -329,6 +331,8 @@ struct HeadlightDetailView: View {
                     .foregroundStyle(accent)
                     .frame(width: 30, height: 30)
                     .background(Theme.surfaceAlt, in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
             .disabled(!store.paramsLoaded)
@@ -387,10 +391,10 @@ struct HeadlightDetailView: View {
     private func memoryChipLabel(_ item: HeadlightMemoryItem, selected: Bool) -> some View {
         VStack(spacing: 2) {
             Text(item.name)
-                .font(.system(size: 12, weight: .semibold))
+                .scaledFont(12, weight: .semibold)
                 .lineLimit(1)
             Text("\(item.percent)%")
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .scaledFont(14, weight: .semibold, design: .rounded)
                 .foregroundStyle(Theme.secondary)
         }
         .foregroundStyle(selected ? accent : Theme.label)
@@ -428,8 +432,8 @@ struct HeadlightDetailView: View {
                     memorySavedFeedback()
                 } label: {
                     Text(editingItem == nil ? "保存记忆" : "保存修改")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .scaledFont(15, weight: .semibold)
+                        .foregroundStyle(AppleProColors.onAction)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
                         .background(Theme.brand, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
@@ -492,10 +496,10 @@ struct HeadlightDetailView: View {
                             ) {
                                 StatusTile(icon: "checkmark.seal.fill", title: "参数状态",
                                            value: store.paramsLoaded ? "已读取" : "待读取",
-                                           valueColor: store.paramsLoaded ? Theme.green : Theme.orange)
+                                           valueColor: store.paramsLoaded ? AppleProColors.charge : AppleProColors.warning)
                                 StatusTile(icon: "gearshape.fill", title: "电机状态",
                                            value: store.busy ? "运行中" : "空闲",
-                                           valueColor: store.busy ? Theme.orange : Theme.green)
+                                           valueColor: store.busy ? AppleProColors.warning : AppleProColors.charge)
                                 StatusTile(icon: "car.2.fill", title: "当前车型",
                                            value: projectName)
                                 StatusTile(icon: "arrow.up.and.down", title: "位置",
@@ -505,7 +509,7 @@ struct HeadlightDetailView: View {
                                            value: "\(store.params.minPercent)–\(store.params.maxPercent)%")
                                 StatusTile(icon: "arrow.2.squarepath", title: "方向",
                                            value: store.params.reverse ? "反转" : "正向",
-                                           valueColor: store.params.reverse ? Theme.orange : Theme.label)
+                                           valueColor: store.params.reverse ? AppleProColors.warning : Theme.label)
                             }
                         }
                     }
@@ -519,9 +523,9 @@ struct HeadlightDetailView: View {
                         copyToPasteboard(all, fallback: "暂无记录")
                     } label: {
                         Label("复制全部日志", systemImage: "doc.on.doc")
-                            .font(.system(size: 14, weight: .semibold))
+                            .scaledFont(14, weight: .semibold)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 42)
+                            .frame(minHeight: 44)
                             .foregroundStyle(Theme.brand)
                             .background(Theme.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
                     }
@@ -538,17 +542,12 @@ struct HeadlightDetailView: View {
             }
             .overlay(alignment: .bottom) {
                 if copyToast {
-                    Text("已复制到剪贴板")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
-                        .background(Theme.label.opacity(0.85), in: Capsule())
+                    ToastView(text: "已复制到剪贴板")
                         .padding(.bottom, 24)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: copyToast)
+            .animation(Motion.gated(.easeOut(duration: 0.2)), value: copyToast)
         }
     }
 
@@ -586,9 +585,9 @@ struct HeadlightDetailView: View {
                                         } label: {
                                             VStack(spacing: 4) {
                                                 Text(project.name)
-                                                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                                                    .scaledFont(12, weight: selected ? .semibold : .regular)
                                                 Text("\(project.min)–\(project.max)%")
-                                                    .font(.system(size: 10))
+                                                    .scaledFont(10)
                                                     .foregroundStyle(Theme.tertiary)
                                             }
                                             .foregroundStyle(selected ? accent : Theme.label)
@@ -648,6 +647,8 @@ struct HeadlightDetailView: View {
                                     Text("软归零")
                                         .font(Theme.footnote)
                                         .frame(maxWidth: .infinity)
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                                 Button {
@@ -656,6 +657,8 @@ struct HeadlightDetailView: View {
                                     Text("硬归零")
                                         .font(Theme.footnote)
                                         .frame(maxWidth: .infinity)
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                             }
@@ -723,7 +726,7 @@ private struct HeadlightBeamView: View {
                 )
 
                 TargetMarkShape(centerY: targetCenter, x: beamEndX)
-                    .stroke(Theme.orange, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 4]))
+                    .stroke(AppleProColors.warning, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 4]))
 
                 Group {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -765,11 +768,11 @@ private struct HeadlightBeamView: View {
                 }
 
                 Text("高")
-                    .font(.system(size: 9, design: .monospaced))
+                    .scaledFont(9, design: .monospaced)
                     .foregroundStyle(Theme.tertiary)
                     .position(x: beamEndX - 2, y: beamTop + 2)
                 Text("低")
-                    .font(.system(size: 9, design: .monospaced))
+                    .scaledFont(9, design: .monospaced)
                     .foregroundStyle(Theme.tertiary)
                     .position(x: beamEndX - 2, y: lampY - 4)
             }

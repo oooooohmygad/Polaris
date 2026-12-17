@@ -28,7 +28,7 @@ struct OfficialThemeSheet: View {
                     headerBar
 
                     if let errorText, snapshot == nil {
-                        SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                        SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                     } else if let snapshot {
                         currentThemeHeroCard(snapshot)
                         themeDetailsCard(snapshot)
@@ -65,16 +65,12 @@ struct OfficialThemeSheet: View {
         }
         .overlay(alignment: .bottom) {
             if copiedToast {
-                Text("已复制主题字段诊断")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .background(Theme.label.opacity(0.85), in: Capsule())
+                ToastView(text: "已复制主题字段诊断")
                     .padding(.bottom, 24)
+                    .transition(Motion.gatedTransition(.opacity))
             }
         }
-        .animation(.easeOut(duration: 0.2), value: copiedToast)
+        .animation(Motion.gated(.easeOut(duration: 0.2)), value: copiedToast)
     }
 
     // MARK: - 顶栏
@@ -82,7 +78,7 @@ struct OfficialThemeSheet: View {
     private var headerBar: some View {
         HStack(spacing: 8) {
             Text("当前车机官方主题")
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundStyle(Theme.secondary)
             Spacer()
             if loading {
@@ -96,6 +92,8 @@ struct OfficialThemeSheet: View {
                         .foregroundStyle(Theme.secondary)
                         .frame(width: 28, height: 28)
                         .background(Circle().fill(Theme.surface))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
                 .accessibilityLabel("刷新官方主题")
@@ -107,7 +105,7 @@ struct OfficialThemeSheet: View {
     // MARK: - 当前官方主题主卡
 
     private func currentThemeHeroCard(_ info: OfficialThemeSnapshot) -> some View {
-        let accentColor = info.accentColor ?? Theme.brand
+        let accentColor = info.accentColor ?? AppleProColors.action
         return VStack(alignment: .leading, spacing: 12) {
             Button {
                 if let url = info.appThemeImageURL {
@@ -145,11 +143,11 @@ struct OfficialThemeSheet: View {
                 )
                 .overlay(alignment: .topLeading) {
                     if info.themeShopHasNew {
-                        badge("有新主题", tint: Theme.orange)
+                        badge("有新主题", tint: AppleProColors.warning)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    badge("使用中", tint: Theme.green)
+                    badge("使用中", tint: AppleProColors.charge)
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if info.appThemeImageURL != nil {
@@ -168,10 +166,10 @@ struct OfficialThemeSheet: View {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(info.displayTitle)
-                        .font(.system(size: 17, weight: .bold))
+                        .scaledFont(17, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Text(info.displaySubtitle)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .scaledFont(12.5, weight: .medium)
                         .foregroundStyle(Theme.secondary)
                 }
                 Spacer(minLength: 6)
@@ -182,7 +180,7 @@ struct OfficialThemeSheet: View {
                             .frame(width: 12, height: 12)
                             .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8))
                         Text(hex.uppercased())
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .scaledFont(11, weight: .semibold, design: .monospaced)
                             .foregroundStyle(Theme.secondary)
                     }
                     .padding(.horizontal, 9)
@@ -197,11 +195,11 @@ struct OfficialThemeSheet: View {
 
     private func badge(_ text: String, tint: Color) -> some View {
         Text(text)
-            .font(.system(size: 10.5, weight: .bold))
-            .foregroundStyle(.white)
+            .scaledFont(10.5, weight: .bold)
+            .foregroundStyle(AppleProColors.onAction)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Capsule().fill(tint.opacity(0.92)))
+            .background(Capsule().fill(tint))
             .padding(8)
     }
 
@@ -230,7 +228,7 @@ struct OfficialThemeSheet: View {
             detailRow(
                 title: "官方主题商店",
                 value: info.themeShopSupported ? (info.themeShopHasNew ? "支持（有上新）" : "本车支持") : "暂未开启",
-                valueColor: info.themeShopSupported ? Theme.green : Theme.secondary
+                valueColor: info.themeShopSupported ? AppleProColors.charge : Theme.secondary
             )
         }
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -239,11 +237,11 @@ struct OfficialThemeSheet: View {
     private func detailRow(title: String, value: String, valueColor: Color = Theme.secondary) -> some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 14, weight: .medium))
+                .scaledFont(14, weight: .medium)
                 .foregroundStyle(Theme.label)
             Spacer(minLength: 8)
             Text(value)
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundStyle(valueColor)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -276,10 +274,10 @@ struct OfficialThemeSheet: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Polaris 仪表主题市场")
-                        .font(.system(size: 15, weight: .bold))
+                        .scaledFont(15, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Text("前往「仪表」浏览免费热加载社区仪表主题")
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(12, weight: .medium)
                         .foregroundStyle(Theme.secondary)
                         .lineLimit(1)
                 }
@@ -302,7 +300,7 @@ struct OfficialThemeSheet: View {
         VStack(spacing: 10) {
             ProgressView()
             Text("正在同步本车官方主题状态…")
-                .font(.system(size: 13, weight: .medium))
+                .scaledFont(13, weight: .medium)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -333,7 +331,7 @@ struct OfficialThemeSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("云端主题字段诊断（不含 Token）")
-                    .font(.system(size: 12, weight: .bold))
+                    .scaledFont(12, weight: .bold)
                     .foregroundStyle(Theme.secondary)
                 Spacer()
                 Button("复制") {
@@ -341,11 +339,13 @@ struct OfficialThemeSheet: View {
                     copiedToast = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedToast = false }
                 }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.brand)
+                .scaledFont(12, weight: .semibold)
+                .foregroundStyle(AppleProColors.action)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
             Text(raw.prefix(700))
-                .font(.system(size: 10.5, design: .monospaced))
+                .scaledFont(10.5, design: .monospaced)
                 .foregroundStyle(Theme.tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

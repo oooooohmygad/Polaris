@@ -323,7 +323,7 @@ struct DashcamSettingsView: View {
                 nameCard
                 if settings.loading && settings.rows.isEmpty {
                     ProgressView("正在读取设置…")
-                        .font(.system(size: 13))
+                        .scaledFont(13)
                         .foregroundStyle(Theme.secondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
@@ -334,8 +334,8 @@ struct DashcamSettingsView: View {
                 infoCard
                 if !settings.message.isEmpty {
                     Text(settings.message)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.orange)
+                        .scaledFont(12)
+                        .foregroundStyle(AppleProColors.warning)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 AppleProSectionLabel(title: "存储与重置")
@@ -406,11 +406,11 @@ struct DashcamSettingsView: View {
         AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("设备名称 / 密码")
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.label)
                 HStack {
                     Text(store.ssid ?? store.host)
-                        .font(.system(size: 15, weight: .semibold))
+                        .scaledFont(15, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                 }
@@ -421,13 +421,15 @@ struct DashcamSettingsView: View {
                 } label: {
                     HStack {
                         Text("WiFi 密码")
-                            .font(.system(size: 14))
+                            .scaledFont(14)
                             .foregroundStyle(Theme.label)
                         Spacer()
                         Text("修改")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .foregroundStyle(accent)
                     }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .disabled(busy || !store.isConnected)
             }
@@ -452,7 +454,7 @@ struct DashcamSettingsView: View {
         if row.isBool {
             HStack {
                 Text(row.label)
-                    .font(.system(size: 14))
+                    .scaledFont(14)
                     .foregroundStyle(Theme.label)
                 Spacer()
                 Toggle("", isOn: Binding(
@@ -478,11 +480,11 @@ struct DashcamSettingsView: View {
             } label: {
                 HStack {
                     Text(row.label)
-                        .font(.system(size: 14))
+                        .scaledFont(14)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     Text(row.shown)
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(13, weight: .semibold)
                         .foregroundStyle(Theme.secondary)
                         .lineLimit(1)
                     Image(systemName: "chevron.right")
@@ -491,6 +493,7 @@ struct DashcamSettingsView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
+                .frame(minHeight: 44)
             }
         }
     }
@@ -510,11 +513,11 @@ struct DashcamSettingsView: View {
     private func infoRow(label: String, value: String) -> some View {
         HStack {
             Text(label)
-                .font(.system(size: 14))
+                .scaledFont(14)
                 .foregroundStyle(Theme.label)
             Spacer()
             Text(value)
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
         }
@@ -527,8 +530,8 @@ struct DashcamSettingsView: View {
             showFormatConfirm = true
         } label: {
             Text("SD 卡格式化")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.white)
+                .scaledFont(15, weight: .bold)
+                .foregroundStyle(AppleProColors.onAction)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 13)
                 .background(Theme.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -541,7 +544,7 @@ struct DashcamSettingsView: View {
             showResetConfirm = true
         } label: {
             Text("恢复出厂设置")
-                .font(.system(size: 15, weight: .bold))
+                .scaledFont(15, weight: .bold)
                 .foregroundStyle(Theme.label)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 13)
@@ -569,7 +572,7 @@ struct DashcamSettingsView: View {
                     } label: {
                         HStack {
                             Text(title)
-                                .font(.system(size: 15))
+                                .scaledFont(15)
                                 .foregroundStyle(Theme.label)
                             Spacer()
                             if row.value == "\(index)" {
@@ -597,10 +600,10 @@ struct DashcamSettingsView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 Text(row.label)
-                    .font(.system(size: 15, weight: .bold))
+                    .scaledFont(15, weight: .bold)
                     .foregroundStyle(Theme.label)
                 TextField("参数值", text: $editorText)
-                    .font(.system(size: 15, design: .monospaced))
+                    .scaledFont(15, design: .monospaced)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
@@ -608,12 +611,12 @@ struct DashcamSettingsView: View {
                     let preset = DashcamSettingsStore.lyPresets.first(where: { $0.key == row.key })
                     if let hint = preset?.hint {
                         Text("取值参考：\(hint)")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundStyle(Theme.tertiary)
                     }
                 }
                 Text("键名：\(row.key)")
-                    .font(.system(size: 11, design: .monospaced))
+                    .scaledFont(11, design: .monospaced)
                     .foregroundStyle(Theme.tertiary)
                 Button {
                     let value = editorText.trimmingCharacters(in: .whitespaces)
@@ -629,10 +632,10 @@ struct DashcamSettingsView: View {
                     }
                 } label: {
                     Text(busy ? "保存中…" : "保存")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
+                        .scaledFont(15, weight: .bold)
+                        .foregroundStyle(AppleProColors.onAction)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
+                        .frame(minHeight: 44)
                         .background(accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .disabled(busy)

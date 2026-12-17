@@ -24,12 +24,12 @@ struct PolarisControllerOverview: View {
                                     .font(Theme.headline).foregroundStyle(Theme.label)
                                 Spacer()
                                 StatusPill(text: session.controllerConnected ? "已连接" : (session.controllerActive ? "连接中" : "未连接"),
-                                           color: session.controllerConnected ? Theme.green : (session.controllerActive ? Theme.orange : Theme.secondary),
+                                           color: session.controllerConnected ? AppleProColors.charge : (session.controllerActive ? AppleProColors.warning : Theme.secondary),
                                            pulsing: session.controllerActive)
                             }
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text(format(readings.speed, "%.1f"))
-                                    .font(.system(size: 48, weight: .bold, design: .rounded))
+                                    .scaledFont(48, weight: .bold, design: .rounded)
                                     .monospacedDigit().foregroundStyle(Theme.brand)
                                 Text("km/h").font(Theme.caption).foregroundStyle(Theme.secondary)
                                 Spacer()
@@ -39,9 +39,9 @@ struct PolarisControllerOverview: View {
                         }
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                        MetricCard(icon: "bolt.fill", iconColor: Theme.orange, title: "实时功率", value: format(readings.power, "%.0f"), unit: "W", valueColor: Theme.orange)
+                        MetricCard(icon: "bolt.fill", iconColor: AppleProColors.warning, title: "实时功率", value: format(readings.power, "%.0f"), unit: "W", valueColor: AppleProColors.warning)
                         MetricCard(icon: "battery.100", iconColor: Theme.brand, title: "总电压", value: format(readings.voltage, "%.2f"), unit: "V", valueColor: Theme.brand)
-                        MetricCard(icon: "gauge", iconColor: Theme.teal, title: "实时电流", value: format(readings.current, "%.1f"), unit: "A", valueColor: Theme.teal)
+                        MetricCard(icon: "gauge", iconColor: AppleProColors.action, title: "实时电流", value: format(readings.current, "%.1f"), unit: "A", valueColor: AppleProColors.action)
                     }
                     AppleProDeviceSection(title: "连接信息")
                     AppleCard(padding: 14) {
@@ -52,10 +52,10 @@ struct PolarisControllerOverview: View {
                             infoRow("连接状态", session.controllerStatus)
                             if session.controllerActive {
                                 Button("断开连接", role: .destructive) { session.disconnectController() }
-                                    .font(Theme.headline).frame(maxWidth: .infinity)
+                                    .font(Theme.headline).frame(maxWidth: .infinity, minHeight: 44)
                             } else {
                                 Button("连接设置") { openSettings(scan: false) }
-                                    .font(Theme.headline).frame(maxWidth: .infinity)
+                                    .font(Theme.headline).frame(maxWidth: .infinity, minHeight: 44)
                             }
                         }
                     }

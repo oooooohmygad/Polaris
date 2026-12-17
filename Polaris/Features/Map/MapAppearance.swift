@@ -81,7 +81,7 @@ struct TrackSpeedLegend: View {
     var body: some View {
         HStack(spacing: compact ? 4 : 6) {
             Text("慢")
-                .font(.system(size: compact ? 9 : 10, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(onDark ? Color.white.opacity(0.9) : Theme.secondary)
             HStack(spacing: 0) {
                 ForEach(Array(Self.colors.enumerated()), id: \.offset) { _, color in
@@ -92,7 +92,7 @@ struct TrackSpeedLegend: View {
             .clipShape(Capsule())
             .overlay(Capsule().strokeBorder((onDark ? Color.white : Color.black).opacity(0.18), lineWidth: 0.6))
             Text("快")
-                .font(.system(size: compact ? 9 : 10, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(onDark ? Color.white.opacity(0.9) : Theme.secondary)
         }
         .padding(.horizontal, compact ? 8 : 10)

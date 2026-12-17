@@ -69,9 +69,10 @@ struct NativeDashboardSettings: View {
                                 .multilineTextAlignment(.trailing)
                                 .keyboardType(.decimalPad)
                                 .font(.body.monospacedDigit())
+                                .accessibilityLabel("仪表地址")
                         }
                         Text(projectionConfig.map { "当前配置：\($0.addressLabel) · 下次台架配置" } ?? "仪表地址无效，请输入有效 IPv4 地址")
-                            .font(.caption).foregroundStyle(projectionConfig == nil ? Color.red : BentoTokens.secondary)
+                            .font(.caption).foregroundStyle(projectionConfig == nil ? AppleProColors.danger : BentoTokens.secondary)
                         VStack(alignment: .leading, spacing: 8) {
                             Text("画面帧率")
                             Picker("画面帧率", selection: Binding(get: { fps }, set: { savedFPS = $0 })) {
@@ -82,7 +83,6 @@ struct NativeDashboardSettings: View {
                             Text("台架目标帧率；有效上限 \(min(fps, store.model.maxFps)) FPS，原生预览速率独立。")
                                 .font(.caption).foregroundStyle(BentoTokens.secondary)
                         }
-                        Divider()
                         Divider()
                         unavailableSwitch("锁屏后台保活", "待接入后台投屏会话", "lock.iphone", .lavender)
                         #if POLARIS_NATIVE_TRANSPORT && DEBUG
@@ -118,7 +118,7 @@ struct NativeDashboardSettings: View {
                                                 Circle().fill(Color(red: rgb.r / 255, green: rgb.g / 255, blue: rgb.b / 255))
                                                     .frame(width: 9, height: 9)
                                                 Text(preset.shortLabel).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
-                                            }.frame(maxWidth: .infinity, minHeight: 34)
+                                            }.frame(maxWidth: .infinity, minHeight: 44)
                                                 .background(BentoTokens.elevated, in: RoundedRectangle(cornerRadius: 8))
                                                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(nitroColor == preset.rawValue ? BentoAccent.lavender.fill : Color.clear, lineWidth: 1.5))
                                         }.buttonStyle(.plain)

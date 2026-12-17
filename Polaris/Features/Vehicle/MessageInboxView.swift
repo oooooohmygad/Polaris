@@ -53,7 +53,7 @@ struct MessageInboxView: View {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let error = store.error, store.items.isEmpty {
-                    SoftBanner(text: error, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                    SoftBanner(text: error, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                         .padding(.horizontal, Theme.page)
                     Spacer()
                 } else if filtered.isEmpty {
@@ -69,6 +69,7 @@ struct MessageInboxView: View {
                                     MessageCard(item: item)
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.995, brightness: 0))
+                                .accessibilityValue(item.unread ? "未读" : "已读")
                             }
                         }
                         .padding(.horizontal, 16)
@@ -128,11 +129,11 @@ struct MessageInboxView: View {
     private func tab(_ title: String, _ kind: Int) -> some View {
         let on = filter == kind
         return Button {
-            withAnimation(.easeInOut(duration: 0.18)) { filter = kind }
+            withAnimation(Motion.gated(.easeInOut(duration: 0.18))) { filter = kind }
         } label: {
             VStack(spacing: 6) {
                 Text(title)
-                    .font(.system(size: 15, weight: on ? .semibold : .medium))
+                    .scaledFont(15, weight: on ? .semibold : .medium)
                     .foregroundStyle(on ? Theme.brand : Theme.secondary)
                 Capsule()
                     .fill(on ? Theme.brand : Color.clear)
@@ -151,10 +152,10 @@ struct MessageInboxView: View {
                 .font(.system(size: 28, weight: .light))
                 .foregroundStyle(Theme.tertiary)
             Text("暂无消息")
-                .font(.system(size: 15, weight: .semibold))
+                .scaledFont(15, weight: .semibold)
                 .foregroundStyle(Theme.label)
             Text(store.error ?? "官方有新通知时会自动出现")
-                .font(.system(size: 13))
+                .scaledFont(13)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -166,6 +167,9 @@ struct MessageInboxView: View {
 
 private struct MessageCard: View {
     let item: InboxMessage
+    /// Text + Text 连排必须用 Font（不能用返回 View 的 scaledFont），用 ScaledMetric 保持 Dynamic Type。
+    @ScaledMetric(relativeTo: .body) private var systemBodySize: CGFloat = 15
+    @ScaledMetric(relativeTo: .body) private var highlightedBodySize: CGFloat = 14
 
     var body: some View {
         Group {
@@ -196,11 +200,11 @@ private struct MessageCard: View {
     }
 
     private var systemBody: some View {
-        (Text(item.title).font(.system(size: 15, weight: .semibold))
+        (Text(item.title).font(.system(size: systemBodySize, weight: .semibold))
          + (item.content.isEmpty || item.content == item.title
             ? Text("")
             : Text(item.title.hasSuffix("】") ? item.content : " \(item.content)")
-                .font(.system(size: 15, weight: .regular))))
+                .font(.system(size: systemBodySize, weight: .regular))))
         .foregroundStyle(Theme.label)
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -213,7 +217,7 @@ private struct MessageCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 8) {
                 Text(item.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -238,11 +242,11 @@ private struct MessageCard: View {
             HStack(alignment: .center, spacing: 6) {
                 if item.unread {
                     Circle()
-                        .fill(Color(hex: 0xFF3B30))
+                        .fill(AppleProColors.danger)
                         .frame(width: 7, height: 7)
                 }
                 Text(item.title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .scaledFont(16, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
@@ -255,7 +259,7 @@ private struct MessageCard: View {
 
             if !item.addressText.isEmpty {
                 Text("触发地点：\(item.addressText)")
-                    .font(.system(size: 13))
+                    .scaledFont(13)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -281,7 +285,7 @@ private struct MessageCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     socialHeadline
                     Text(item.timeText)
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.tertiary)
                 }
                 Spacer(minLength: 4)
@@ -289,7 +293,7 @@ private struct MessageCard: View {
             }
             if !item.quote.isEmpty {
                 Text(item.quote)
-                    .font(.system(size: 14))
+                    .scaledFont(14)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -301,7 +305,7 @@ private struct MessageCard: View {
                     )
             } else if !item.content.isEmpty, item.content != item.title {
                 Text(item.content)
-                    .font(.system(size: 14))
+                    .scaledFont(14)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -322,7 +326,7 @@ private struct MessageCard: View {
         return Group {
             if action.isEmpty {
                 Text(name)
-                    .font(.system(size: 15, weight: .medium))
+                    .scaledFont(15, weight: .medium)
                     .foregroundStyle(Theme.label)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -332,7 +336,7 @@ private struct MessageCard: View {
                     .foregroundStyle(Theme.label)
                  + Text(action)
                     .foregroundStyle(AppleProColors.action))
-                .font(.system(size: 15, weight: .medium))
+                .scaledFont(15, weight: .medium)
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -373,13 +377,13 @@ private struct MessageCard: View {
 
     private var timeLine: some View {
         Text(item.timeText)
-            .font(.system(size: 12))
+            .scaledFont(12)
             .foregroundStyle(Theme.tertiary)
     }
 
     private func highlightedBody(_ raw: String) -> some View {
         Text(attributedCar(raw))
-            .font(.system(size: 14))
+            .scaledFont(14)
             .foregroundStyle(Theme.label.opacity(0.88))
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -391,7 +395,7 @@ private struct MessageCard: View {
            start < end {
             let slice = start..<raw.index(after: end)
             if let attr = Range(slice, in: text) {
-                text[attr].font = .system(size: 14, weight: .semibold)
+                text[attr].font = .system(size: highlightedBodySize, weight: .semibold)
             }
         }
         return text
@@ -418,12 +422,12 @@ struct MessageDetailView: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text(item.title)
-                            .font(.system(size: 20, weight: .semibold))
+                            .scaledFont(20, weight: .semibold)
                             .foregroundStyle(Theme.label)
                             .fixedSize(horizontal: false, vertical: true)
                         if !item.content.isEmpty, item.content != item.title {
                             Text(item.content)
-                                .font(.system(size: 15))
+                                .scaledFont(15)
                                 .foregroundStyle(Theme.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -431,7 +435,7 @@ struct MessageDetailView: View {
 
                     if !item.quote.isEmpty {
                         Text(item.quote)
-                            .font(.system(size: 15))
+                            .scaledFont(15)
                             .foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -462,7 +466,7 @@ struct MessageDetailView: View {
                     if !item.coordinate.isEmpty {
                         Button(action: openMap) {
                             Text("在地图中查看")
-                                .font(.system(size: 15, weight: .semibold))
+                                .scaledFont(15, weight: .semibold)
                                 .foregroundStyle(Theme.brand)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 46)
@@ -477,8 +481,8 @@ struct MessageDetailView: View {
                     if let url = item.jumpURL {
                         Link(destination: url) {
                             Text("查看详情")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .scaledFont(15, weight: .semibold)
+                                .foregroundStyle(AppleProColors.onAction)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 46)
                                 .background(
@@ -509,12 +513,12 @@ struct MessageDetailView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.actorName.isEmpty ? item.title : item.actorName)
-                    .font(.system(size: 16, weight: .semibold))
+                    .scaledFont(16, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .fixedSize(horizontal: false, vertical: true)
                 if !item.actionText.isEmpty {
                     Text(item.actionText)
-                        .font(.system(size: 13, weight: .medium))
+                        .scaledFont(13, weight: .medium)
                         .foregroundStyle(AppleProColors.action)
                 }
             }
@@ -540,10 +544,10 @@ struct MessageDetailView: View {
     private func detailRow(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(.system(size: 12, weight: .medium))
+                .scaledFont(12, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
             Text(value)
-                .font(.system(size: 15, weight: .medium))
+                .scaledFont(15, weight: .medium)
                 .foregroundStyle(Theme.label)
                 .fixedSize(horizontal: false, vertical: true)
         }

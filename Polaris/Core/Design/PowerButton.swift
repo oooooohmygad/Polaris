@@ -20,7 +20,8 @@ struct PowerButton: View {
     }
 
     private var contentColor: Color {
-        locked ? .white : Theme.brand
+        // 深色下 Theme.brand 是亮蓝 #5CC8FF，白字只有 1.88:1；用自适应 onAction（浅色白 / 深色深蓝）。
+        locked ? AppleProColors.onAction : Theme.brand
     }
 
     var body: some View {
@@ -32,11 +33,11 @@ struct PowerButton: View {
             } else {
                 Image(systemName: locked ? "lock.open.fill" : "lock.fill")
                     .font(.system(size: 16, weight: .semibold))
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(Motion.gatedContentTransition(.symbolEffect(.replace)))
             }
 
             Text(title)
-                .font(.system(size: 17, weight: .semibold))
+                .scaledFont(17, weight: .semibold)
                 .lineLimit(1)
                 .minimumScaleFactor(0.9)
         }
@@ -49,23 +50,23 @@ struct PowerButton: View {
         )
         .opacity(enabled ? 1 : 0.4)
         .scaleEffect(pressed ? 0.985 : 1)
-        .shadow(color: locked ? Theme.brand.opacity(0.16) : .clear, radius: 16, x: 0, y: 6)
+        .shadow(color: locked ? Color.black.opacity(0.12) : .clear, radius: 16, x: 0, y: 6)
         .contentShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in
                     guard enabled, !busy, !pressed else { return }
-                    withAnimation(Motion.quick) { pressed = true }
+                    withAnimation(Motion.gated(Motion.quick)) { pressed = true }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
                 .onEnded { value in
                     let moved = abs(value.translation.width) + abs(value.translation.height)
-                    withAnimation(Motion.softSpring) { pressed = false }
+                    withAnimation(Motion.gated(Motion.softSpring)) { pressed = false }
                     guard enabled, !busy else { return }
                     if moved < 24 { action() }
                 }
         )
-        .animation(Motion.spring, value: locked)
+        .animation(Motion.gated(Motion.spring), value: locked)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(title)
     }

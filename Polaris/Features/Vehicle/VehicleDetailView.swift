@@ -53,22 +53,22 @@ struct VehicleDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Text(vehicle.name)
-                        .font(.system(size: 20, weight: .semibold))
+                        .scaledFont(20, weight: .semibold)
                         .foregroundStyle(Theme.label)
                         .fixedSize(horizontal: false, vertical: true)
 
                     HStack(spacing: 4) {
                         Circle()
-                            .fill(vehicle.isOnline ? Theme.green : Theme.tertiary)
+                            .fill(vehicle.isOnline ? AppleProColors.charge : Theme.tertiary)
                             .frame(width: 6, height: 6)
                         Text(vehicle.isOnline ? "在线" : "离线")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(vehicle.isOnline ? Theme.green : Theme.secondary)
+                            .scaledFont(11, weight: .medium)
+                            .foregroundStyle(vehicle.isOnline ? AppleProColors.charge : Theme.secondary)
                     }
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background {
-                        Capsule().fill((vehicle.isOnline ? Theme.green : Theme.tertiary).opacity(0.12))
+                        Capsule().fill((vehicle.isOnline ? AppleProColors.charge : Theme.tertiary).opacity(0.12))
                     }
 
                     Spacer(minLength: 0)
@@ -80,15 +80,17 @@ struct VehicleDetailView: View {
                             Image(systemName: "doc.on.doc")
                                 .font(.system(size: 10, weight: .semibold))
                             Text("复制 VIN")
-                                .font(.system(size: 11, weight: .medium))
+                                .scaledFont(11, weight: .medium)
                         }
-                        .foregroundStyle(Theme.brand)
+                        .foregroundStyle(AppleProColors.action)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle(scale: 0.94, brightness: 0))
                 }
 
                 Text(vehicle.vinNo)
-                    .font(.system(size: 12, design: .monospaced))
+                    .scaledFont(12, design: .monospaced)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -119,17 +121,17 @@ struct VehicleDetailView: View {
         VStack(spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 17, weight: .semibold))
+                    .scaledFont(17, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(unit)
-                    .font(.system(size: 9.5, weight: .medium))
+                    .scaledFont(9.5, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
             }
             Text(title)
-                .font(.system(size: 10.5, weight: .medium))
+                .scaledFont(10.5, weight: .medium)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -152,7 +154,7 @@ struct VehicleDetailView: View {
                     CardTitle(
                         text: "电池",
                         icon: "bolt.batteryblock.fill",
-                        tint: (battery?.isCharging ?? vehicle.isCharging) ? Theme.green : Theme.brand,
+                        tint: (battery?.isCharging ?? vehicle.isCharging) ? AppleProColors.charge : AppleProColors.action,
                         trailing: battery?.stateText
                     )
 
@@ -201,17 +203,17 @@ struct VehicleDetailView: View {
 
                 if let coordinate = vehicle.coordinate {
                     Text(vehicle.address?.isEmpty == false ? vehicle.address! : "已上报坐标")
-                        .font(.system(size: 14.5, weight: .medium))
+                        .scaledFont(14.5, weight: .medium)
                         .foregroundStyle(Theme.label)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude))
-                        .font(.system(size: 11.5, design: .monospaced))
+                        .scaledFont(11.5, design: .monospaced)
                         .foregroundStyle(Theme.tertiary)
 
                     if let time = vehicle.locationTime, !time.isEmpty {
                         Text("\(time) 上报")
-                            .font(.system(size: 11.5))
+                            .scaledFont(11.5)
                             .foregroundStyle(Theme.tertiary)
                     }
 
@@ -222,11 +224,11 @@ struct VehicleDetailView: View {
                             Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
                                 .font(.system(size: 12, weight: .semibold))
                             Text("导航到车辆")
-                                .font(.system(size: 13, weight: .semibold))
+                                .scaledFont(13, weight: .semibold)
                         }
-                        .foregroundStyle(Theme.brand)
+                        .foregroundStyle(AppleProColors.action)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 40)
+                        .frame(height: 44)
                         .background {
                             RoundedRectangle(cornerRadius: 11, style: .continuous)
                                 .fill(Theme.brand.opacity(0.10))
@@ -235,7 +237,7 @@ struct VehicleDetailView: View {
                     .buttonStyle(PressableStyle(scale: 0.98, brightness: 0))
                 } else {
                     Text("车辆暂未上报位置")
-                        .font(.system(size: 14))
+                        .scaledFont(14)
                         .foregroundStyle(Theme.secondary)
                 }
             }
@@ -271,10 +273,10 @@ struct VehicleDetailView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 15, weight: .medium))
+                        .scaledFont(15, weight: .medium)
                         .foregroundStyle(Theme.label)
                     Text(detail)
-                        .font(.system(size: 11.5))
+                        .scaledFont(11.5)
                         .foregroundStyle(Theme.tertiary)
                 }
 
