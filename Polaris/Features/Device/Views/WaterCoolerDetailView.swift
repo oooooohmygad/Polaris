@@ -96,11 +96,11 @@ struct WaterCoolerDetailView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(ble.connectedDevice(for: .waterCooler)?.displayName ?? (store.deviceName.isEmpty ? "潘驴水冷" : store.deviceName))
-                    .font(.system(size: 24, weight: .bold))
+                    .scaledFont(24, weight: .bold)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                 Text(store.currentMode.map { "当前：\($0.title)" } ?? "潘驴科技 · 实时监控与四模式控制")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 8)
@@ -135,18 +135,18 @@ struct WaterCoolerDetailView: View {
                     VStack(spacing: 6) {
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
                             Text(store.temperatureC.map { String(format: "%.1f", $0) } ?? "--")
-                                .font(.system(size: 46, weight: .bold, design: .rounded))
+                                .scaledFont(46, weight: .bold, design: .rounded)
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.label)
                             Text("°C")
-                                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                                .scaledFont(18, weight: .semibold, design: .rounded)
                                 .foregroundStyle(Theme.secondary)
                         }
                         Text("当前运行状态")
-                            .font(.system(size: 11, weight: .medium))
+                            .scaledFont(11, weight: .medium)
                             .foregroundStyle(Theme.tertiary)
                         Text(connected ? store.runningStatusText : "未连接")
-                            .font(.system(size: 12, weight: .bold))
+                            .scaledFont(12, weight: .bold)
                             .foregroundStyle(statusColor)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 4)
@@ -181,16 +181,16 @@ struct WaterCoolerDetailView: View {
                                 .fill((outputPct ?? 0) > 0 ? Theme.green : Theme.orange)
                                 .frame(width: 7, height: 7)
                             Text("当前输出")
-                                .font(.system(size: 12, weight: .semibold))
+                                .scaledFont(12, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
                             Text(outputPct.map { "\($0)" } ?? "--")
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .scaledFont(28, weight: .bold, design: .rounded)
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.label)
                             Text("%")
-                                .font(.system(size: 14, weight: .semibold))
+                                .scaledFont(14, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                         }
                     }
@@ -204,7 +204,7 @@ struct WaterCoolerDetailView: View {
                     VStack(alignment: .trailing, spacing: 4) {
                         HStack(spacing: 5) {
                             Text("平均转速")
-                                .font(.system(size: 12, weight: .semibold))
+                                .scaledFont(12, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                             Circle()
                                 .fill((rpm ?? 0) > 0 ? PolarisDeviceStyle.waterCoolerTint : Theme.orange)
@@ -212,11 +212,11 @@ struct WaterCoolerDetailView: View {
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(rpm.map { "\($0)" } ?? "--")
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .scaledFont(28, weight: .bold, design: .rounded)
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.label)
                             Text("RPM")
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .scaledFont(13, weight: .semibold, design: .rounded)
                                 .foregroundStyle(Theme.secondary)
                         }
                     }
@@ -270,7 +270,7 @@ struct WaterCoolerDetailView: View {
                             .frame(height: 56)
 
                             Text(mode.title)
-                                .font(.system(size: 11.5, weight: active ? .bold : .medium))
+                                .scaledFont(11.5, weight: active ? .bold : .medium)
                                 .foregroundStyle(active ? Theme.orange : Theme.secondary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
@@ -290,11 +290,11 @@ struct WaterCoolerDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Label("定速目标输出", systemImage: "fanblades.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     Text("\(Int(fixedSpeedDraft.rounded()))%")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .scaledFont(15, weight: .bold, design: .rounded)
                         .monospacedDigit()
                         .foregroundStyle(PolarisDeviceStyle.waterCoolerTint)
                 }
@@ -322,7 +322,7 @@ struct WaterCoolerDetailView: View {
                             Task { await store.setFixedSpeed(pct) }
                         } label: {
                             Text(pct == 0 ? "停止" : "\(pct)%")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .scaledFont(12, weight: .semibold, design: .rounded)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 32)
                                 .foregroundStyle(selected ? .white : Theme.label)
@@ -355,11 +355,11 @@ struct WaterCoolerDetailView: View {
     private func paramTile(_ title: String, _ value: String, _ tint: Color) -> some View {
         VStack(spacing: 4) {
             Text(value)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .scaledFont(15, weight: .bold, design: .rounded)
                 .monospacedDigit()
                 .foregroundStyle(tint)
             Text(title)
-                .font(.system(size: 10.5, weight: .medium))
+                .scaledFont(10.5, weight: .medium)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -384,7 +384,7 @@ struct WaterCoolerDetailView: View {
                                     .foregroundStyle(Theme.secondary)
                                 Spacer()
                                 Text("\(store.ratedMaxRPM) RPM")
-                                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                                    .scaledFont(14, weight: .bold, design: .rounded)
                                     .monospacedDigit()
                                     .foregroundStyle(PolarisDeviceStyle.waterCoolerTint)
                             }
@@ -394,7 +394,7 @@ struct WaterCoolerDetailView: View {
                                     .foregroundStyle(Theme.tertiary)
                             }
                             Text("潘驴水冷 BLE 实时轮询仅上报温度与输出百分比，平均转速按「当前输出% × 满速额定 RPM」实时换算。")
-                                .font(.system(size: 11))
+                                .scaledFont(11)
                                 .foregroundStyle(Theme.tertiary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -420,7 +420,7 @@ struct WaterCoolerDetailView: View {
                                     }
                                 } label: {
                                     Label("导出 .txt", systemImage: "square.and.arrow.up")
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .scaledFont(13, weight: .semibold)
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 38)
                                         .foregroundStyle(.white)
@@ -434,7 +434,7 @@ struct WaterCoolerDetailView: View {
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copyToast = false }
                                 } label: {
                                     Label("复制日志", systemImage: "doc.on.doc")
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .scaledFont(13, weight: .semibold)
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 38)
                                         .foregroundStyle(Theme.label)
@@ -447,7 +447,7 @@ struct WaterCoolerDetailView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     ForEach(Array(store.entries.suffix(20).reversed())) { entry in
                                         Text(entry.formattedLine)
-                                            .font(.system(size: 10, design: .monospaced))
+                                            .scaledFont(10, design: .monospaced)
                                             .foregroundStyle(Theme.secondary)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                     }
@@ -488,7 +488,7 @@ struct WaterCoolerDetailView: View {
 
     private func toastPill(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13, weight: .semibold))
+            .scaledFont(13, weight: .semibold)
             .foregroundStyle(.white)
             .padding(.horizontal, 16)
             .padding(.vertical, 9)

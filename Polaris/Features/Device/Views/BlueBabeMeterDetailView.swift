@@ -89,7 +89,7 @@ struct BlueBabeMeterDetailView: View {
         .overlay(alignment: .bottom) {
             if !toast.isEmpty {
                 Text(toast)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
@@ -110,7 +110,7 @@ struct BlueBabeMeterDetailView: View {
     private var headerRow: some View {
         HStack(alignment: .center, spacing: 12) {
             Text(ble.connectedDevice(for: .meterBlueBabe)?.displayName ?? "蓝宝计量模块")
-                .font(.system(size: 24, weight: .bold))
+                .scaledFont(24, weight: .bold)
                 .foregroundStyle(Theme.label)
                 .lineLimit(1)
             Spacer(minLength: 8)
@@ -131,19 +131,19 @@ struct BlueBabeMeterDetailView: View {
                     .foregroundStyle(statusColor)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(statusText)
-                        .font(.system(size: 13, weight: .bold))
+                        .scaledFont(13, weight: .bold)
                         .foregroundStyle(Theme.label)
                     if let error = store.lastError {
                         Text(error)
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.red)
                     } else if let snap = store.snapshot, !connected {
                         Text("数据缓存于 \(snap.updatedAt.formatted(date: .omitted, time: .shortened))")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.secondary)
                     } else {
                         Text(connected ? "每 0.4s 轮询表1实时数据" : "连接设备后开始读取 BMS 数据")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.secondary)
                     }
                 }
@@ -193,19 +193,19 @@ struct BlueBabeMeterDetailView: View {
                         if let soc {
                             HStack(alignment: .firstTextBaseline, spacing: 2) {
                                 Text(String(format: "%.0f", soc))
-                                    .font(.system(size: 46, weight: .bold, design: .rounded))
+                                    .scaledFont(46, weight: .bold, design: .rounded)
                                     .foregroundStyle(Theme.label)
                                 Text("%")
-                                    .font(.system(size: 22, weight: .bold))
+                                    .scaledFont(22, weight: .bold)
                                     .foregroundStyle(Theme.label)
                             }
                         } else {
                             Text("--")
-                                .font(.system(size: 44, weight: .bold, design: .rounded))
+                                .scaledFont(44, weight: .bold, design: .rounded)
                                 .foregroundStyle(Theme.label)
                         }
                         Text(connected ? "电池状态：\(status)" : "未连接")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                     }
                 }
@@ -249,17 +249,17 @@ struct BlueBabeMeterDetailView: View {
     private func infoCell(_ label: String, _ value: String, _ unit: String?) -> some View {
         VStack(spacing: 4) {
             Text(label)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .scaledFont(16, weight: .semibold, design: .rounded)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if let unit {
                     Text(unit)
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -273,7 +273,7 @@ struct BlueBabeMeterDetailView: View {
         AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("实时数据")
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.label)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                     metric("总电压", t1?.totalVoltage.map { String(format: "%.2f", $0) }, "V")
@@ -299,18 +299,18 @@ struct BlueBabeMeterDetailView: View {
     private func metric(_ label: String, _ value: String?, _ unit: String?) -> some View {
         HStack(spacing: 8) {
             Text(label)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
             Spacer(minLength: 4)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value ?? "--")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .scaledFont(14, weight: .semibold, design: .rounded)
                     .foregroundStyle(value == nil ? Theme.tertiary : Theme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if let unit, value != nil {
                     Text(unit)
-                        .font(.system(size: 10))
+                        .scaledFont(10)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -327,12 +327,12 @@ struct BlueBabeMeterDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("电池信息")
-                        .font(.system(size: 14, weight: .bold))
+                        .scaledFont(14, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     if connected, t2 == nil {
                         Text("读取中…")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.secondary)
                     }
                 }
@@ -360,12 +360,12 @@ struct BlueBabeMeterDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("设备信息")
-                        .font(.system(size: 14, weight: .bold))
+                        .scaledFont(14, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     if connected, t2 == nil {
                         Text("读取中…")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.secondary)
                     }
                 }
@@ -386,18 +386,18 @@ struct BlueBabeMeterDetailView: View {
     private func infoRow(_ label: String, _ value: String?, unit: String? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
             Spacer(minLength: 8)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value ?? "--")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(value == nil ? Theme.tertiary : Theme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 if let unit, value != nil {
                     Text(unit)
-                        .font(.system(size: 10))
+                        .scaledFont(10)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -408,11 +408,11 @@ struct BlueBabeMeterDetailView: View {
         AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("通信日志")
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.label)
                 ForEach(Array(store.logs.suffix(12).enumerated()), id: \.offset) { _, line in
                     Text(line)
-                        .font(.system(size: 11, design: .monospaced))
+                        .scaledFont(11, design: .monospaced)
                         .foregroundStyle(Theme.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -429,7 +429,7 @@ struct BlueBabeMeterDetailView: View {
                     AppleCard(padding: 14) {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("校准")
-                                .font(.system(size: 14, weight: .bold))
+                                .scaledFont(14, weight: .bold)
                                 .foregroundStyle(Theme.label)
                             settingButton("电压校准", subtitle: "校准电量计采集的当前电池总电压") {
                                 showVoltageInput = true
@@ -445,7 +445,7 @@ struct BlueBabeMeterDetailView: View {
                     AppleCard(padding: 14) {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("能量记录")
-                                .font(.system(size: 14, weight: .bold))
+                                .scaledFont(14, weight: .bold)
                                 .foregroundStyle(Theme.label)
                             settingButton("清除充电能量记录", subtitle: "不可恢复，谨慎操作") {
                                 Task { toast = await store.clearEnergyRecord(charge: true) }
@@ -458,7 +458,7 @@ struct BlueBabeMeterDetailView: View {
                     AppleCard(padding: 14) {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("设备")
-                                .font(.system(size: 14, weight: .bold))
+                                .scaledFont(14, weight: .bold)
                                 .foregroundStyle(Theme.label)
                             settingButton("设备重启", subtitle: "重启后需重新连接", tint: Theme.red) {
                                 Task { toast = await store.restartDevice() }
@@ -484,10 +484,10 @@ struct BlueBabeMeterDetailView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                         .foregroundStyle(tint)
                     Text(subtitle)
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.secondary)
                 }
                 Spacer()
@@ -507,20 +507,20 @@ struct BlueBabeMeterDetailView: View {
         NavigationStack {
             VStack(spacing: 16) {
                 Text("输入设备的 6 位数字匹配码（出厂默认 666666）。连接后设备会主动推送匹配码首包并自动捕获覆盖")
-                    .font(.system(size: 13))
+                    .scaledFont(13)
                     .foregroundStyle(Theme.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
                 TextField("666666", text: $matchCodeInput)
                     .keyboardType(.numberPad)
-                    .font(.system(size: 22, weight: .bold, design: .monospaced))
+                    .scaledFont(22, weight: .bold, design: .monospaced)
                     .multilineTextAlignment(.center)
                     .padding(12)
                     .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .padding(.horizontal, 24)
                 if !connected {
                     Text("设备未连接时修改将在下次连接生效")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
                 Spacer()

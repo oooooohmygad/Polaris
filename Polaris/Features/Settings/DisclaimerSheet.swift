@@ -26,7 +26,7 @@ struct DisclaimerSheet: View {
                     }
 
                     Text("最后更新：2026-12-03")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                         .frame(maxWidth: .infinity)
                 }

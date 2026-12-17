@@ -103,7 +103,7 @@ struct SectionHeader: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 13, weight: .semibold))
+            .scaledFont(13, weight: .semibold)
             .foregroundStyle(Theme.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 4)
@@ -228,7 +228,7 @@ struct StatusPill: View {
                 .animation(pulsing ? Motion.breathe : nil, value: breathe)
 
             Text(text)
-                .font(.system(size: 13, weight: .medium))
+                .scaledFont(13, weight: .medium)
                 .foregroundStyle(color)
         }
         .padding(.horizontal, 10)
@@ -246,7 +246,7 @@ struct ToastView: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 14, weight: .semibold))
+            .scaledFont(14, weight: .semibold)
             .foregroundStyle(.white)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
@@ -286,7 +286,7 @@ struct PrimaryButton: View {
                             .font(.system(size: 16, weight: .semibold))
                     }
                     Text(label)
-                        .font(.system(size: 17, weight: .semibold))
+                        .scaledFont(17, weight: .semibold)
                 }
             }
             .foregroundStyle(filled ? AppleProColors.readableInk(on: color, scheme: colorScheme) : color)
@@ -337,7 +337,7 @@ struct SoftBanner: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(tone)
             Text(text)
-                .font(.system(size: 15))
+                .scaledFont(15)
                 .foregroundStyle(Theme.label)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -377,7 +377,7 @@ struct MetricChip: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 20, weight: .regular))
+                    .scaledFont(20, weight: .regular)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -411,7 +411,7 @@ struct GlassTag: View {
                     .font(.system(size: 10, weight: .semibold))
             }
             Text(text)
-                .font(.system(size: 13, weight: .medium))
+                .scaledFont(13, weight: .medium)
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 10)
@@ -588,11 +588,11 @@ struct InfoRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 15))
+                .scaledFont(15)
                 .foregroundStyle(Theme.secondary)
             Spacer(minLength: 8)
             Text(value)
-                .font(.system(size: 15, weight: .medium, design: mono ? .monospaced : .default))
+                .scaledFont(15, weight: .medium, design: mono ? .monospaced : .default)
                 .foregroundStyle(valueColor)
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
@@ -633,7 +633,7 @@ struct SheetHeader<Trailing: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.system(size: 13))
+                            .scaledFont(13)
                             .foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }

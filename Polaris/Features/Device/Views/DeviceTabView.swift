@@ -671,18 +671,18 @@ struct DeviceTabView: View {
         VStack(spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .scaledFont(16, weight: .bold, design: .rounded)
                     .foregroundStyle(color)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if !unit.isEmpty {
                     Text(unit)
-                        .font(.system(size: 11, weight: .semibold))
+                        .scaledFont(11, weight: .semibold)
                         .foregroundStyle(Theme.secondary)
                 }
             }
             Text(label)
-                .font(.system(size: 10.5))
+                .scaledFont(10.5)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity)
@@ -712,11 +712,11 @@ struct DeviceTabView: View {
         return AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("连接记忆")
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.label)
                 if saved.isEmpty && controllerName == nil {
                     Text("暂无记忆。连接过设备后会按类型记住，后续靠近车机自动回连。")
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.secondary)
                 }
                 ForEach(DeviceKind.allCases) { kind in
@@ -760,10 +760,10 @@ struct DeviceTabView: View {
                 .frame(width: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 Text(name)
-                    .font(.system(size: 11, design: .monospaced))
+                    .scaledFont(11, design: .monospaced)
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
             }
@@ -771,7 +771,7 @@ struct DeviceTabView: View {
             if let status { StatusPill(text: status.0, color: status.1, pulsing: false) }
             Button(action: onForget) {
                 Text("忘记")
-                    .font(.system(size: 12, weight: .bold))
+                    .scaledFont(12, weight: .bold)
                     .foregroundStyle(Theme.red)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -794,10 +794,10 @@ struct DeviceTabView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("靠近自动回连")
-                                    .font(.system(size: 14, weight: .bold))
+                                    .scaledFont(14, weight: .bold)
                                     .foregroundStyle(Theme.label)
                                 Text("自动守候连接记忆里的全部设备，离开后再靠近车机即可秒连（省电无后台轮询）")
-                                    .font(.system(size: 11))
+                                    .scaledFont(11)
                                     .foregroundStyle(Theme.secondary)
                             }
                             Spacer()
@@ -816,10 +816,10 @@ struct DeviceTabView: View {
                     AppleCard(padding: 14) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("按类型扫描")
-                                .font(.system(size: 14, weight: .bold))
+                                .scaledFont(14, weight: .bold)
                                 .foregroundStyle(Theme.label)
                             Text("点某类设备卡片只扫描该类型；点右上角「扫描设备」扫全部类型，扫描页内也可随时切换类型筛选。")
-                                .font(.system(size: 12))
+                                .scaledFont(12)
                                 .foregroundStyle(Theme.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -846,10 +846,10 @@ struct DeviceTabView: View {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("绑定 POLARIS 智能云盒")
-                            .font(.system(size: 14, weight: .bold))
+                            .scaledFont(14, weight: .bold)
                             .foregroundStyle(Theme.label)
                         Text("已连接的设备将支持 4G 远程数据监测以及调试")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -862,10 +862,10 @@ struct DeviceTabView: View {
                 if polarisCloudBoxEnabled {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("设备号")
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                         TextField("请输入设备号", text: $polarisCloudBoxDeviceNo)
-                            .font(.system(size: 14, design: .monospaced))
+                            .scaledFont(14, design: .monospaced)
                             .foregroundStyle(Theme.label)
                             .padding(.horizontal, 12)
                             .frame(height: 40)
@@ -877,7 +877,7 @@ struct DeviceTabView: View {
                             .textInputAutocapitalization(.never)
                             .disabled(true)
                         Text("设备号录入即将开放")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.tertiary)
                     }
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -902,13 +902,13 @@ struct DeviceTabView: View {
                             UIPasteboard.general.string = ble.logs.joined(separator: "\n")
                         } label: {
                             Label("复制全部日志", systemImage: "doc.on.doc")
-                                .font(.system(size: 13, weight: .semibold))
+                                .scaledFont(13, weight: .semibold)
                         }
                         .padding(.bottom, 4)
 
                         ForEach(ble.logs.indices, id: \.self) { index in
                             Text(ble.logs[index])
-                                .font(.system(size: 11, design: .monospaced))
+                                .scaledFont(11, design: .monospaced)
                                 .foregroundStyle(Theme.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }

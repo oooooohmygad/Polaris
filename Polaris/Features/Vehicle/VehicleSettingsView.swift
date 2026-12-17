@@ -53,7 +53,7 @@ struct VehicleSettingsView: View {
                             showToast("设置原始数据已复制，可发给开发者排查")
                         } label: {
                             Label("复制设置原始数据（排查用）", systemImage: "doc.on.doc")
-                                .font(.system(size: 13, weight: .semibold))
+                                .scaledFont(13, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 40)
@@ -72,7 +72,7 @@ struct VehicleSettingsView: View {
                         ProgressView()
                             .scaleEffect(1.15)
                         Text("正在读取车辆设置…")
-                            .font(.system(size: 14, weight: .medium))
+                            .scaledFont(14, weight: .medium)
                             .foregroundStyle(Theme.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -173,7 +173,7 @@ struct VehicleSettingsView: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(label(for: item, options: options))
-                        .font(.system(size: 13, weight: .medium))
+                        .scaledFont(13, weight: .medium)
                         .foregroundStyle(BentoTokens.actionInk)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 9, weight: .bold))
@@ -199,7 +199,7 @@ struct VehicleSettingsView: View {
                 }
             } label: {
                 Text("执行")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(BentoTokens.coloredInk)
                     .padding(.horizontal, 14)
                     .frame(height: 30)

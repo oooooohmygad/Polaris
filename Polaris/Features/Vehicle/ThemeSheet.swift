@@ -108,7 +108,7 @@ struct ThemeSheet: View {
                             .foregroundStyle(Theme.red)
                             .frame(width: 22)
                         Text("清除我的素材")
-                            .font(.system(size: 15))
+                            .scaledFont(15)
                             .foregroundStyle(Theme.red)
                         Spacer(minLength: 0)
                     }
@@ -146,7 +146,7 @@ struct ThemeSheet: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 15, weight: .medium))
+                    .scaledFont(15, weight: .medium)
                     .foregroundStyle(Theme.label)
                 Text(detail)
                     .font(Theme.caption)
@@ -164,7 +164,7 @@ struct ThemeSheet: View {
                     .foregroundStyle(Theme.brand)
             } else {
                 Text("选择")
-                    .font(.system(size: 13, weight: .medium))
+                    .scaledFont(13, weight: .medium)
                     .foregroundStyle(Theme.brand)
             }
         }
@@ -248,7 +248,7 @@ struct ThemeSheet: View {
                 }
 
             Text(name)
-                .font(.system(size: 12, weight: .medium))
+                .scaledFont(12, weight: .medium)
                 .foregroundStyle(selected ? Theme.brand : Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -10,7 +10,7 @@ struct PolarisVehicleSettingsSectionHeader: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(BentoTokens.actionInk)
             Text(title)
-                .font(.system(size: 13, weight: .bold))
+                .scaledFont(13, weight: .bold)
                 .foregroundStyle(Theme.secondary)
             Spacer(minLength: 0)
         }

@@ -43,16 +43,16 @@ struct UpdateEntryCard: View {
                     .frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("版本更新")
-                        .font(.system(size: 17))
+                        .scaledFont(17)
                         .foregroundStyle(Theme.label)
                     Text(subtitle)
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(hasNew ? Theme.green : Theme.secondary)
                 }
                 Spacer(minLength: 4)
                 if hasNew {
                     Text("NEW")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .scaledFont(10, weight: .bold, design: .rounded)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
@@ -237,16 +237,16 @@ struct UpdateSheet: View {
             statusLabel
             // 对外版本号 v1.x 由 ship.py 每次发版自动递增，与构建号一一对应
             Text("当前安装 v\(AppUpdateService.installedVersion)（构建号 \(AppUpdateService.installedBuild)）")
-                .font(.system(size: 13))
+                .scaledFont(13)
                 .foregroundStyle(Theme.secondary)
             if let manifest {
                 Text("最新版本 v\(manifest.version)（构建号 \(manifest.build)）· \(ByteCountFormatter.string(fromByteCount: manifest.size, countStyle: .file))")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(hasNew ? Theme.green : Theme.secondary)
             }
             if let date = manifest?.publishedAt, !date.isEmpty {
                 Text("发布时间：\(prettyReleaseDate(date))")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.tertiary)
             }
         }
@@ -279,7 +279,7 @@ struct UpdateSheet: View {
                 Label("检查失败", systemImage: "exclamationmark.triangle.fill")
             }
         }
-        .font(.system(size: 15, weight: .semibold))
+        .scaledFont(15, weight: .semibold)
         .foregroundStyle(updater.phase.isFailure ? Theme.orange : Theme.brand)
     }
 
@@ -292,7 +292,7 @@ struct UpdateSheet: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.brand)
                     Text("更新说明")
-                        .font(.system(size: 13, weight: .bold))
+                        .scaledFont(13, weight: .bold)
                         .foregroundStyle(Theme.secondary)
                     Spacer(minLength: 0)
                 }
@@ -334,7 +334,7 @@ struct UpdateSheet: View {
                 VStack(spacing: 8) {
                     ProgressView(value: progress)
                     Text("\(ByteCountFormatter.string(fromByteCount: Int64(Double(progress) * Double(currentSize)), countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: currentSize, countStyle: .file))")
-                        .font(.system(size: 12, design: .rounded))
+                        .scaledFont(12, design: .rounded)
                         .monospacedDigit()
                         .foregroundStyle(Theme.secondary)
                 }
@@ -370,7 +370,7 @@ struct UpdateSheet: View {
                 if fileMissingHint {
                     // 下载件落在 tmp/，系统随时可能清理；没了就别弹空白 sheet，明说原因
                     Text("下载文件已被系统清理，点「重新检测」重新下载即可。")
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.red)
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
@@ -380,12 +380,12 @@ struct UpdateSheet: View {
                 }
                 .buttonStyle(UpdateSecondaryStyle())
                 Text("IPA 未签名，请分享给签名工具（爱思助手/SideStore 等）签名安装。")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
             case .failed(let reason):
                 Text(reason)
-                    .font(.system(size: 13))
+                    .scaledFont(13)
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button { Task { await updater.manualCheck() } } label: {
@@ -424,7 +424,7 @@ struct UpdateSheet: View {
         if !updater.history.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("历史版本")
-                    .font(.system(size: 13, weight: .bold))
+                    .scaledFont(13, weight: .bold)
                     .foregroundStyle(Theme.secondary)
                 AppleCard(padding: EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14)) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -444,15 +444,15 @@ struct UpdateSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text("v\(entry.version)")
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .scaledFont(15, weight: .bold, design: .rounded)
                     .foregroundStyle(Theme.label)
                 Text("构建号 \(entry.build)")
-                    .font(.system(size: 12, design: .rounded))
+                    .scaledFont(12, design: .rounded)
                     .monospacedDigit()
                     .foregroundStyle(Theme.secondary)
                 if entry.build == AppUpdateService.installedBuild {
                     Text("当前")
-                        .font(.system(size: 10, weight: .bold))
+                        .scaledFont(10, weight: .bold)
                         .foregroundStyle(Theme.brand)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -460,7 +460,7 @@ struct UpdateSheet: View {
                 }
                 if entry.build == manifest?.build {
                     Text("最新")
-                        .font(.system(size: 10, weight: .bold))
+                        .scaledFont(10, weight: .bold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -469,7 +469,7 @@ struct UpdateSheet: View {
                 Spacer(minLength: 0)
                 if let date = entry.publishedAt, !date.isEmpty {
                     Text(prettyReleaseDate(date))
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -483,10 +483,10 @@ struct UpdateSheet: View {
     private var serverSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("更新源")
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundStyle(Theme.secondary)
             Link("GitHub · Polaris Releases", destination: URL(string: "https://github.com/oooooohmygad/Polaris/releases")!)
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundStyle(Theme.brand)
         }
         .padding(.top, 6)
@@ -509,7 +509,7 @@ extension AppUpdateService.Phase {
 struct UpdatePrimaryStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .bold))
+            .scaledFont(15, weight: .bold)
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .frame(height: 48)
@@ -522,7 +522,7 @@ struct UpdatePrimaryStyle: ButtonStyle {
 struct UpdateSecondaryStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14, weight: .semibold))
+            .scaledFont(14, weight: .semibold)
             .foregroundStyle(Theme.brand)
             .frame(maxWidth: .infinity)
             .frame(height: 44)

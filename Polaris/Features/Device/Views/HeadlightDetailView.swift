@@ -161,7 +161,7 @@ struct HeadlightDetailView: View {
         } else if glbFailed {
             VStack(spacing: 8) {
                 Text("3D 模型不可用")
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundStyle(stageFg)
                 Text("当前车辆未提供 3D 模型，下方为示意视图")
                     .font(Theme.caption)
@@ -184,7 +184,7 @@ struct HeadlightDetailView: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("大灯高度")
-                    .font(.system(size: 18, weight: .semibold))
+                    .scaledFont(18, weight: .semibold)
                     .foregroundStyle(stageFg)
                 Text(model.selectedVehicle?.name ?? "LED大灯")
                     .font(Theme.caption)
@@ -251,11 +251,11 @@ struct HeadlightDetailView: View {
     private var bigPercentText: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text("\(scrubbing ? Int(scrubValue) : current)")
-                .font(.system(size: 44, weight: .semibold, design: .rounded))
+                .scaledFont(44, weight: .semibold, design: .rounded)
                 .foregroundStyle(Theme.label)
                 .contentTransition(.numericText())
             Text("%")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .scaledFont(17, weight: .semibold, design: .rounded)
                 .foregroundStyle(Theme.secondary)
             Text(scrubbing ? "拖动预览" : "当前高度")
                 .font(Theme.caption)
@@ -314,7 +314,7 @@ struct HeadlightDetailView: View {
                 .font(Theme.footnote)
                 .foregroundStyle(Theme.secondary)
             Text("点按直达 · 长按管理")
-                .font(.system(size: 10.5))
+                .scaledFont(10.5)
                 .foregroundStyle(Theme.tertiary)
             Spacer()
             // 新增记忆：以当前滑杆角度保存（点图标才弹命名窗口）
@@ -387,10 +387,10 @@ struct HeadlightDetailView: View {
     private func memoryChipLabel(_ item: HeadlightMemoryItem, selected: Bool) -> some View {
         VStack(spacing: 2) {
             Text(item.name)
-                .font(.system(size: 12, weight: .semibold))
+                .scaledFont(12, weight: .semibold)
                 .lineLimit(1)
             Text("\(item.percent)%")
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .scaledFont(14, weight: .semibold, design: .rounded)
                 .foregroundStyle(Theme.secondary)
         }
         .foregroundStyle(selected ? accent : Theme.label)
@@ -428,7 +428,7 @@ struct HeadlightDetailView: View {
                     memorySavedFeedback()
                 } label: {
                     Text(editingItem == nil ? "保存记忆" : "保存修改")
-                        .font(.system(size: 15, weight: .semibold))
+                        .scaledFont(15, weight: .semibold)
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
@@ -519,7 +519,7 @@ struct HeadlightDetailView: View {
                         copyToPasteboard(all, fallback: "暂无记录")
                     } label: {
                         Label("复制全部日志", systemImage: "doc.on.doc")
-                            .font(.system(size: 14, weight: .semibold))
+                            .scaledFont(14, weight: .semibold)
                             .frame(maxWidth: .infinity)
                             .frame(height: 42)
                             .foregroundStyle(Theme.brand)
@@ -539,7 +539,7 @@ struct HeadlightDetailView: View {
             .overlay(alignment: .bottom) {
                 if copyToast {
                     Text("已复制到剪贴板")
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(13, weight: .semibold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 9)
@@ -586,9 +586,9 @@ struct HeadlightDetailView: View {
                                         } label: {
                                             VStack(spacing: 4) {
                                                 Text(project.name)
-                                                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                                                    .scaledFont(12, weight: selected ? .semibold : .regular)
                                                 Text("\(project.min)–\(project.max)%")
-                                                    .font(.system(size: 10))
+                                                    .scaledFont(10)
                                                     .foregroundStyle(Theme.tertiary)
                                             }
                                             .foregroundStyle(selected ? accent : Theme.label)
@@ -765,11 +765,11 @@ private struct HeadlightBeamView: View {
                 }
 
                 Text("高")
-                    .font(.system(size: 9, design: .monospaced))
+                    .scaledFont(9, design: .monospaced)
                     .foregroundStyle(Theme.tertiary)
                     .position(x: beamEndX - 2, y: beamTop + 2)
                 Text("低")
-                    .font(.system(size: 9, design: .monospaced))
+                    .scaledFont(9, design: .monospaced)
                     .foregroundStyle(Theme.tertiary)
                     .position(x: beamEndX - 2, y: lampY - 4)
             }

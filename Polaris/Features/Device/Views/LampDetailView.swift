@@ -221,12 +221,12 @@ struct LampDetailView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.brand)
                     Text("多灯同步")
-                        .font(.system(size: 15, weight: .bold))
+                        .scaledFont(15, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     if !groupStore.lamps.isEmpty {
                         Text("\(groupStore.readyCount)/\(groupStore.lamps.count) 已同步")
-                            .font(.system(size: 11, weight: .bold))
+                            .scaledFont(11, weight: .bold)
                             .foregroundStyle(groupStore.readyCount == groupStore.lamps.count ? Theme.green : Theme.orange)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
@@ -244,10 +244,10 @@ struct LampDetailView: View {
                                 .foregroundStyle(Theme.brand)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("添加同款灯具")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .scaledFont(13, weight: .semibold)
                                     .foregroundStyle(Theme.brand)
                                 Text("扫描附近的日行灯加入群控，颜色/亮度/模式与主灯同步下发")
-                                    .font(.system(size: 10.5))
+                                    .scaledFont(10.5)
                                     .foregroundStyle(Theme.tertiary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -268,7 +268,7 @@ struct LampDetailView: View {
                         showGroupPicker = true
                     } label: {
                         Label("继续添加", systemImage: "plus.circle.fill")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .frame(maxWidth: .infinity)
                             .frame(height: 38)
                             .foregroundStyle(Theme.brand)
@@ -299,11 +299,11 @@ struct LampDetailView: View {
                 .shadow(color: dotColor.opacity(0.4), radius: 4)
             VStack(alignment: .leading, spacing: 1) {
                 Text(lamp.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                 Text(lamp.error.isEmpty ? lamp.phase.title : "\(lamp.phase.title) · \(lamp.error)")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .scaledFont(10.5, weight: .medium)
                     .foregroundStyle(phaseColor)
                     .lineLimit(1)
             }
@@ -337,7 +337,7 @@ struct LampDetailView: View {
                 VStack(spacing: 10) {
                     if !groupStore.powerReady {
                         Label("蓝牙未就绪，请确认系统蓝牙已开启后重试", systemImage: "antenna.radiowaves.left.and.right.slash")
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                             .frame(maxWidth: .infinity, minHeight: 80)
                     } else if groupStore.candidates.isEmpty {
@@ -345,10 +345,10 @@ struct LampDetailView: View {
                             ProgressView()
                                 .controlSize(.regular)
                             Text("正在扫描附近的日行灯…")
-                                .font(.system(size: 12, weight: .semibold))
+                                .scaledFont(12, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                             Text("只显示速牛产品目录里的灯")
-                                .font(.system(size: 10.5))
+                                .scaledFont(10.5)
                                 .foregroundStyle(Theme.tertiary)
                         }
                         .frame(maxWidth: .infinity, minHeight: 140)
@@ -363,11 +363,11 @@ struct LampDetailView: View {
                                     CircleIconBadge(icon: "lightbulb.fill", color: Theme.brand, size: 38)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(candidate.productName)
-                                            .font(.system(size: 13.5, weight: .semibold))
+                                            .scaledFont(13.5, weight: .semibold)
                                             .foregroundStyle(Theme.label)
                                             .lineLimit(1)
                                         Text("\(candidate.name) · \(candidate.rssi) dBm")
-                                            .font(.system(size: 10.5, weight: .medium))
+                                            .scaledFont(10.5, weight: .medium)
                                             .foregroundStyle(Theme.secondary)
                                             .lineLimit(1)
                                     }
@@ -405,13 +405,13 @@ struct LampDetailView: View {
         VStack(alignment: .leading, spacing: 6) {
             if let auth = store.authStatusText {
                 Label(auth, systemImage: "lock.shield.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(Theme.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let hint = store.unconfirmedHint {
                 Label(hint, systemImage: "questionmark.circle.fill")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -430,7 +430,7 @@ struct LampDetailView: View {
                     sectionHeader("颜色调节", icon: "paintpalette.fill", color: Theme.brand)
                     Spacer()
                     Text("#\(hexText)")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .scaledFont(12, weight: .bold, design: .monospaced)
                         .foregroundStyle(Theme.label)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -455,7 +455,7 @@ struct LampDetailView: View {
                                     )
                                     .shadow(color: currentColor.opacity(0.5), radius: 8)
                                 Text("本机选择")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .scaledFont(10, weight: .semibold)
                                     .foregroundStyle(Theme.secondary)
                             }
                             VStack(spacing: 4) {
@@ -467,14 +467,14 @@ struct LampDetailView: View {
                                             .strokeBorder(Theme.separator.opacity(0.6), lineWidth: 2)
                                     )
                                 Text(store.echoSource ?? "设备回显")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .scaledFont(10, weight: .semibold)
                                     .foregroundStyle(store.deviceColor == nil ? Theme.tertiary : Theme.secondary)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
                             }
                         }
                         Text(saturation < 0.06 ? "白色" : "R\(rgb.r) G\(rgb.g) B\(rgb.b)")
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .scaledFont(10, weight: .semibold, design: .monospaced)
                             .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -595,19 +595,19 @@ struct LampDetailView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     Text(title)
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(13, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Spacer(minLength: 8)
                     if let deviceValue {
                         Text("设备 \(deviceValue)")
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .scaledFont(11, weight: .bold, design: .rounded)
                             .foregroundStyle(Theme.green)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(Theme.green.opacity(0.10), in: Capsule())
                     }
                     Text("\(Int(value.wrappedValue * 255))")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .scaledFont(15, weight: .bold, design: .rounded)
                         .foregroundStyle(Theme.label)
                         .monospacedDigit()
                         .frame(width: 40, alignment: .trailing)
@@ -649,7 +649,7 @@ struct LampDetailView: View {
                     Spacer()
                     if !store.libraryModes.isEmpty {
                         Text("\(store.libraryModes.count) 个")
-                            .font(.system(size: 11, weight: .bold))
+                            .scaledFont(11, weight: .bold)
                             .foregroundStyle(Theme.brand)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
@@ -659,7 +659,7 @@ struct LampDetailView: View {
 
                 if let product = store.catalogProductName {
                     Text("产品「\(product)」的专属模式，点按即下发。")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.secondary)
                 }
 
@@ -682,10 +682,10 @@ struct LampDetailView: View {
                                     HStack(spacing: 5) {
                                         Text(group.title)
                                         Text("\(group.modes.count)")
-                                            .font(.system(size: 10, weight: .heavy))
+                                            .scaledFont(10, weight: .heavy)
                                             .opacity(0.75)
                                     }
-                                    .font(.system(size: 12.5, weight: .bold))
+                                    .scaledFont(12.5, weight: .bold)
                                     .foregroundStyle(selected ? Color.white : Theme.label)
                                     .padding(.horizontal, 13)
                                     .padding(.vertical, 7)
@@ -737,7 +737,7 @@ struct LampDetailView: View {
                 LampModePreviewChip(visual: mode.visual)
                     .frame(height: 16)
                 Text(mode.displayName)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .scaledFont(10.5, weight: .semibold)
                     .foregroundStyle(selected ? Theme.brand : Theme.label)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -765,7 +765,7 @@ struct LampDetailView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(store.lastError.isEmpty ? Theme.green : Theme.red)
             Text(statusText)
-                .font(.system(size: 12, weight: .semibold))
+                .scaledFont(12, weight: .semibold)
                 .foregroundStyle(store.lastError.isEmpty ? Theme.secondary : Theme.red)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -863,7 +863,7 @@ struct LampDetailView: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copyToast = false }
                     } label: {
                         Label("复制通信日志", systemImage: "doc.on.doc")
-                            .font(.system(size: 14, weight: .semibold))
+                            .scaledFont(14, weight: .semibold)
                             .frame(maxWidth: .infinity)
                             .frame(height: 42)
                             .foregroundStyle(Theme.brand)
@@ -883,7 +883,7 @@ struct LampDetailView: View {
             .overlay(alignment: .bottom) {
                 if copyToast {
                     Text("已复制到剪贴板")
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(13, weight: .semibold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 9)
@@ -902,7 +902,7 @@ struct LampDetailView: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(color)
             Text(title)
-                .font(.system(size: 15, weight: .bold))
+                .scaledFont(15, weight: .bold)
                 .foregroundStyle(Theme.label)
         }
     }

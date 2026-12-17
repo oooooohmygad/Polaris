@@ -68,7 +68,7 @@ struct SigninPanel: View {
     private var statusBadge: some View {
         let signed = store.signedToday
         return Text(signed ? "已签" : "未签")
-            .font(.system(size: 11, weight: .bold))
+            .scaledFont(11, weight: .bold)
             .foregroundStyle(signed ? Theme.green : Theme.orange)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
@@ -80,7 +80,7 @@ struct SigninPanel: View {
     private var communityBadge: some View {
         let done = store.communityDone
         return Text(done ? "社区完成" : "社区未完成")
-            .font(.system(size: 11, weight: .bold))
+            .scaledFont(11, weight: .bold)
             .foregroundStyle(done ? Theme.green : Theme.orange)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
@@ -174,21 +174,21 @@ struct SigninDetailSheet: View {
                         )
                         VStack(spacing: 0) {
                             Text("\(untilBox)")
-                                .font(.system(size: 26, weight: .bold, design: .rounded))
+                                .scaledFont(26, weight: .bold, design: .rounded)
                                 .foregroundStyle(untilBox == 0 ? Theme.orange : Theme.label)
                                 .monospacedDigit()
                             Text(untilBox == 0 ? "可抽" : "天")
-                                .font(.system(size: 11, weight: .semibold))
+                                .scaledFont(11, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                         }
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text(untilBox == 0 ? "盲盒已就绪" : "距下一轮盲盒")
-                            .font(.system(size: 15, weight: .semibold))
+                            .scaledFont(15, weight: .semibold)
                             .foregroundStyle(Theme.label)
                         Text("连续签到 30 天一轮，本轮已走 \(cycleDay) 天")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if store.signedToday {
@@ -212,11 +212,11 @@ struct SigninDetailSheet: View {
 
                 HStack {
                     Text("本轮进度")
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(11, weight: .medium)
                         .foregroundStyle(Theme.tertiary)
                     Spacer()
                     Text("\(cycleDay) / 30")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .scaledFont(11, weight: .semibold, design: .rounded)
                         .foregroundStyle(Theme.secondary)
                         .monospacedDigit()
                 }
@@ -231,7 +231,7 @@ struct SigninDetailSheet: View {
 
                 if let last = info?.lastTime, !last.isEmpty {
                     Text("最近签到 \(last)")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                         .frame(maxWidth: .infinity)
                 }
@@ -242,11 +242,11 @@ struct SigninDetailSheet: View {
     private func metric(_ value: String, _ label: String, accent: Bool = false) -> some View {
         VStack(spacing: 4) {
             Text(value)
-                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .scaledFont(20, weight: .bold, design: .rounded)
                 .foregroundStyle(accent ? Theme.brand : Theme.label)
                 .monospacedDigit()
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .scaledFont(11, weight: .medium)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -264,7 +264,7 @@ struct SigninDetailSheet: View {
                     Text(store.signedToday
                          ? "今日已签"
                          : (store.signingIn ? "签到中…" : "立即签到 +\(info?.todayRuleScore ?? 0)"))
-                        .font(.system(size: 14, weight: .bold))
+                        .scaledFont(14, weight: .bold)
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
@@ -283,7 +283,7 @@ struct SigninDetailSheet: View {
                 HStack(spacing: 6) {
                     if store.communityRunning { ProgressView().tint(Theme.brand) }
                     Text(store.communityDone ? "社区已完成" : (store.communityRunning ? "执行中…" : "社区 +3"))
-                        .font(.system(size: 14, weight: .bold))
+                        .scaledFont(14, weight: .bold)
                 }
                 .foregroundStyle(store.communityDone ? Theme.tertiary : Theme.brand)
                 .frame(maxWidth: .infinity)
@@ -309,11 +309,11 @@ struct SigninDetailSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Text("7 天积分循环")
-                        .font(.system(size: 15, weight: .semibold))
+                        .scaledFont(15, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     Text("当天高亮")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
 
@@ -331,12 +331,12 @@ struct SigninDetailSheet: View {
                                         .foregroundStyle(.white)
                                 } else {
                                     Text("+\(rule.score)")
-                                        .font(.system(size: 12, weight: .bold))
+                                        .scaledFont(12, weight: .bold)
                                         .foregroundStyle(current ? Color.white : Theme.label)
                                 }
                             }
                             Text("D\(rule.days)")
-                                .font(.system(size: 10, weight: .semibold))
+                                .scaledFont(10, weight: .semibold)
                                 .foregroundStyle(current ? Theme.brand : Theme.secondary)
                         }
                         .frame(maxWidth: .infinity)
@@ -360,11 +360,11 @@ struct SigninDetailSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("盲盒奖励")
-                    .font(.system(size: 16, weight: .bold))
+                    .scaledFont(16, weight: .bold)
                     .foregroundStyle(Theme.label)
                 Spacer()
                 Text("连签 30 天可得 · \(store.prizes.count) 个")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.tertiary)
             }
             .padding(.horizontal, 4)
@@ -382,10 +382,10 @@ struct SigninDetailSheet: View {
                             .font(.system(size: 26, weight: .semibold))
                             .foregroundStyle(Theme.tertiary)
                         Text("暂无盲盒奖励")
-                            .font(.system(size: 15, weight: .semibold))
+                            .scaledFont(15, weight: .semibold)
                             .foregroundStyle(Theme.label)
                         Text("连续签到 30 天可获得盲盒奖品")
-                            .font(.system(size: 13))
+                            .scaledFont(13)
                             .foregroundStyle(Theme.secondary)
                     }
                     .frame(maxWidth: .infinity)
@@ -401,7 +401,7 @@ struct SigninDetailSheet: View {
                     }
                 }
                 Text("以上是全部奖励")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.tertiary)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 4)
@@ -426,7 +426,7 @@ struct SigninDetailSheet: View {
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(Theme.brand.opacity(0.7))
                         Text("盲盒")
-                            .font(.system(size: 10, weight: .semibold))
+                            .scaledFont(10, weight: .semibold)
                             .foregroundStyle(Theme.tertiary)
                     }
                 }
@@ -440,13 +440,13 @@ struct SigninDetailSheet: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(prize.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 if !prize.createDate.isEmpty {
                     Text(prize.createDate)
-                        .font(.system(size: 10))
+                        .scaledFont(10)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -463,7 +463,7 @@ struct SigninDetailSheet: View {
 
     private func prizeStatusBadge(_ prize: SigninPrize) -> some View {
         Text(prize.distributed ? "已发放" : "已获取")
-            .font(.system(size: 9, weight: .bold))
+            .scaledFont(9, weight: .bold)
             .foregroundStyle(prize.distributed ? Theme.green : Theme.orange)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
@@ -495,7 +495,7 @@ struct SigninSettingsSheet: View {
                     autoCard
                     contentCard
                     Text("开启后，打开 App 或刷新页面时若今日未完成，会自动补签并执行社区任务（发帖 → 点赞 → 分享 → 删帖）；小组件刷新也会自动补签。以上均通过非官方接口完成。")
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -553,10 +553,10 @@ struct SigninSettingsSheet: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("自动签到与社区任务")
-                        .font(.system(size: 17))
+                        .scaledFont(17)
                         .foregroundStyle(Theme.label)
                     Text(autoOn ? "已开启：补签 + 社区全自动" : "已关闭：全部手动操作")
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.secondary)
                 }
 
@@ -579,16 +579,16 @@ struct SigninSettingsSheet: View {
                         .frame(width: 28, height: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("社区帖子内容")
-                            .font(.system(size: 17))
+                            .scaledFont(17)
                             .foregroundStyle(Theme.label)
                         Text("社区任务用这条内容发帖，发完即删，只拿积分")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundStyle(Theme.secondary)
                     }
                 }
 
                 TextEditor(text: $draft)
-                    .font(.system(size: 15))
+                    .scaledFont(15)
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 96)
                     .padding(10)
@@ -602,7 +602,7 @@ struct SigninSettingsSheet: View {
                         saveContent()
                     } label: {
                         Text("保存")
-                            .font(.system(size: 15, weight: .semibold))
+                            .scaledFont(15, weight: .semibold)
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .frame(height: 42)
@@ -619,7 +619,7 @@ struct SigninSettingsSheet: View {
                         showToast("已恢复默认文案")
                     } label: {
                         Text("恢复默认")
-                            .font(.system(size: 15, weight: .semibold))
+                            .scaledFont(15, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                             .frame(maxWidth: .infinity)
                             .frame(height: 42)
@@ -632,7 +632,7 @@ struct SigninSettingsSheet: View {
                 }
 
                 Text("默认：\(CommunityTask.defaultPostContent)")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.tertiary)
             }
         }

@@ -102,17 +102,17 @@ struct TrackMapView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(vehicle.name)
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.label)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(placeText)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .scaledFont(11.5, weight: .medium)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(reportText)
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -123,7 +123,7 @@ struct TrackMapView: View {
                 Image(systemName: vehicle.isLocked ? "lock.fill" : "lock.open.fill")
                     .font(.system(size: 9, weight: .bold))
                 Text(vehicle.isLocked ? "已上锁" : "未上锁")
-                    .font(.system(size: 11, weight: .bold))
+                    .scaledFont(11, weight: .bold)
             }
             .foregroundStyle(vehicle.isLocked ? Theme.brand : Theme.orange)
             .padding(.horizontal, 9)
@@ -149,10 +149,10 @@ struct TrackMapView: View {
                 .font(.system(size: 26, weight: .medium))
                 .foregroundStyle(Theme.tertiary)
             Text("车辆未上报位置")
-                .font(.system(size: 14, weight: .bold))
+                .scaledFont(14, weight: .bold)
                 .foregroundStyle(Theme.label)
             Text("车辆联网后会自动更新")
-                .font(.system(size: 12, weight: .medium))
+                .scaledFont(12, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
         }
         .padding(.horizontal, 26)

@@ -575,7 +575,7 @@ struct VehicleView: View {
         Group {
             if let date = model.lastUpdatedAt {
                 Text("更新于 " + Self.timeFormatter.string(from: date))
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.tertiary)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 2)
@@ -713,7 +713,7 @@ struct VehicleView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12, weight: .semibold))
                     Text("重新加载")
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 20)

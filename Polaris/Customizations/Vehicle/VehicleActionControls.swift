@@ -74,7 +74,7 @@ struct PolarisVehiclePowerButton: View {
                         .foregroundStyle(foreground)
                         .lineLimit(1)
                     Text(online ? (locked ? "车辆已关机" : "车辆已开机") : "离线 · 指令将排队")
-                        .font(.system(size: 10, weight: .semibold))
+                        .scaledFont(10, weight: .semibold)
                         .foregroundStyle(foreground.opacity(0.85))
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)

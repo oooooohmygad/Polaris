@@ -38,10 +38,10 @@ struct DashboardWallpaperSheet: View {
                                 .foregroundStyle(Theme.brand)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("制作壁纸")
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .scaledFont(15, weight: .semibold)
                                     .foregroundStyle(Theme.label)
                                 Text("选图后先预览仪表轮廓再上传")
-                                    .font(.system(size: 11))
+                                    .scaledFont(11)
                                     .foregroundStyle(Theme.tertiary)
                             }
                             Spacer()
@@ -61,14 +61,14 @@ struct DashboardWallpaperSheet: View {
 
                     HStack {
                         Text("云端壁纸")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                         Spacer()
                         if loading {
                             ProgressView().scaleEffect(0.7)
                         } else {
                             Text("\(items.count)")
-                                .font(.system(size: 12, weight: .medium))
+                                .scaledFont(12, weight: .medium)
                                 .foregroundStyle(Theme.tertiary)
                         }
                     }
@@ -140,7 +140,7 @@ struct DashboardWallpaperSheet: View {
                     )
                     if item.isLive {
                         Text("使用中")
-                            .font(.system(size: 10, weight: .bold))
+                            .scaledFont(10, weight: .bold)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
@@ -161,11 +161,11 @@ struct DashboardWallpaperSheet: View {
                 )
 
                 Text(item.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(item.isLive ? "仪表使用中" : "云端已保存")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(item.isLive ? Theme.green : Theme.tertiary)
             }
             .padding(10)
@@ -209,7 +209,7 @@ struct DashboardWallpaperSheet: View {
                         HStack {
                             if uploading { ProgressView().tint(.white) }
                             Text(uploading ? "上传中…" : "确认上传")
-                                .font(.system(size: 16, weight: .semibold))
+                                .scaledFont(16, weight: .semibold)
                         }
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
@@ -275,7 +275,7 @@ struct DashboardWallpaperSheet: View {
                                 Image(systemName: "trash")
                             }
                             Text("删除此壁纸")
-                                .font(.system(size: 16, weight: .semibold))
+                                .scaledFont(16, weight: .semibold)
                         }
                         .foregroundStyle(Theme.red)
                         .frame(maxWidth: .infinity)
@@ -299,7 +299,7 @@ struct DashboardWallpaperSheet: View {
         content()
             .overlay(alignment: .topLeading) {
                 Text(title)
-                    .font(.system(size: 11, weight: .bold))
+                    .scaledFont(11, weight: .bold)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)

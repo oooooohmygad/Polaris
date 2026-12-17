@@ -410,7 +410,7 @@ struct MirrorView: View {
                                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundStyle(Theme.label)
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
@@ -606,7 +606,7 @@ struct MirrorView: View {
                             .font(Theme.headline)
                             .foregroundStyle(Theme.label)
                         Text(launchSubtitle)
-                            .font(.system(size: 12.5, weight: .medium))
+                            .scaledFont(12.5, weight: .medium)
                             .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
                             .frame(height: 16, alignment: .leading)
@@ -621,7 +621,7 @@ struct MirrorView: View {
 
                 if !controller.hasVideo, !controller.phase.isRunning, !store.resolvedSSID.isEmpty {
                     Text("将使用「\(store.resolvedSSID)」")
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(12, weight: .medium)
                         .foregroundStyle(Theme.tertiary)
                 }
 
@@ -644,7 +644,7 @@ struct MirrorView: View {
                         controller.retryBootstrap()
                     } label: {
                         Label("重试本机 CarPlay", systemImage: "arrow.clockwise")
-                            .font(.system(size: 14, weight: .semibold))
+                            .scaledFont(14, weight: .semibold)
                             .foregroundStyle(Theme.brand)
                             .frame(maxWidth: .infinity)
                             .frame(height: 40)
@@ -725,7 +725,7 @@ struct MirrorView: View {
     private var dashboardCastRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("投到极核仪表", isOn: $store.castToZeeho)
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundStyle(Theme.label)
                 .tint(BentoTokens.accentFill)
                 .onChange(of: store.castToZeeho) { _, value in
@@ -735,7 +735,7 @@ struct MirrorView: View {
             if store.castToZeeho {
             HStack(spacing: 8) {
                 Text(controller.zeehoStatus == "未启用" ? "启动后连仪表" : controller.zeehoStatus)
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(12, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
                 Spacer(minLength: 0)
                 if controller.phase.isRunning,

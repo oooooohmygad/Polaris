@@ -72,7 +72,7 @@ struct ZxMeterDetailView: View {
                     }
                     if let error = store.lastError {
                         Text(error)
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.red)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -111,19 +111,19 @@ struct ZxMeterDetailView: View {
                         if let soc {
                             HStack(alignment: .firstTextBaseline, spacing: 2) {
                                 Text("\(Int(soc))")
-                                    .font(.system(size: 46, weight: .bold, design: .rounded))
+                                    .scaledFont(46, weight: .bold, design: .rounded)
                                     .foregroundStyle(Theme.label)
                                 Text("%")
-                                    .font(.system(size: 22, weight: .bold))
+                                    .scaledFont(22, weight: .bold)
                                     .foregroundStyle(Theme.label)
                             }
                         } else {
                             Text("--")
-                                .font(.system(size: 44, weight: .bold, design: .rounded))
+                                .scaledFont(44, weight: .bold, design: .rounded)
                                 .foregroundStyle(Theme.label)
                         }
                         Text(connected ? (snap?.isCharging == true ? "充电中" : "未充电状态") : "未连接")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                     }
                 }
@@ -166,17 +166,17 @@ struct ZxMeterDetailView: View {
         let finalUnit = unit ?? fallback
         return VStack(spacing: 4) {
             Text(label)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value ?? "--")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .scaledFont(16, weight: .semibold, design: .rounded)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if let finalUnit, value != nil {
                     Text(finalUnit)
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -194,7 +194,7 @@ struct ZxMeterDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Text("BMS 数据")
-                        .font(.system(size: 14, weight: .bold))
+                        .scaledFont(14, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     mosPill("充电 MOS", on: b.chargeMosOn)
@@ -221,7 +221,7 @@ struct ZxMeterDetailView: View {
                 if !b.cellVoltages.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("单体电压")
-                            .font(.system(size: 14, weight: .bold))
+                            .scaledFont(14, weight: .bold)
                             .foregroundStyle(Theme.label)
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                             ForEach(Array(b.cellVoltages.enumerated()), id: \.offset) { index, volt in
@@ -238,7 +238,7 @@ struct ZxMeterDetailView: View {
         HStack(spacing: 4) {
             Circle().fill(on ? Theme.green : Theme.secondary).frame(width: 6, height: 6)
             Text("\(label) \(on ? "打开" : "关闭")")
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(on ? Theme.green : Theme.secondary)
         }
     }
@@ -246,17 +246,17 @@ struct ZxMeterDetailView: View {
     private func statCell(_ label: String, _ value: String?, _ unit: String?) -> some View {
         VStack(spacing: 4) {
             Text(label)
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundStyle(Theme.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value ?? "--")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .scaledFont(14, weight: .semibold, design: .rounded)
                     .foregroundStyle(value == nil ? Theme.tertiary : Theme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 if let unit, value != nil {
                     Text(unit)
-                        .font(.system(size: 10))
+                        .scaledFont(10)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -269,11 +269,11 @@ struct ZxMeterDetailView: View {
     private func tempCell(_ label: String, _ value: Int) -> some View {
         HStack {
             Text(label)
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundStyle(Theme.secondary)
             Spacer()
             Text("\(value)°C")
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .scaledFont(13, weight: .semibold, design: .rounded)
                 .foregroundStyle(Theme.label)
         }
         .padding(.horizontal, 10)
@@ -287,12 +287,12 @@ struct ZxMeterDetailView: View {
         let foreground = isMax ? Theme.red : (isMin ? Color(hex: 0xB45309) : Theme.label)
         return HStack(spacing: 8) {
             Text("\(index)")
-                .font(.system(size: 12, weight: .bold))
+                .scaledFont(12, weight: .bold)
                 .foregroundStyle(Theme.secondary)
                 .frame(width: 22)
             Spacer()
             Text(String(format: "%.3f V", volt))
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .scaledFont(14, weight: .semibold, design: .rounded)
                 .foregroundStyle(foreground)
         }
         .padding(.horizontal, 10)
@@ -306,7 +306,7 @@ struct ZxMeterDetailView: View {
         AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("电池信息")
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.label)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                     metric("总电压", snap.map { String(format: "%.2f", $0.totalVoltage) }, "V")
@@ -323,18 +323,18 @@ struct ZxMeterDetailView: View {
     private func metric(_ label: String, _ value: String?, _ unit: String?) -> some View {
         HStack(spacing: 8) {
             Text(label)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
             Spacer(minLength: 4)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value ?? "--")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .scaledFont(14, weight: .semibold, design: .rounded)
                     .foregroundStyle(value == nil ? Theme.tertiary : Theme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if let unit, value != nil {
                     Text(unit)
-                        .font(.system(size: 10))
+                        .scaledFont(10)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -349,7 +349,7 @@ struct ZxMeterDetailView: View {
         AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("设备信息")
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.label)
                 row("适配车型", snap.flatMap { $0.carModel.isEmpty ? nil : $0.carModel })
                 row("固件版本", snap.flatMap { $0.firmwareVersion.isEmpty ? nil : $0.firmwareVersion })
@@ -367,7 +367,7 @@ struct ZxMeterDetailView: View {
         AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("已绑定 BMS")
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.label)
                 row("BMS 名称", snap.bmsName.isEmpty ? nil : snap.bmsName)
                 row("BMS MAC", snap.bmsMac.isEmpty ? nil : snap.bmsMac)
@@ -378,11 +378,11 @@ struct ZxMeterDetailView: View {
     private func row(_ label: String, _ value: String?) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
             Spacer(minLength: 8)
             Text(value ?? "--")
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundStyle(value == nil ? Theme.tertiary : Theme.label)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -393,11 +393,11 @@ struct ZxMeterDetailView: View {
         AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("通信日志")
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(Theme.label)
                 ForEach(Array(store.logs.suffix(12).enumerated()), id: \.offset) { _, line in
                     Text(line)
-                        .font(.system(size: 11, design: .monospaced))
+                        .scaledFont(11, design: .monospaced)
                         .foregroundStyle(Theme.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

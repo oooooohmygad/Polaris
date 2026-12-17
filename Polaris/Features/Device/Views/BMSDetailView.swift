@@ -173,19 +173,19 @@ struct BMSDetailView: View {
                         if dataReady {
                             HStack(alignment: .firstTextBaseline, spacing: 2) {
                                 Text("\(Int(panel.soc))")
-                                    .font(.system(size: 46, weight: .bold, design: .rounded))
+                                    .scaledFont(46, weight: .bold, design: .rounded)
                                     .foregroundStyle(Theme.label)
                                 Text("%")
-                                    .font(.system(size: 22, weight: .bold))
+                                    .scaledFont(22, weight: .bold)
                                     .foregroundStyle(Theme.label)
                             }
                         } else {
                             Text("--")
-                                .font(.system(size: 44, weight: .bold, design: .rounded))
+                                .scaledFont(44, weight: .bold, design: .rounded)
                                 .foregroundStyle(Theme.label)
                         }
                         Text(statusText)
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                     }
                 }
@@ -227,17 +227,17 @@ struct BMSDetailView: View {
     private func infoCell(_ label: String, _ value: String, _ unit: String?) -> some View {
         VStack(spacing: 4) {
             Text(label)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .scaledFont(16, weight: .semibold, design: .rounded)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if let unit {
                     Text(unit)
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -262,7 +262,7 @@ struct BMSDetailView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(flowColor)
                     Text(panel.flowLabel)
-                        .font(.system(size: 13, weight: .bold))
+                        .scaledFont(13, weight: .bold)
                         .foregroundStyle(flowColor)
                     Spacer(minLength: 0)
                 }
@@ -274,7 +274,7 @@ struct BMSDetailView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.green)
                     Text(panel.isHuangjin ? "未报告保护位" : "电池状态正常")
-                        .font(.system(size: 13, weight: .bold))
+                        .scaledFont(13, weight: .bold)
                         .foregroundStyle(Theme.green)
                     Spacer()
                 }
@@ -283,7 +283,7 @@ struct BMSDetailView: View {
             AppleCard(padding: 14) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("告警信息")
-                        .font(.system(size: 15, weight: .bold))
+                        .scaledFont(15, weight: .bold)
                         .foregroundStyle(Theme.label)
                     ForEach(entries.indices, id: \.self) { index in
                         alarmBar(entries[index].text, critical: entries[index].critical)
@@ -300,7 +300,7 @@ struct BMSDetailView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(color)
             Text(text)
-                .font(.system(size: 13, weight: .bold))
+                .scaledFont(13, weight: .bold)
                 .foregroundStyle(color)
             Spacer(minLength: 0)
         }
@@ -325,10 +325,10 @@ struct BMSDetailView: View {
                 CircleIconBadge(icon: "bolt.fill", color: flowColor, size: 42)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(charging ? "预计充满" : "电池状态")
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundStyle(Theme.secondary)
                     Text(charging ? estFull : statusText)
-                        .font(.system(size: 18, weight: .bold))
+                        .scaledFont(18, weight: .bold)
                         .foregroundStyle(Theme.label)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -336,10 +336,10 @@ struct BMSDetailView: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(charging ? "充电功率" : "实时功率")
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundStyle(Theme.secondary)
                     Text(connected ? "\(power) W" : "--")
-                        .font(.system(size: 18, weight: .bold))
+                        .scaledFont(18, weight: .bold)
                         .foregroundStyle(flowColor)
                 }
             }
@@ -399,15 +399,15 @@ struct BMSDetailView: View {
                 CircleIconBadge(icon: "waveform.path.ecg", color: Theme.orange, size: 34)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("动态压差峰值")
-                        .font(.system(size: 14, weight: .bold))
+                        .scaledFont(14, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Text("本次会话历史最大单体压差")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.secondary)
                 }
                 Spacer()
                 Text(dataReady && (!panel.isHuangjin || !panel.cellVoltages.isEmpty) ? String(format: "%.3f V", peakDiff) : "--")
-                    .font(.system(size: 16, weight: .bold))
+                    .scaledFont(16, weight: .bold)
                     .foregroundStyle(Color(hex: 0xF5A623))
             }
         }
@@ -460,11 +460,11 @@ struct BMSDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("单体电压")
-                        .font(.system(size: 15, weight: .bold))
+                        .scaledFont(15, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     Text(connected && (!panel.isHuangjin || !cells.isEmpty) ? "\(cells.count)串" : "—")
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.secondary)
                 }
 
@@ -500,10 +500,10 @@ struct BMSDetailView: View {
     private func cellSummary(_ label: String, _ value: String, _ color: Color) -> some View {
         VStack(spacing: 2) {
             Text(label)
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundStyle(Theme.secondary)
             Text(value)
-                .font(.system(size: 13, weight: .bold))
+                .scaledFont(13, weight: .bold)
                 .foregroundStyle(color)
         }
         .frame(maxWidth: .infinity)
@@ -515,16 +515,16 @@ struct BMSDetailView: View {
         let accent: Color = isMax ? Theme.red : isMin ? Theme.teal : Theme.label
         return VStack(alignment: .leading, spacing: 6) {
             Text("#\(number)")
-                .font(.system(size: 12, weight: .bold))
+                .scaledFont(12, weight: .bold)
                 .foregroundStyle(Theme.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(String(format: "%.3f", value))
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .scaledFont(15, weight: .bold, design: .rounded)
                     .foregroundStyle(accent)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text("V")
-                    .font(.system(size: 10, weight: .semibold))
+                    .scaledFont(10, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
             }
         }
@@ -544,7 +544,7 @@ struct BMSDetailView: View {
     private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundStyle(Theme.secondary)
                 .padding(.leading, 4)
             VStack(spacing: 0) {
@@ -558,11 +558,11 @@ struct BMSDetailView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text(title)
-                    .font(.system(size: 16))
+                    .scaledFont(16)
                     .foregroundStyle(Theme.label)
                 Spacer(minLength: 12)
                 Text(value)
-                    .font(.system(size: 16))
+                    .scaledFont(16)
                     .foregroundStyle(tint)
                     .multilineTextAlignment(.trailing)
                     .lineLimit(2)
@@ -651,7 +651,7 @@ struct BMSDetailView: View {
                         } label: {
                             HStack {
                                 Text(source == .dlMeter ? "握手与通信记录" : "校准与能量记录")
-                                    .font(.system(size: 16))
+                                    .scaledFont(16)
                                     .foregroundStyle(Theme.label)
                                 Spacer()
                                 Image(systemName: "chevron.right")
@@ -687,7 +687,7 @@ struct BMSDetailView: View {
                                 } else {
                                     ForEach(logs.suffix(20).indices, id: \.self) { index in
                                         Text(logs[index])
-                                            .font(.system(size: 11, design: .monospaced))
+                                            .scaledFont(11, design: .monospaced)
                                             .foregroundStyle(Theme.secondary)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                     }
@@ -696,7 +696,7 @@ struct BMSDetailView: View {
                                     copyToPasteboard(logs.joined(separator: "\n"), fallback: "暂无日志")
                                 } label: {
                                     Text("复制日志")
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .scaledFont(15, weight: .semibold)
                                         .foregroundStyle(Theme.brand)
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
@@ -720,7 +720,7 @@ struct BMSDetailView: View {
             .overlay(alignment: .bottom) {
                 if copyToast {
                     Text("已复制到剪贴板")
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(13, weight: .semibold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 9)

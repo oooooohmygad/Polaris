@@ -160,7 +160,7 @@ struct DashcamFilesView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("刷新") { Task { await files.load() } }
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundStyle(accent)
                     .disabled(files.loading)
             }
@@ -193,7 +193,7 @@ struct DashcamFilesView: View {
                     filter = option
                 } label: {
                     Text(option.rawValue)
-                        .font(.system(size: 13, weight: filter == option ? .bold : .medium))
+                        .scaledFont(13, weight: filter == option ? .bold : .medium)
                         .appleProSelection(filter == option)
                 }
                 .accessibilityAddTraits(filter == option ? .isSelected : [])
@@ -223,7 +223,7 @@ struct DashcamFilesView: View {
             VStack(alignment: .leading, spacing: 5) {
                 thumbView(item)
                 Text(item.name)
-                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .scaledFont(10.5, weight: .medium, design: .monospaced)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -263,7 +263,7 @@ struct DashcamFilesView: View {
             // 角标：紧急左上红标 / 视频右下播放标
             if item.isEmergency {
                 Text("紧急")
-                    .font(.system(size: 9, weight: .bold))
+                    .scaledFont(9, weight: .bold)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
@@ -288,7 +288,7 @@ struct DashcamFilesView: View {
                 .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(files.loading ? accent : Theme.secondary)
             Text(files.loading ? "正在读取 SD 卡文件列表…" : (files.message.isEmpty ? "暂无文件" : files.message))
-                .font(.system(size: 13))
+                .scaledFont(13)
                 .foregroundStyle(Theme.secondary)
             Spacer()
         }
@@ -344,7 +344,7 @@ struct DashcamPhotoPlayer: View {
                 savePhoto()
             } label: {
                 Label("保存到相册", systemImage: "square.and.arrow.down")
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 11)
@@ -353,7 +353,7 @@ struct DashcamPhotoPlayer: View {
             .padding(.horizontal, 14)
             if !saveState.isEmpty {
                 Text(saveState)
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.brand)
             }
             Spacer()
@@ -406,7 +406,7 @@ struct DashcamTSPlayerView: View {
                         Image(systemName: "exclamationmark.triangle")
                             .font(.system(size: 24))
                         Text(error)
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .multilineTextAlignment(.center)
                     }
                     .foregroundStyle(.white.opacity(0.85))
@@ -426,10 +426,10 @@ struct DashcamTSPlayerView: View {
                 .disabled(playback.error != nil || !playback.started)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("已播 \(Self.timeString(playback.elapsed))")
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .scaledFont(13, weight: .semibold, design: .monospaced)
                         .foregroundStyle(Theme.label)
                     Text("已缓冲 \(Self.timeString(playback.buffered))")
-                        .font(.system(size: 11, design: .monospaced))
+                        .scaledFont(11, design: .monospaced)
                         .foregroundStyle(Theme.tertiary)
                 }
                 Spacer()
@@ -437,7 +437,7 @@ struct DashcamTSPlayerView: View {
             .padding(.horizontal, 20)
 
             Text("边下边播（约实时速度），暂不支持拖动进度")
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundStyle(Theme.tertiary)
                 .padding(.horizontal, 14)
             Spacer()
@@ -483,7 +483,7 @@ struct DashcamDownloadPlayer: View {
                         .font(.system(size: 30))
                         .foregroundStyle(Theme.orange)
                     Text(error)
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .multilineTextAlignment(.center)
                 }
                 .padding(20)
@@ -492,7 +492,7 @@ struct DashcamDownloadPlayer: View {
                     ProgressView(value: progress)
                         .padding(.horizontal, 40)
                     Text("下载中 \(Int(progress * 100))%")
-                        .font(.system(size: 12, design: .monospaced))
+                        .scaledFont(12, design: .monospaced)
                         .foregroundStyle(Theme.secondary)
                 }
                 .padding(.top, 120)

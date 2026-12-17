@@ -36,7 +36,7 @@ struct PowerButton: View {
             }
 
             Text(title)
-                .font(.system(size: 17, weight: .semibold))
+                .scaledFont(17, weight: .semibold)
                 .lineLimit(1)
                 .minimumScaleFactor(0.9)
         }

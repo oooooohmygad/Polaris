@@ -15,7 +15,7 @@ struct DLMeterDetailView: View {
                             .font(Theme.headline)
                             .foregroundStyle(Theme.label)
                         Text(phaseText)
-                            .font(.system(size: 14))
+                            .scaledFont(14)
                             .foregroundStyle(store.phase == .ready ? Theme.green : Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if let error = store.lastError, store.phase != .ready {
@@ -38,7 +38,7 @@ struct DLMeterDetailView: View {
                         } else {
                             ForEach(store.logs.indices, id: \.self) { index in
                                 Text(store.logs[index])
-                                    .font(.system(size: 11, design: .monospaced))
+                                    .scaledFont(11, design: .monospaced)
                                     .foregroundStyle(Theme.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -74,11 +74,11 @@ struct DLMeterTokenEditor: View {
                     .font(Theme.headline)
                     .foregroundStyle(Theme.label)
                 Text("把抓包工具里请求头的 token 粘贴到这里。换连接密钥时会带上，只保存在本机。")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 TextField("粘贴 token", text: $draft)
-                    .font(.system(size: 13, design: .monospaced))
+                    .scaledFont(13, design: .monospaced)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .padding(.horizontal, 12)
@@ -91,7 +91,7 @@ struct DLMeterTokenEditor: View {
                         }
                     } label: {
                         Text("粘贴")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .foregroundStyle(Theme.label)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
@@ -102,7 +102,7 @@ struct DLMeterTokenEditor: View {
                         store.useToken(draft)
                     } label: {
                         Text("保存并重试")
-                            .font(.system(size: 13, weight: .bold))
+                            .scaledFont(13, weight: .bold)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
@@ -117,7 +117,7 @@ struct DLMeterTokenEditor: View {
                             store.useToken("")
                         } label: {
                             Text("清除")
-                                .font(.system(size: 13, weight: .semibold))
+                                .scaledFont(13, weight: .semibold)
                                 .foregroundStyle(Theme.red)
                         }
                         .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))

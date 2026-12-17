@@ -215,43 +215,43 @@ struct BatterySheet: View {
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(spacing: 8) {
                         Text("当前电量")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .scaledFont(12.5, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                         if charging {
                             chargePill
                         } else if statusLabel != "待机" {
                             Text(statusLabel)
-                                .font(.system(size: 11, weight: .semibold))
+                                .scaledFont(11, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                         }
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text("\(soc)")
-                            .font(.system(size: 44, weight: .bold))
+                            .scaledFont(44, weight: .bold)
                             .foregroundStyle(AppleProBatteryStyle.metricColor(charging: charging))
                             .monospacedDigit()
                             .minimumScaleFactor(0.6)
                             .lineLimit(1)
                         Text("%")
-                            .font(.system(size: 15, weight: .bold))
+                            .scaledFont(15, weight: .bold)
                             .foregroundStyle(Theme.secondary)
                     }
                 }
                 Spacer(minLength: 12)
                 VStack(alignment: .trailing, spacing: 7) {
                     Text(rangeTitle)
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .scaledFont(12.5, weight: .semibold)
                         .foregroundStyle(Theme.secondary)
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text(displayRange.value > 0 ? "\(displayRange.value)" : "—")
-                            .font(.system(size: 44, weight: .bold))
+                            .scaledFont(44, weight: .bold)
                             .foregroundStyle(AppleProBatteryStyle.metricColor(charging: charging))
                             .monospacedDigit()
                             .minimumScaleFactor(0.6)
                             .lineLimit(1)
                         if displayRange.value > 0 {
                             Text("km")
-                                .font(.system(size: 15, weight: .bold))
+                                .scaledFont(15, weight: .bold)
                                 .foregroundStyle(Theme.secondary)
                         }
                     }
@@ -270,7 +270,7 @@ struct BatterySheet: View {
             Image(systemName: "bolt.fill")
                 .font(.system(size: 10, weight: .bold))
             Text("充电中")
-                .font(.system(size: 11, weight: .bold))
+                .scaledFont(11, weight: .bold)
         }
         .foregroundStyle(AppleProBatteryStyle.metricColor(charging: charging))
         .padding(.horizontal, 8)
@@ -293,7 +293,7 @@ struct BatterySheet: View {
                 Text("充满还需 \(etaShort)")
             }
         }
-        .font(.system(size: 12, weight: .medium))
+        .scaledFont(12, weight: .medium)
         .foregroundStyle(Theme.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 11)
@@ -328,10 +328,10 @@ struct BatterySheet: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("动力电池")
-                    .font(.system(size: 15, weight: .bold))
+                    .scaledFont(15, weight: .bold)
                 Spacer()
                 Text(tempText != nil ? "温度 \(tempText!)" : "实时工况")
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(12, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
             }
 
@@ -362,7 +362,7 @@ struct BatterySheet: View {
                 Text("0"); Text("25").frame(maxWidth: .infinity); Text("50").frame(maxWidth: .infinity)
                 Text("75").frame(maxWidth: .infinity); Text("100")
             }
-            .font(.system(size: 10, weight: .medium))
+            .scaledFont(10, weight: .medium)
             .foregroundStyle(Theme.tertiary)
             .padding(.top, 7)
 
@@ -389,7 +389,7 @@ struct BatterySheet: View {
                         Text("· 官方表显 \(cloudRangeKm) km")
                     }
                 }
-                .font(.system(size: 11, weight: .medium))
+                .scaledFont(11, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 10)
@@ -402,7 +402,7 @@ struct BatterySheet: View {
                         Text("· 剩余能量估算续航 \(est) km")
                     }
                 }
-                .font(.system(size: 11, weight: .medium))
+                .scaledFont(11, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 10)
@@ -415,10 +415,10 @@ struct BatterySheet: View {
     private func meterCell(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(label)
-                .font(.system(size: 12.5, weight: .medium))
+                .scaledFont(12.5, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
             Text(value)
-                .font(.system(size: 15, weight: .bold))
+                .scaledFont(15, weight: .bold)
                 .foregroundStyle(Theme.label)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -441,12 +441,12 @@ struct BatterySheet: View {
                             .foregroundStyle(.white)
                     }
                 Text("充电信息")
-                    .font(.system(size: 15, weight: .bold))
+                    .scaledFont(15, weight: .bold)
                 Spacer()
                 HStack(spacing: 4) {
                     Circle().fill(Theme.green).frame(width: 6, height: 6)
                     Text("充电中")
-                        .font(.system(size: 11, weight: .semibold))
+                        .scaledFont(11, weight: .semibold)
                         .foregroundStyle(Theme.green)
                 }
                 .padding(.horizontal, 9)
@@ -477,10 +477,10 @@ struct BatterySheet: View {
             )) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("锁屏实时刷新至 100%")
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(13, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Text("锁屏/切后台时持续更新灵动岛，充满 100% 自动停止")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -494,13 +494,13 @@ struct BatterySheet: View {
     private func chargeStat(_ value: String, _ label: String) -> some View {
         VStack(spacing: 4) {
             Text(value)
-                .font(.system(size: 16, weight: .heavy))
+                .scaledFont(16, weight: .heavy)
                 .foregroundStyle(Theme.label)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(label)
-                .font(.system(size: 11.5, weight: .medium))
+                .scaledFont(11.5, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity)
@@ -511,7 +511,7 @@ struct BatterySheet: View {
     private var healthCard: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("健康")
-                .font(.system(size: 12, weight: .semibold))
+                .scaledFont(12, weight: .semibold)
                 .foregroundStyle(Theme.tertiary)
                 .padding(.horizontal, 4)
             VStack(spacing: 0) {
@@ -523,11 +523,11 @@ struct BatterySheet: View {
                             .foregroundStyle(chip.color)
                             .frame(width: 20)
                         Text(chip.title)
-                            .font(.system(size: 14, weight: .medium))
+                            .scaledFont(14, weight: .medium)
                             .foregroundStyle(Theme.label)
                         Spacer()
                         Text(chip.unit.map { "\(chip.value) \($0)" } ?? chip.value)
-                            .font(.system(size: 14, weight: .semibold))
+                            .scaledFont(14, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                             .monospacedDigit()
                     }
@@ -562,7 +562,7 @@ struct BatterySheet: View {
     private var usageCard: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("用电")
-                .font(.system(size: 12, weight: .semibold))
+                .scaledFont(12, weight: .semibold)
                 .foregroundStyle(Theme.tertiary)
                 .padding(.horizontal, 4)
             VStack(spacing: 0) {
@@ -590,11 +590,11 @@ struct BatterySheet: View {
     private func usageRow(_ title: String, _ value: String) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 14, weight: .medium))
+                .scaledFont(14, weight: .medium)
                 .foregroundStyle(Theme.label)
             Spacer()
             Text(value)
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundStyle(Theme.secondary)
                 .monospacedDigit()
         }
@@ -605,11 +605,11 @@ struct BatterySheet: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("电池组")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(Theme.tertiary)
                 Spacer()
                 Text("共 \(model.batteries.count) 组")
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(12, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
             }
             .padding(.horizontal, 4)
@@ -618,11 +618,11 @@ struct BatterySheet: View {
                     if index > 0 { HairLine() }
                     HStack {
                         Text(item.name)
-                            .font(.system(size: 14))
+                            .scaledFont(14)
                             .foregroundStyle(Theme.label)
                         Spacer()
                         Text("\(item.level)%")
-                            .font(.system(size: 14, weight: .semibold))
+                            .scaledFont(14, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                             .monospacedDigit()
                     }
@@ -640,14 +640,14 @@ struct BatterySheet: View {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
                 Text("正在同步云端数据…")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.secondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 4)
         } else if let stamp = updatedText {
             Text(stamp)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.tertiary)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 4)
@@ -673,17 +673,17 @@ struct BatterySheet: View {
                 .foregroundStyle(Theme.tertiary)
                 .padding(.top, 8)
             Text(model.batteryError ?? "暂无电池数据")
-                .font(.system(size: 15, weight: .bold))
+                .scaledFont(15, weight: .bold)
                 .foregroundStyle(Theme.label)
             Text("车辆上报后这里会展示电量、续航与电压电流")
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
             Button {
                 Task { await load(manual: true) }
             } label: {
                 Text(refreshing ? "读取中…" : "重新加载")
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
                     .foregroundStyle(.white)
                     .frame(width: 124, height: 40)
                     .background(

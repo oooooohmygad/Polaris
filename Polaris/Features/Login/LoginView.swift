@@ -65,13 +65,13 @@ struct LoginView: View {
     private var disclaimerFooter: some View {
         HStack(spacing: 0) {
             Text("登录即代表你已阅读并同意")
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
             Button {
                 showDisclaimer = true
             } label: {
                 Text("《免责声明》")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(Theme.brand)
             }
             .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
@@ -113,7 +113,7 @@ struct LoginView: View {
 
             if let message {
                 Text(message)
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(12, weight: .medium)
                     .foregroundStyle(Theme.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 10)
@@ -151,7 +151,7 @@ struct LoginView: View {
                 .font(.largeTitle.weight(.bold))
                 .foregroundStyle(Theme.label)
             Text("验证手机号，或粘贴 Token 进入")
-                .font(.system(size: 14, weight: .medium))
+                .scaledFont(14, weight: .medium)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -167,7 +167,7 @@ struct LoginView: View {
                     }
                 } label: {
                     Text(item.title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                         .foregroundStyle(mode == item ? AppleProColors.selectionInk : Theme.secondary)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 44)
@@ -214,7 +214,7 @@ struct LoginView: View {
                     .frame(height: 22)
                 Button(action: sendCode) {
                     Text(countdown > 0 ? "\(countdown)s" : (sending ? "发送中" : "获取验证码"))
-                        .font(.system(size: 12.5, weight: .bold))
+                        .scaledFont(12.5, weight: .bold)
                         .foregroundStyle(canSendCode ? Theme.brand : Theme.tertiary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)

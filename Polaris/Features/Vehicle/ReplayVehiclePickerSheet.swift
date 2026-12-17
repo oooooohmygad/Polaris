@@ -47,11 +47,11 @@ struct ReplayVehiclePickerSheet: View {
                                     Text(asset.name.isEmpty
                                          ? asset.file.deletingPathExtension().lastPathComponent
                                          : asset.name)
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .scaledFont(15, weight: .semibold)
                                         .foregroundStyle(Theme.label)
                                     if let note = asset.note, !note.isEmpty {
                                         Text(note)
-                                            .font(.system(size: 12))
+                                            .scaledFont(12)
                                             .foregroundStyle(Theme.secondary)
                                     }
                                 }
@@ -97,10 +97,10 @@ struct ReplayVehiclePickerSheet: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(model.name)
-                        .font(.system(size: 15, weight: .semibold))
+                        .scaledFont(15, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Text("\(model.series) · \(model.finish) · \(model.sizeText)")
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.secondary)
                 }
                 Spacer(minLength: 8)

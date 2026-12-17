@@ -165,7 +165,7 @@ struct ChargerDetailView: View {
     private var toastOverlay: some View {
         if let toast = store.controlToast {
             Text(toast)
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
@@ -185,11 +185,11 @@ struct ChargerDetailView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(ble.connectedDevice(for: .charger)?.displayName ?? "充电机")
-                    .font(.system(size: 24, weight: .bold))
+                    .scaledFont(24, weight: .bold)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                 Text(store.activeBrand.title + (isAnt ? "" : (isFullglow ? " · 实时遥测与压流控制" : " · 只读遥测")))
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 8)
@@ -226,20 +226,20 @@ struct ChargerDetailView: View {
                     Image(systemName: "lock.shield.fill")
                         .foregroundStyle(Theme.orange)
                     Text("请输入设备密码以解锁压流与开关控制")
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .scaledFont(13.5, weight: .semibold)
                         .foregroundStyle(Theme.label)
                 }
                 HStack(spacing: 8) {
                     SecureField("请输入 6 位设备密码", text: $fullglowPasswordDraft)
                         .keyboardType(.numberPad)
-                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        .scaledFont(15, weight: .semibold, design: .monospaced)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 9)
                         .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     Button("确认") {
                         _ = store.verifyFullglowPassword(fullglowPasswordDraft)
                     }
-                    .font(.system(size: 13.5, weight: .bold))
+                    .scaledFont(13.5, weight: .bold)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 9)
@@ -248,7 +248,7 @@ struct ChargerDetailView: View {
                 }
                 if let err = store.fullglowPasswordError {
                     Text(err)
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(12, weight: .medium)
                         .foregroundStyle(Theme.red)
                 }
                 Text("验证通过后本机自动记住密码，下次连接免输；实时监控数据无需密码即可查看。")
@@ -272,17 +272,17 @@ struct ChargerDetailView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("需求电压")
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .scaledFont(13.5, weight: .semibold)
                             .foregroundStyle(Theme.label)
                         Text(String(format: "%.0f~%.0fV", vRange.lowerBound, vRange.upperBound))
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .scaledFont(11, weight: .semibold, design: .rounded)
                             .foregroundStyle(Theme.tertiary)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Theme.surfaceAlt, in: Capsule())
                         Spacer()
                         Text(fg.map { String(format: "%.1f V", $0.demandVoltage) } ?? "--")
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .scaledFont(16, weight: .bold, design: .rounded)
                             .monospacedDigit()
                             .foregroundStyle(Theme.brand)
                     }
@@ -292,7 +292,7 @@ struct ChargerDetailView: View {
                             text: $fullglowVoltageDraft
                         )
                         .keyboardType(.decimalPad)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .scaledFont(15, weight: .semibold, design: .rounded)
                         .monospacedDigit()
                         .padding(.horizontal, 12)
                         .padding(.vertical, 9)
@@ -309,7 +309,7 @@ struct ChargerDetailView: View {
                             fullglowVoltageError = nil
                             Task { await store.setFullglowVoltage(val) }
                         }
-                        .font(.system(size: 13.5, weight: .bold))
+                        .scaledFont(13.5, weight: .bold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 9)
@@ -318,7 +318,7 @@ struct ChargerDetailView: View {
                     }
                     if let fullglowVoltageError {
                         Text(fullglowVoltageError)
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .scaledFont(11.5, weight: .semibold)
                             .foregroundStyle(Theme.red)
                     }
                     if !voltagePresets.isEmpty {
@@ -331,7 +331,7 @@ struct ChargerDetailView: View {
                                     Task { await store.setFullglowVoltage(volts) }
                                 } label: {
                                     Text("\(Self.formatCompactDecimal(volts))V")
-                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .scaledFont(12, weight: .semibold, design: .rounded)
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 30)
                                         .foregroundStyle(active ? .white : Theme.label)
@@ -353,17 +353,17 @@ struct ChargerDetailView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("需求电流")
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .scaledFont(13.5, weight: .semibold)
                             .foregroundStyle(Theme.label)
                         Text(String(format: "%.0f~%.0fA", iRange.lowerBound, iRange.upperBound))
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .scaledFont(11, weight: .semibold, design: .rounded)
                             .foregroundStyle(Theme.tertiary)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Theme.surfaceAlt, in: Capsule())
                         Spacer()
                         Text(fg.map { String(format: "%.1f A", $0.demandCurrent) } ?? "--")
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .scaledFont(16, weight: .bold, design: .rounded)
                             .monospacedDigit()
                             .foregroundStyle(Theme.brand)
                     }
@@ -373,7 +373,7 @@ struct ChargerDetailView: View {
                             text: $fullglowCurrentDraft
                         )
                         .keyboardType(.decimalPad)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .scaledFont(15, weight: .semibold, design: .rounded)
                         .monospacedDigit()
                         .padding(.horizontal, 12)
                         .padding(.vertical, 9)
@@ -390,7 +390,7 @@ struct ChargerDetailView: View {
                             fullglowCurrentError = nil
                             Task { await store.setFullglowCurrent(val) }
                         }
-                        .font(.system(size: 13.5, weight: .bold))
+                        .scaledFont(13.5, weight: .bold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 9)
@@ -399,7 +399,7 @@ struct ChargerDetailView: View {
                     }
                     if let fullglowCurrentError {
                         Text(fullglowCurrentError)
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .scaledFont(11.5, weight: .semibold)
                             .foregroundStyle(Theme.red)
                     }
                     if !currentPresets.isEmpty {
@@ -412,7 +412,7 @@ struct ChargerDetailView: View {
                                     Task { await store.setFullglowCurrent(amps) }
                                 } label: {
                                     Text("\(Self.formatCompactDecimal(amps))A")
-                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .scaledFont(12, weight: .semibold, design: .rounded)
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 30)
                                         .foregroundStyle(active ? .white : Theme.label)
@@ -441,7 +441,7 @@ struct ChargerDetailView: View {
                     set: { newVal in Task { await store.setFullglowAutoShutdown(newVal) } }
                 )) {
                     Text("充满关机")
-                        .font(.system(size: 14, weight: .medium))
+                        .scaledFont(14, weight: .medium)
                         .foregroundStyle(Theme.label)
                 }
                 .tint(Theme.green)
@@ -452,7 +452,7 @@ struct ChargerDetailView: View {
                     set: { newVal in Task { await store.setFullglowNightMode(newVal) } }
                 )) {
                     Text("夜间模式")
-                        .font(.system(size: 14, weight: .medium))
+                        .scaledFont(14, weight: .medium)
                         .foregroundStyle(Theme.label)
                 }
                 .tint(Theme.brand)
@@ -470,10 +470,10 @@ struct ChargerDetailView: View {
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("强制输出")
-                            .font(.system(size: 14, weight: .medium))
+                            .scaledFont(14, weight: .medium)
                             .foregroundStyle(Theme.label)
                         Text("未接电池时强制建压输出，开启需确认")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.tertiary)
                     }
                 }
@@ -485,7 +485,7 @@ struct ChargerDetailView: View {
                     set: { newVal in Task { await store.setFullglowChargingAnimation(newVal) } }
                 )) {
                     Text("充电动图")
-                        .font(.system(size: 14, weight: .medium))
+                        .scaledFont(14, weight: .medium)
                         .foregroundStyle(Theme.label)
                 }
                 .tint(Theme.brand)
@@ -534,13 +534,13 @@ struct ChargerDetailView: View {
                     .foregroundStyle(Theme.label)
                 HStack(spacing: 8) {
                     SecureField("输入设备密码（MD5 大写鉴权）", text: $hwPasswordDraft)
-                        .font(.system(size: 14, design: .monospaced))
+                        .scaledFont(14, design: .monospaced)
                         .padding(10)
                         .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     Button("鉴权") {
                         Task { await store.submitHWCredential(hwPasswordDraft) }
                     }
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
@@ -564,7 +564,7 @@ struct ChargerDetailView: View {
                         .foregroundStyle(Theme.label)
                     Spacer()
                     Text(store.activeBrand.isPassive ? "被动监听" : "只读轮询")
-                        .font(.system(size: 11, weight: .bold))
+                        .scaledFont(11, weight: .bold)
                         .foregroundStyle(Theme.brand)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
@@ -577,7 +577,7 @@ struct ChargerDetailView: View {
 
                 if !store.brandStatusText.isEmpty {
                     Text(store.brandStatusText)
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(12, weight: .medium)
                         .foregroundStyle(Theme.brand)
                 }
 
@@ -601,7 +601,7 @@ struct ChargerDetailView: View {
                 if let hex = reading?.rawHex, !hex.isEmpty {
                     Divider().opacity(0.5)
                     Text("最近原始帧：\(hex)")
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .scaledFont(10.5, design: .monospaced)
                         .foregroundStyle(Theme.tertiary)
                         .lineLimit(3)
                 }
@@ -617,11 +617,11 @@ struct ChargerDetailView: View {
     private func metricLine(_ title: String, _ value: String) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 13))
+                .scaledFont(13)
                 .foregroundStyle(Theme.secondary)
             Spacer()
             Text(value)
-                .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                .scaledFont(13.5, weight: .semibold, design: .rounded)
                 .monospacedDigit()
                 .foregroundStyle(Theme.label)
         }
@@ -638,17 +638,17 @@ struct ChargerDetailView: View {
                         .fill(charging ? Theme.green : Theme.secondary)
                         .frame(width: 7, height: 7)
                     Text(charging ? "充电中" : (connected ? (hasData ? "待机" : "等待数据") : "未连接"))
-                        .font(.system(size: 13, weight: .bold))
+                        .scaledFont(13, weight: .bold)
                         .foregroundStyle(charging ? Theme.green : Theme.secondary)
                     if hasData {
                         Text("输出功率 \(Int(rt?.outputPower ?? 0)) W")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundStyle(Theme.tertiary)
                     }
                     Spacer()
                     if hasData {
                         Text(modeTitle)
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, weight: .semibold)
                             .foregroundStyle(Theme.brand)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
@@ -712,17 +712,17 @@ struct ChargerDetailView: View {
         VStack(spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value)
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .scaledFont(40, weight: .bold, design: .rounded)
                     .foregroundStyle(color)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Text(unit)
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
                     .foregroundStyle(Theme.tertiary)
             }
             Text(label)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -741,7 +741,7 @@ struct ChargerDetailView: View {
                         .foregroundStyle(charging ? Theme.brand : Theme.secondary)
                 }
                 Text("充电机")
-                    .font(.system(size: 11, weight: .semibold))
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
             }
             HStack(spacing: 3) {
@@ -755,7 +755,7 @@ struct ChargerDetailView: View {
             VStack(spacing: 5) {
                 batteryGraphic
                 Text("电池")
-                    .font(.system(size: 11, weight: .semibold))
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
             }
         }
@@ -791,7 +791,7 @@ struct ChargerDetailView: View {
             .overlay(alignment: .center) {
                 if hasData && (rt?.soc ?? 0) > 0 {
                     Text("\(rt?.soc ?? 0)%")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .scaledFont(11, weight: .bold, design: .rounded)
                         .foregroundStyle(.white)
                 }
             }
@@ -801,17 +801,17 @@ struct ChargerDetailView: View {
     private func infoCell(_ label: String, _ value: String, _ unit: String?) -> some View {
         VStack(spacing: 4) {
             Text(label)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .scaledFont(16, weight: .semibold, design: .rounded)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if let unit {
                     Text(unit)
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -826,14 +826,14 @@ struct ChargerDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Text("控制台")
-                        .font(.system(size: 15, weight: .bold))
+                        .scaledFont(15, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     Button {
                         showPassword = true
                     } label: {
                         Label("权限 \(auth) 级", systemImage: auth >= 5 ? "lock.open.fill" : "lock.fill")
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, weight: .semibold)
                             .foregroundStyle(auth >= 5 ? Theme.green : Theme.secondary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
@@ -876,7 +876,7 @@ struct ChargerDetailView: View {
                 Image(systemName: unlocked ? icon : "lock.fill")
                     .font(.system(size: 12, weight: .bold))
                 Text(action.title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -896,12 +896,12 @@ struct ChargerDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("电源模式")
-                        .font(.system(size: 15, weight: .bold))
+                        .scaledFont(15, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     if hasData {
                         Text("当前设定 \(String(format: "%.1f", rt?.value("currentSetVol") ?? 0))V / \(String(format: "%.2f", rt?.value("currentSetCurrent") ?? 0))A")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundStyle(Theme.secondary)
                     }
                 }
@@ -914,7 +914,7 @@ struct ChargerDetailView: View {
                         Task { await store.setPowerOutput(voltage: rt?.requestVoltage, current: nil) }
                     } label: {
                         Label("应用请求电压", systemImage: "arrow.down.circle")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .frame(maxWidth: .infinity)
                             .frame(height: 38)
                     }
@@ -925,7 +925,7 @@ struct ChargerDetailView: View {
                         Task { await store.setPowerOutput(voltage: nil, current: rt?.requestCurrent) }
                     } label: {
                         Label("应用请求电流", systemImage: "arrow.down.circle")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .frame(maxWidth: .infinity)
                             .frame(height: 38)
                     }
@@ -956,20 +956,20 @@ struct ChargerDetailView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(color.opacity(0.85))
                 Text(title)
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
             }
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .scaledFont(15, weight: .semibold, design: .rounded)
                     .foregroundStyle(Theme.label)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if !unit.isEmpty {
                     Text(unit)
-                        .font(.system(size: 10))
+                        .scaledFont(10)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -983,7 +983,7 @@ struct ChargerDetailView: View {
         AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("输入侧")
-                    .font(.system(size: 15, weight: .bold))
+                    .scaledFont(15, weight: .bold)
                     .foregroundStyle(Theme.label)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                     metricTile("输入电压", hasData ? String(format: "%.1f", rt?.inputVoltage ?? 0) : "--", "V", icon: "bolt.fill", color: Theme.brand)
@@ -1006,7 +1006,7 @@ struct ChargerDetailView: View {
         AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("温度")
-                    .font(.system(size: 15, weight: .bold))
+                    .scaledFont(15, weight: .bold)
                     .foregroundStyle(Theme.label)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 10) {
                     tempCell("环境", hasData ? rt?.value("ambientTemperatureRead") : nil)
@@ -1029,17 +1029,17 @@ struct ChargerDetailView: View {
                 .foregroundStyle(warm ? Theme.red : Theme.orange)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value.map { String(format: "%.0f", $0) } ?? "--")
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .scaledFont(17, weight: .bold, design: .rounded)
                     .foregroundStyle(Theme.label)
                     .monospacedDigit()
                 if value != nil {
                     Text("℃")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
             Text(label)
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -1053,7 +1053,7 @@ struct ChargerDetailView: View {
         AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("充电统计")
-                    .font(.system(size: 15, weight: .bold))
+                    .scaledFont(15, weight: .bold)
                     .foregroundStyle(Theme.label)
                 HStack(spacing: 0) {
                     statCell("本次充电", hasData ? formatMinutes(rt?.value("thisChargingTimeRead") ?? 0) : "--",
@@ -1072,7 +1072,7 @@ struct ChargerDetailView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Theme.secondary)
                         Text("电池串数 \(Int(rt?.value("baterryNumRead") ?? 0)) · 单体 \(String(format: "%.3f", rt?.value("maxVoltageRead") ?? 0))/\(String(format: "%.3f", rt?.value("minVoltageRead") ?? 0))V · 最高/最低单体 \(Int(highest))/\(Int(lowest))")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundStyle(Theme.secondary)
                         Spacer()
                     }
@@ -1084,20 +1084,20 @@ struct ChargerDetailView: View {
     private func statCell(_ label: String, _ time: String, _ capacity: String?, _ unit: String?) -> some View {
         VStack(spacing: 4) {
             Text(label)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
             Text(time)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .scaledFont(15, weight: .bold, design: .rounded)
                 .foregroundStyle(Theme.label)
                 .monospacedDigit()
             if let capacity {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text(capacity)
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .scaledFont(13, weight: .semibold, design: .rounded)
                         .foregroundStyle(Theme.secondary)
                     if let unit {
                         Text(unit)
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.tertiary)
                     }
                 }
@@ -1141,13 +1141,13 @@ struct ChargerDetailView: View {
         AppleCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("提示消息")
-                    .font(.system(size: 15, weight: .bold))
+                    .scaledFont(15, weight: .bold)
                     .foregroundStyle(Theme.label)
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(statusChips, id: \.0) { chip in
                         Text(chip.0)
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, weight: .semibold)
                             .foregroundStyle(chip.1)
                             .padding(.vertical, 8)
                             .frame(maxWidth: .infinity)
@@ -1173,7 +1173,7 @@ struct ChargerDetailView: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Theme.green)
                         Text("无保护触发")
-                            .font(.system(size: 13, weight: .bold))
+                            .scaledFont(13, weight: .bold)
                             .foregroundStyle(Theme.green)
                         Spacer()
                     }
@@ -1191,7 +1191,7 @@ struct ChargerDetailView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(color)
             Text(name)
-                .font(.system(size: 13, weight: .bold))
+                .scaledFont(13, weight: .bold)
                 .foregroundStyle(color)
             Spacer(minLength: 0)
         }
@@ -1207,17 +1207,17 @@ struct ChargerDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("历史日志")
-                        .font(.system(size: 15, weight: .bold))
+                        .scaledFont(15, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     Text(store.historyStatus)
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.secondary)
                     Button {
                         Task { await store.fetchHistory() }
                     } label: {
                         Label("读取", systemImage: "arrow.down.circle")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                     }
                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                     .disabled(!connected)
@@ -1238,7 +1238,7 @@ struct ChargerDetailView: View {
                     }
                     if store.historyRecords.count > 30 {
                         Text("仅显示最近 30 条，共 \(store.historyRecords.count) 条")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.tertiary)
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
@@ -1255,10 +1255,10 @@ struct ChargerDetailView: View {
                 CircleIconBadge(icon: "waveform.path.ecg", color: Theme.brand, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("测量记录")
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Text(String(format: "输入 %.1fV / %.1fA · 输出 %.1fV / %.1fA", inputVoltage, inputCurrent, outputVoltage, outputCurrent))
-                        .font(.system(size: 11, design: .monospaced))
+                        .scaledFont(11, design: .monospaced)
                         .foregroundStyle(Theme.secondary)
                 }
                 Spacer(minLength: 0)
@@ -1273,12 +1273,12 @@ struct ChargerDetailView: View {
                                 color: names.isEmpty ? Theme.green : Theme.red, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(names.isEmpty ? "保护记录（无触发位）" : "保护记录")
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundStyle(names.isEmpty ? Theme.label : Theme.red)
                     Text(names.isEmpty
                          ? String(format: "标志位 0x%016llX", flags)
                          : names.joined(separator: " / "))
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.secondary)
                 }
                 Spacer(minLength: 0)
@@ -1291,10 +1291,10 @@ struct ChargerDetailView: View {
                 CircleIconBadge(icon: "arrow.triangle.swap", color: Theme.orange, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("阶段变化")
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Text("充电阶段 \(chargeStage) · 工作状态 \(workStatus)")
-                        .font(.system(size: 11, design: .monospaced))
+                        .scaledFont(11, design: .monospaced)
                         .foregroundStyle(Theme.secondary)
                 }
                 Spacer(minLength: 0)
@@ -1351,7 +1351,7 @@ struct ChargerDetailView: View {
                     Task { await store.readSettings() }
                 } label: {
                     Label("读取电源参数 + 充电参数", systemImage: "arrow.down.circle")
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                         .frame(maxWidth: .infinity)
                         .frame(height: 42)
                         .foregroundStyle(Theme.brand)
@@ -1499,17 +1499,17 @@ struct ChargerDetailView: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)
-                    .font(.system(size: 13, weight: .medium))
+                    .scaledFont(13, weight: .medium)
                     .foregroundStyle(Theme.label)
                 if let storeValue {
                     Text("当前 \(trimNumber(storeValue))\(unit.isEmpty ? "" : " \(unit)")")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
             Spacer(minLength: 4)
             TextField("--", text: text)
-                .font(.system(size: 14, design: .rounded))
+                .scaledFont(14, design: .rounded)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
                 .frame(width: 84)
@@ -1558,14 +1558,14 @@ struct ChargerDetailView: View {
                         }
                         .pickerStyle(.segmented)
                         SecureField(passwordLevel >= 5 ? "12 位密码" : "8 位密码", text: $passwordText)
-                            .font(.system(size: 16, design: .monospaced))
+                            .scaledFont(16, design: .monospaced)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .padding(12)
                             .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         if let error = store.authError {
                             Text(error)
-                                .font(.system(size: 13, weight: .semibold))
+                                .scaledFont(13, weight: .semibold)
                                 .foregroundStyle(Theme.red)
                         }
                         Button {
@@ -1574,7 +1574,7 @@ struct ChargerDetailView: View {
                             }
                         } label: {
                             Label("校验密码", systemImage: "checkmark.seal.fill")
-                                .font(.system(size: 15, weight: .semibold))
+                                .scaledFont(15, weight: .semibold)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 44)
                                 .foregroundStyle(.white)
@@ -1637,7 +1637,7 @@ struct ChargerDetailView: View {
                         copyToPasteboard(store.logs.joined(separator: "\n"), fallback: "暂无日志")
                     } label: {
                         Label("复制通信日志", systemImage: "doc.on.doc")
-                            .font(.system(size: 14, weight: .semibold))
+                            .scaledFont(14, weight: .semibold)
                             .frame(maxWidth: .infinity)
                             .frame(height: 42)
                             .foregroundStyle(Theme.brand)
@@ -1651,7 +1651,7 @@ struct ChargerDetailView: View {
                                 .font(Theme.headline)
                                 .foregroundStyle(Theme.label)
                             Text(rt?.rawHex.isEmpty == false ? (rt?.rawHex ?? "") : "暂无数据")
-                                .font(.system(size: 11, design: .monospaced))
+                                .scaledFont(11, design: .monospaced)
                                 .foregroundStyle(Theme.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -1673,7 +1673,7 @@ struct ChargerDetailView: View {
             .overlay(alignment: .bottom) {
                 if copyToast {
                     Text("已复制到剪贴板")
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(13, weight: .semibold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 9)
@@ -1702,7 +1702,7 @@ struct ChargerDetailView: View {
                     Task { await store.sendCustomCommand() }
                 } label: {
                     Label("发送", systemImage: "paperplane.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                         .frame(maxWidth: .infinity)
                         .frame(height: 42)
                         .foregroundStyle(.white)
@@ -1721,10 +1721,10 @@ struct ChargerDetailView: View {
     private func hexField(_ label: String, _ binding: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundStyle(Theme.secondary)
             TextField("", text: binding)
-                .font(.system(size: 13, design: .monospaced))
+                .scaledFont(13, design: .monospaced)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.characters)
                 .padding(8)
@@ -1796,7 +1796,7 @@ struct ChargerDetailView: View {
                                     .font(Theme.headline)
                                     .foregroundStyle(Theme.label)
                                 TextField("默认 0xC1，可填自定义地址", text: $store.customAddressHex)
-                                    .font(.system(size: 14, design: .monospaced))
+                                    .scaledFont(14, design: .monospaced)
                                     .autocorrectionDisabled()
                                     .textInputAutocapitalization(.characters)
                                     .padding(10)

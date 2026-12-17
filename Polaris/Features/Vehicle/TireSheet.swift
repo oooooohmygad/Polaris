@@ -40,7 +40,7 @@ struct TireSheet: View {
                         tipsCard
                         if let updated = reading?.updatedAt ?? model.tire?.updatedAt {
                             Text("更新于 \(updated)")
-                                .font(.system(size: 11))
+                                .scaledFont(11)
                                 .foregroundStyle(Theme.tertiary)
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.top, 4)
@@ -117,11 +117,11 @@ struct TireSheet: View {
         VStack(spacing: 12) {
             HStack {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 Spacer(minLength: 0)
                 Text("未绑定")
-                    .font(.system(size: 11, weight: .semibold))
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(Theme.tertiary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -132,14 +132,14 @@ struct TireSheet: View {
                     .strokeBorder(Theme.separator.opacity(0.5), lineWidth: 8)
                     .frame(width: 72, height: 72)
                 Text("—")
-                    .font(.system(size: 18, weight: .semibold))
+                    .scaledFont(18, weight: .semibold)
                     .foregroundStyle(Theme.tertiary)
             }
             Text("未绑定")
-                .font(.system(size: 20, weight: .semibold))
+                .scaledFont(20, weight: .semibold)
                 .foregroundStyle(Theme.tertiary)
             Text("未安装或未上报传感器")
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.tertiary)
                 .multilineTextAlignment(.center)
         }
@@ -160,7 +160,7 @@ struct TireSheet: View {
         return VStack(spacing: 12) {
             HStack {
                 Text(wheel.label)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
@@ -168,7 +168,7 @@ struct TireSheet: View {
                         .fill(ok ? Theme.green : Theme.orange)
                         .frame(width: 6, height: 6)
                     Text(ok ? "正常" : statusText(wheel))
-                        .font(.system(size: 11, weight: .semibold))
+                        .scaledFont(11, weight: .semibold)
                         .foregroundStyle(ok ? Theme.green : Theme.orange)
                 }
                 .padding(.horizontal, 8)
@@ -186,23 +186,23 @@ struct TireSheet: View {
                     .fill(Theme.surfaceAlt)
                     .frame(width: 34, height: 34)
                 Text(wheel.temp.map { String(format: "%.0f°C", $0) } ?? "—")
-                    .font(.system(size: 11, weight: .semibold))
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
                     .monospacedDigit()
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(String(format: "%.1f", wheel.pressure))
-                    .font(.system(size: 28, weight: .semibold, design: .rounded))
+                    .scaledFont(28, weight: .semibold, design: .rounded)
                     .foregroundStyle(ok ? Theme.label : Theme.orange)
                     .monospacedDigit()
                 Text("bar")
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(12, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
             }
 
             Text("胎温 \(wheel.temp.map { String(format: "%.0f ℃", $0) } ?? "—")")
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
         }
         .padding(14)
@@ -230,11 +230,11 @@ struct TireSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("压力区间")
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 Spacer()
                 Text("安全 1.9 至 3.2 bar")
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
             }
 
@@ -263,14 +263,14 @@ struct TireSheet: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(wheel.label)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 Spacer()
                 Text(statusText(wheel))
-                    .font(.system(size: 11, weight: .semibold))
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(ok ? Theme.green : Theme.orange)
                 Text(String(format: "%.1f bar", wheel.pressure))
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .scaledFont(13, weight: .bold, design: .rounded)
                     .foregroundStyle(ok ? Theme.label : tint)
                     .monospacedDigit()
             }
@@ -325,7 +325,7 @@ struct TireSheet: View {
                 Text("偏高")
                     .foregroundStyle(Theme.red)
             }
-            .font(.system(size: 10, weight: .semibold))
+            .scaledFont(10, weight: .semibold)
         }
     }
 
@@ -347,7 +347,7 @@ struct TireSheet: View {
 
     private func tip(_ text: String) -> some View {
         Text("· \(text)")
-            .font(.system(size: 12))
+            .scaledFont(12)
             .foregroundStyle(Theme.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -369,10 +369,10 @@ struct TireSheet: View {
                 .font(.system(size: 34))
                 .foregroundStyle(Theme.tertiary)
             Text("暂无胎压传感器读数")
-                .font(.system(size: 15, weight: .semibold))
+                .scaledFont(15, weight: .semibold)
                 .foregroundStyle(Theme.label)
             Text("需要车辆安装胎压传感器并已上报有效读数")
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
             refreshButton
@@ -393,7 +393,7 @@ struct TireSheet: View {
                         .font(.system(size: 15, weight: .medium))
                 }
                 Text(refreshing ? "读取中…" : "重新读取")
-                    .font(.system(size: 17, weight: .medium))
+                    .scaledFont(17, weight: .medium)
             }
             .foregroundStyle(Theme.brand)
             .frame(maxWidth: .infinity)
@@ -412,10 +412,10 @@ struct TireSheet: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("胎压走势")
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                         .foregroundStyle(Theme.label)
                     Text("纵轴是气压（bar），绿带是安全区 1.9–3.2")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
                 Spacer()
@@ -441,7 +441,7 @@ struct TireSheet: View {
                 }
             } else {
                 Text("传感器上报一段时间后可看走势")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.tertiary)
             }
         }
@@ -459,10 +459,10 @@ struct TireSheet: View {
             HStack(spacing: 8) {
                 Circle().fill(tint).frame(width: 7, height: 7)
                 Text(name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 Text(historyInsight(wheel))
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(historyInsightColor(wheel))
                 Spacer(minLength: 0)
             }
@@ -478,15 +478,15 @@ struct TireSheet: View {
     private func histStat(_ title: String, _ value: Double?, _ tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.system(size: 10, weight: .medium))
+                .scaledFont(10, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value.map { String(format: "%.1f", $0) } ?? "--")
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .scaledFont(16, weight: .bold, design: .rounded)
                     .foregroundStyle(tint)
                     .monospacedDigit()
                 Text("bar")
-                    .font(.system(size: 10, weight: .medium))
+                    .scaledFont(10, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
             }
         }
@@ -615,7 +615,7 @@ private struct TireHistoryChart: View {
                 legendDot(Color(hex: 0xE08A2C), "后轮")
                 Spacer(minLength: 0)
                 Text("绿带 = 安全")
-                    .font(.system(size: 10, weight: .medium))
+                    .scaledFont(10, weight: .medium)
                     .foregroundStyle(Theme.green)
             }
 
@@ -638,7 +638,7 @@ private struct TireHistoryChart: View {
                             style: StrokeStyle(lineWidth: 1, dash: mark == 2.4 ? [] : [4, 3])
                         )
                         Text(String(format: "%.1f", mark))
-                            .font(.system(size: 9, weight: .medium))
+                            .scaledFont(9, weight: .medium)
                             .foregroundStyle(Theme.tertiary)
                             .position(x: 14, y: y)
                     }
@@ -657,7 +657,7 @@ private struct TireHistoryChart: View {
                             .frame(width: 8, height: 8)
                             .position(x: left + pos.x, y: pos.y)
                         Text(String(format: "%.1f", point.value))
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .scaledFont(10, weight: .bold, design: .rounded)
                             .foregroundStyle(Theme.label)
                             .position(x: left + pos.x, y: max(8, pos.y - 12))
                     }
@@ -666,7 +666,7 @@ private struct TireHistoryChart: View {
                         let ratio = CGFloat(index) / CGFloat(max(xCount - 1, 1))
                         let date = xStart.addingTimeInterval(span * Double(ratio))
                         Text(Self.format(date, period: period))
-                            .font(.system(size: 9, weight: .medium))
+                            .scaledFont(9, weight: .medium)
                             .foregroundStyle(Theme.tertiary)
                             .position(x: left + plotSize.width * ratio, y: plotSize.height + 10)
                     }
@@ -679,7 +679,7 @@ private struct TireHistoryChart: View {
         HStack(spacing: 4) {
             Circle().fill(color).frame(width: 7, height: 7)
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(Theme.secondary)
         }
     }

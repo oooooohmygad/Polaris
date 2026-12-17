@@ -29,7 +29,7 @@ struct PolarisControllerOverview: View {
                             }
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text(format(readings.speed, "%.1f"))
-                                    .font(.system(size: 48, weight: .bold, design: .rounded))
+                                    .scaledFont(48, weight: .bold, design: .rounded)
                                     .monospacedDigit().foregroundStyle(Theme.brand)
                                 Text("km/h").font(Theme.caption).foregroundStyle(Theme.secondary)
                                 Spacer()

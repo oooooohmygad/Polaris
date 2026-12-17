@@ -120,11 +120,11 @@ struct PolarisWidgetEntryView: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(snap.name.isEmpty ? "今日骑行" : snap.name)
-                        .font(.system(size: 15, weight: .bold))
+                        .scaledFont(15, weight: .bold)
                         .foregroundStyle(AppleProColors.label)
                         .lineLimit(1)
                     Text("\(fmtKm(snap.todayKm)) km · \(snap.todayMin) min")
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(11, weight: .medium)
                         .foregroundStyle(AppleProColors.secondary)
                         .monospacedDigit()
                 }
@@ -136,11 +136,11 @@ struct PolarisWidgetEntryView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text("\(snap.soc)%")
-                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .scaledFont(28, weight: .heavy, design: .rounded)
                             .foregroundStyle(AppleProColors.label)
                             .monospacedDigit()
                         Text("\(snap.rangeKm) km")
-                            .font(.system(size: 13, weight: .medium))
+                            .scaledFont(13, weight: .medium)
                             .foregroundStyle(AppleProColors.secondary)
                             .monospacedDigit()
                     }
@@ -162,12 +162,12 @@ struct PolarisWidgetEntryView: View {
                         // 胎压：车图正下方，前/后左右分布（不带前后字样）
                         HStack(spacing: 0) {
                             Text(snap.tireFrontText.isEmpty ? "--" : snap.tireFrontText)
-                                .font(.system(size: 9, weight: .medium))
+                                .scaledFont(9, weight: .medium)
                                 .foregroundStyle(AppleProColors.secondary)
                                 .monospacedDigit()
                             Spacer(minLength: 8)
                             Text(snap.tireRearText.isEmpty ? "--" : snap.tireRearText)
-                                .font(.system(size: 9, weight: .medium))
+                                .scaledFont(9, weight: .medium)
                                 .foregroundStyle(AppleProColors.secondary)
                                 .monospacedDigit()
                         }
@@ -190,19 +190,19 @@ struct PolarisWidgetEntryView: View {
         VStack(alignment: .leading, spacing: 4) {
             headerRow(titleSize: 12, compact: true)
             Text(todayRideLine)
-                .font(.system(size: 10, weight: .semibold))
+                .scaledFont(10, weight: .semibold)
                 .foregroundStyle(AppleProColors.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("\(snap.soc)%")
-                    .font(.system(size: 26, weight: .heavy, design: .rounded))
+                    .scaledFont(26, weight: .heavy, design: .rounded)
                     .foregroundStyle(AppleProColors.label)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 Text("\(snap.rangeKm) km")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(AppleProColors.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -213,11 +213,11 @@ struct PolarisWidgetEntryView: View {
             Spacer(minLength: 0)
             HStack {
                 Text("今日 +\(snap.displayTodayPoints)")
-                    .font(.system(size: 10, weight: .bold))
+                    .scaledFont(10, weight: .bold)
                     .foregroundStyle(AppleProColors.charge)
                 Spacer(minLength: 0)
                 Text(lotteryPillText)
-                    .font(.system(size: 10, weight: .semibold))
+                    .scaledFont(10, weight: .semibold)
                     .foregroundStyle(AppleProWidgetStyle.warningBadgeInk)
             }
         }
@@ -232,7 +232,7 @@ struct PolarisWidgetEntryView: View {
 
             HStack(alignment: .firstTextBaseline) {
                 Text(todayRideLine)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(AppleProColors.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -248,14 +248,14 @@ struct PolarisWidgetEntryView: View {
                     // 换行成「10 / 0」两行（soc=100 时的排版错乱根因）
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text("\(snap.soc)%")
-                            .font(.system(size: 40, weight: .heavy, design: .rounded))
+                            .scaledFont(40, weight: .heavy, design: .rounded)
                             .foregroundStyle(AppleProColors.label)
                             .monospacedDigit()
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
                         if snap.charging {
                             Text("充电中")
-                                .font(.system(size: 10, weight: .bold))
+                                .scaledFont(10, weight: .bold)
                                 .foregroundStyle(AppleProWidgetStyle.chargeBadgeInk)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
@@ -265,7 +265,7 @@ struct PolarisWidgetEntryView: View {
                     progress
                     HStack(spacing: 6) {
                         Text("续航 \(snap.rangeKm) km")
-                            .font(.system(size: 12, weight: .medium))
+                            .scaledFont(12, weight: .medium)
                             .foregroundStyle(AppleProColors.secondary)
                             .monospacedDigit()
                             .lineLimit(1)
@@ -284,12 +284,12 @@ struct PolarisWidgetEntryView: View {
                     if !snap.tireFrontText.isEmpty || !snap.tireRearText.isEmpty {
                         HStack(spacing: 0) {
                             Text(snap.tireFrontText.isEmpty ? "--" : snap.tireFrontText)
-                                .font(.system(size: 10, weight: .medium))
+                                .scaledFont(10, weight: .medium)
                                 .foregroundStyle(AppleProColors.secondary)
                                 .monospacedDigit()
                             Spacer(minLength: 8)
                             Text(snap.tireRearText.isEmpty ? "--" : snap.tireRearText)
-                                .font(.system(size: 10, weight: .medium))
+                                .scaledFont(10, weight: .medium)
                                 .foregroundStyle(AppleProColors.secondary)
                                 .monospacedDigit()
                         }
@@ -306,14 +306,14 @@ struct PolarisWidgetEntryView: View {
 
             HStack {
                 Text(snap.locked ? "已关锁" : "未关锁")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundStyle(snap.locked ? AppleProWidgetStyle.chargeBadgeInk : AppleProWidgetStyle.warningBadgeInk)
                 Text(seatStatusText)
-                    .font(.system(size: 11, weight: .semibold))
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(snap.seatOpen == true ? AppleProColors.warning : AppleProColors.secondary)
                 Spacer()
                 Text(snap.online ? "在线" : "离线")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(AppleProColors.secondary)
             }
         }
@@ -345,7 +345,7 @@ struct PolarisWidgetEntryView: View {
     private var pointsCorner: some View {
         VStack(alignment: .trailing, spacing: 3) {
             Text(timeText)
-                .font(.system(size: 10, weight: .medium))
+                .scaledFont(10, weight: .medium)
                 .foregroundStyle(AppleProColors.secondary)
                 .monospacedDigit()
             HStack(spacing: 5) {
@@ -354,7 +354,7 @@ struct PolarisWidgetEntryView: View {
                 Text("今日 +\(snap.displayTodayPoints)")
                     .foregroundStyle(AppleProColors.charge)
             }
-            .font(.system(size: 10, weight: .semibold))
+            .scaledFont(10, weight: .semibold)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
         }
@@ -377,7 +377,7 @@ struct PolarisWidgetEntryView: View {
                 .foregroundStyle(AppleProColors.label)
             if !compact, !snap.name.isEmpty {
                 Text(snap.name)
-                    .font(.system(size: 10, weight: .semibold))
+                    .scaledFont(10, weight: .semibold)
                     .foregroundStyle(AppleProColors.secondary)
                     .lineLimit(1)
             }
@@ -389,7 +389,7 @@ struct PolarisWidgetEntryView: View {
             )
             if !compact {
                 Text(timeText)
-                    .font(.system(size: 10, weight: .medium))
+                    .scaledFont(10, weight: .medium)
                     .foregroundStyle(AppleProColors.secondary)
                     .monospacedDigit()
             }
@@ -404,7 +404,7 @@ struct PolarisWidgetEntryView: View {
             Text(" · 今日积分 +\(snap.displayTodayPoints)")
                 .foregroundStyle(AppleProColors.charge)
         }
-        .font(.system(size: 9, weight: .semibold))
+        .scaledFont(9, weight: .semibold)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
     }
@@ -457,14 +457,14 @@ struct PolarisWidgetEntryView: View {
         HStack(spacing: 5) {
             if showBadge {
                 Text("充电中")
-                    .font(.system(size: 9, weight: .heavy))
+                    .scaledFont(9, weight: .heavy)
                     .foregroundStyle(AppleProWidgetStyle.chargeBadgeInk)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(AppleProWidgetStyle.chargeBadgeFill))
             }
             Text(chargingMetricsText)
-                .font(.system(size: 10, weight: .semibold))
+                .scaledFont(10, weight: .semibold)
                 .foregroundStyle(AppleProColors.label)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -570,7 +570,7 @@ struct PolarisWidgetEntryView: View {
 
     private func pill(_ text: String, bg: Color, fg: Color) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .bold))
+            .scaledFont(10, weight: .bold)
             .foregroundStyle(fg)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)

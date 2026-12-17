@@ -37,7 +37,7 @@ extension MirrorView {
                         get: { debugMode.isEnabled },
                         set: { debugMode.isEnabled = $0 }
                     ))
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .tint(Theme.brand)
                     .onChange(of: debugMode.isEnabled) { _, on in
@@ -45,7 +45,7 @@ extension MirrorView {
                                                 : "调试模式已关闭，日志停止落盘")
                     }
                     Text("关闭时不写日志文件，页面仍显示内存里的最近 200 条；需要导出排查问题时先打开。")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -56,20 +56,20 @@ extension MirrorView {
                             }
                         } label: {
                             Label("导出", systemImage: "square.and.arrow.up")
-                                .font(.system(size: 13, weight: .semibold))
+                                .scaledFont(13, weight: .semibold)
                         }
                         Button {
                             UIPasteboard.general.string = controller.logs.joined(separator: "\n")
                         } label: {
                             Label("复制", systemImage: "doc.on.doc")
-                                .font(.system(size: 13, weight: .semibold))
+                                .scaledFont(13, weight: .semibold)
                         }
                         Button {
                             controller.clearLogs()
                             MirrorLogStore.clearAll()
                         } label: {
                             Label("清空", systemImage: "trash")
-                                .font(.system(size: 13, weight: .semibold))
+                                .scaledFont(13, weight: .semibold)
                         }
                         Spacer()
                     }
@@ -82,7 +82,7 @@ extension MirrorView {
                     } else {
                         ForEach(Array(controller.logs.suffix(200).enumerated()), id: \.offset) { _, line in
                             Text(line)
-                                .font(.system(size: 11, design: .monospaced))
+                                .scaledFont(11, design: .monospaced)
                                 .foregroundStyle(Theme.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -134,7 +134,7 @@ extension MirrorView {
             VStack(alignment: .leading, spacing: 14) {
                 settingsIconTitle("画面", icon: "rectangle.ratio.16.to.9", tint: Theme.brand)
                 Text("仪表的分辨率和帧率由车机协商，App 改不了。")
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -164,7 +164,7 @@ extension MirrorView {
                         Image(systemName: "arrow.triangle.2.circlepath")
                             .font(.system(size: 12, weight: .bold))
                         Text("主屏图标已修改，重新启动 CarPlay 后生效")
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, weight: .semibold)
                         Spacer(minLength: 0)
                     }
                     .foregroundStyle(Theme.orange)
@@ -173,7 +173,7 @@ extension MirrorView {
                 }
 
                 Toggle("返回后台自动画中画", isOn: $autoPiPOnBackground)
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .tint(Theme.brand)
                     .onChange(of: autoPiPOnBackground) { _, value in
@@ -195,7 +195,7 @@ extension MirrorView {
                          action: @escaping (Int) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundStyle(Theme.label)
             HStack(spacing: 8) {
                 ForEach(items.indices, id: \.self) { index in
@@ -215,7 +215,7 @@ extension MirrorView {
                                     .frame(width: circleSizes[index], height: circleSizes[index])
                             }
                             Text(items[index])
-                                .font(.system(size: 12.5, weight: selected ? .bold : .semibold))
+                                .scaledFont(12.5, weight: selected ? .bold : .semibold)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
                         }
@@ -241,7 +241,7 @@ extension MirrorView {
                 .frame(width: 28, height: 28)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint))
             Text(title)
-                .font(.system(size: 15, weight: .bold))
+                .scaledFont(15, weight: .bold)
                 .foregroundStyle(Theme.label)
             Spacer(minLength: 0)
         }
@@ -258,7 +258,7 @@ extension MirrorView {
                         .frame(width: 28, height: 28)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.green))
                     Text("BMS 叠画")
-                        .font(.system(size: 15, weight: .bold))
+                        .scaledFont(15, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer(minLength: 8)
                     Toggle("", isOn: $bmsOverlayEnabled)
@@ -284,7 +284,7 @@ extension MirrorView {
                                     Image(systemName: pos.icon)
                                         .font(.system(size: 15, weight: .semibold))
                                     Text(pos.title)
-                                        .font(.system(size: 11, weight: .semibold))
+                                        .scaledFont(11, weight: .semibold)
                                 }
                                 .foregroundStyle(selected ? Color.white : Theme.label)
                                 .frame(maxWidth: .infinity)
@@ -302,11 +302,11 @@ extension MirrorView {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text("背景透明度")
-                                .font(.system(size: 12, weight: .bold))
+                                .scaledFont(12, weight: .bold)
                                 .foregroundStyle(Theme.secondary)
                             Spacer()
                             Text("\(Int(bmsOverlayOpacity * 100))%")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .scaledFont(12, weight: .semibold, design: .rounded)
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.secondary)
                         }
@@ -322,7 +322,7 @@ extension MirrorView {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("尺寸")
-                                .font(.system(size: 12, weight: .bold))
+                                .scaledFont(12, weight: .bold)
                                 .foregroundStyle(Theme.secondary)
                             ForEach(BMSOverlayConfig.Size.allCases) { item in
                                 Button {
@@ -330,7 +330,7 @@ extension MirrorView {
                                     BMSOverlayConfig.size = item
                                 } label: {
                                     Text(item.title)
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .scaledFont(12, weight: .semibold)
                                         .foregroundStyle(bmsOverlaySize == item ? Color.white : Theme.label)
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 32)
@@ -345,7 +345,7 @@ extension MirrorView {
 
                         VStack(alignment: .leading, spacing: 8) {
                             Text("字段")
-                                .font(.system(size: 12, weight: .bold))
+                                .scaledFont(12, weight: .bold)
                                 .foregroundStyle(Theme.secondary)
                             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
                                 ForEach(BMSOverlayConfig.Field.allCases) { field in
@@ -365,7 +365,7 @@ extension MirrorView {
                                             Image(systemName: field.icon)
                                                 .font(.system(size: 10, weight: .semibold))
                                             Text(field.title)
-                                                .font(.system(size: 11, weight: .semibold))
+                                                .scaledFont(11, weight: .semibold)
                                                 .lineLimit(1)
                                                 .minimumScaleFactor(0.8)
                                         }
@@ -392,12 +392,12 @@ extension MirrorView {
                     Text(overlaySource.previewConnected
                          ? "位置也可以直接在预览画面上拖。"
                          : "尚无有效电池数据（保护板或计量模块），电池字段显示 --。")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                     }
                     } label: {
                         Text("位置 · 尺寸 · 字段")
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                     }
                     .tint(Theme.secondary)
@@ -419,7 +419,7 @@ extension MirrorView {
                         .frame(width: 28, height: 28)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.orange))
                     Text("输出设置")
-                        .font(.system(size: 15, weight: .bold))
+                        .scaledFont(15, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer(minLength: 0)
                     if store.castToZeeho {
@@ -439,7 +439,7 @@ extension MirrorView {
                 }
 
                 Toggle("投到极核仪表", isOn: $store.castToZeeho)
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .tint(Theme.brand)
                     .onChange(of: store.castToZeeho) { _, value in
@@ -447,7 +447,7 @@ extension MirrorView {
                         controller.setCastToZeeho(value)
                     }
                 Text("先出本机画面（家里 Wi-Fi 即可）。投到仪表必须连车机热点。")
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
 
                 Toggle("投屏时保持屏幕常亮", isOn: $keepScreenOn)
@@ -515,11 +515,11 @@ extension MirrorView {
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(Theme.brand)
                             Text("车型")
-                                .font(.system(size: 14, weight: .semibold))
+                                .scaledFont(14, weight: .semibold)
                                 .foregroundStyle(Theme.label)
                             Spacer(minLength: 8)
                             Text(controller.zeehoModelName)
-                                .font(.system(size: 13, weight: .medium))
+                                .scaledFont(13, weight: .medium)
                                 .foregroundStyle(Theme.secondary)
                                 .lineLimit(1)
                             Image(systemName: "chevron.up.chevron.down")
@@ -548,7 +548,7 @@ extension MirrorView {
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.teal))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Wi-Fi 预设")
-                            .font(.system(size: 15, weight: .bold))
+                            .scaledFont(15, weight: .bold)
                             .foregroundStyle(Theme.label)
                         Text(store.currentSSID.map { "已检测：\($0)（家里或仪表热点均可）" }
                               ?? (store.locationDenied
@@ -602,7 +602,7 @@ extension MirrorView {
                         Text(hasRememberedWiFi
                              ? "已记忆「\(store.resolvedSSID)」\(store.rememberedPassword ? "· 含密码" : "")"
                              : wifiSaved ? "已保存" : "尚未记忆")
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, weight: .semibold)
                             .foregroundStyle(hasRememberedWiFi ? Theme.green : Theme.secondary)
                             .lineLimit(1)
                     }
@@ -617,7 +617,7 @@ extension MirrorView {
                         }
                     } label: {
                         Label("保存", systemImage: "square.and.arrow.down")
-                            .font(.system(size: 13, weight: .bold))
+                            .scaledFont(13, weight: .bold)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 16)
                             .frame(height: 32)
@@ -626,12 +626,12 @@ extension MirrorView {
                     .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
                 }
                 Toggle("连上此 Wi-Fi 自动投屏", isOn: $store.autoStartOnWiFi)
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .tint(Theme.brand)
                     .onChange(of: store.autoStartOnWiFi) { _, _ in store.commitAutoStartOnWiFi() }
                 Text("App 在前台才会启动。手动停止后，离开这张网再连上才会再自动投。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }

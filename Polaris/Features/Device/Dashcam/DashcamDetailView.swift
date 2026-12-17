@@ -28,7 +28,7 @@ struct DashcamDetailView: View {
                         headerRow
                         if case .failed(let reason) = store.phase {
                             Text(reason)
-                                .font(.system(size: 11))
+                                .scaledFont(11)
                                 .foregroundStyle(Theme.red)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -108,7 +108,7 @@ struct DashcamDetailView: View {
                 quickEntries
                 if !saveResult.isEmpty {
                     Text(saveResult)
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.brand)
                 }
                 statusLine
@@ -124,10 +124,10 @@ struct DashcamDetailView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.host.isEmpty ? "未连接" : store.host)
-                    .font(.system(size: 24, weight: .bold))
+                    .scaledFont(24, weight: .bold)
                     .foregroundStyle(Theme.label)
                 Text(store.scheme.isEmpty ? "Novatek 方案 · WiFi 直连" : "\(store.scheme) 方案 · WiFi 直连")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 8)
@@ -158,7 +158,7 @@ struct DashcamDetailView: View {
                             .font(.system(size: 30, weight: .semibold))
                             .foregroundStyle(Theme.secondary)
                         Text("画面未开启")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundStyle(Theme.secondary)
                     }
                 }
@@ -167,7 +167,7 @@ struct DashcamDetailView: View {
                     HStack(spacing: 8) {
                         if store.recording, let seconds = store.recordSeconds {
                             Text(Self.timeString(seconds))
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .scaledFont(11, weight: .bold, design: .monospaced)
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 4)
@@ -176,7 +176,7 @@ struct DashcamDetailView: View {
                         Spacer()
                         if store.liveActive {
                             Text("实时 \(String(format: "%.0f", store.liveFPS)) fps")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .scaledFont(10, weight: .bold, design: .monospaced)
                                 .foregroundStyle(.white.opacity(0.9))
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
@@ -226,7 +226,7 @@ struct DashcamDetailView: View {
             .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
             .disabled(!connected)
             Text(store.recording ? "暂停录像" : "开始录像")
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundStyle(Theme.label)
         }
         .padding(.top, 4)
@@ -258,7 +258,7 @@ struct DashcamDetailView: View {
                     .font(.system(size: 26, weight: .medium))
                     .foregroundStyle(tint)
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(12, weight: .medium)
                     .foregroundStyle(Theme.label)
             }
             .frame(width: 120)
@@ -279,7 +279,7 @@ struct DashcamDetailView: View {
             Text("·")
             Text("固件 \(store.firmware ?? "--")")
         }
-        .font(.system(size: 11))
+        .scaledFont(11)
         .foregroundStyle(Theme.tertiary)
         .frame(maxWidth: .infinity)
     }
@@ -291,7 +291,7 @@ struct DashcamDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("一键连接记录仪热点")
-                        .font(.system(size: 14, weight: .bold))
+                        .scaledFont(14, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     if !store.savedSSID.isEmpty {
@@ -300,7 +300,7 @@ struct DashcamDetailView: View {
                             ssidField = ""
                             passwordField = ""
                         }
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundStyle(Theme.red)
                     }
                 }
@@ -311,7 +311,7 @@ struct DashcamDetailView: View {
                             .foregroundStyle(accent)
                             .frame(width: 20)
                         TextField("热点名称（机器贴纸上，如 DC1_5G_xxxx）", text: $ssidField)
-                            .font(.system(size: 13))
+                            .scaledFont(13)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                     }
@@ -322,7 +322,7 @@ struct DashcamDetailView: View {
                             .foregroundStyle(accent)
                             .frame(width: 20)
                         SecureField("热点密码（机器贴纸/说明书上）", text: $passwordField)
-                            .font(.system(size: 13))
+                            .scaledFont(13)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                     }
@@ -339,11 +339,11 @@ struct DashcamDetailView: View {
                 }
                 if !joinMessage.isEmpty {
                     Text(joinMessage)
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(Theme.orange)
                 }
                 Label("系统会弹出「加入网络」确认框，点加入即可；连上记录仪后蜂窝数据照常可用。", systemImage: "info.circle")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundStyle(Theme.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -369,25 +369,25 @@ struct DashcamDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("通信日志")
-                        .font(.system(size: 14, weight: .bold))
+                        .scaledFont(14, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Spacer()
                     if !store.logs.isEmpty {
                         Button("复制") {
                             UIPasteboard.general.string = store.logs.joined(separator: "\n")
                         }
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundStyle(accent)
                     }
                 }
                 if store.logs.isEmpty {
                     Text("暂无记录")
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundStyle(Theme.tertiary)
                 } else {
                     ForEach(store.logs.prefix(30).indices, id: \.self) { index in
                         Text(store.logs[index])
-                            .font(.system(size: 11, design: .monospaced))
+                            .scaledFont(11, design: .monospaced)
                             .foregroundStyle(Theme.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -406,7 +406,7 @@ struct DashcamDetailView: View {
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 13, weight: .bold))
+                    .scaledFont(13, weight: .bold)
             }
             .foregroundStyle(Color.white)
             .frame(maxWidth: .infinity)
@@ -424,7 +424,7 @@ struct DashcamDetailView: View {
                 Image(systemName: icon)
                     .font(.system(size: 13, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 14, weight: .bold))
+                    .scaledFont(14, weight: .bold)
             }
             .foregroundStyle(enabled ? Color.white : Theme.secondary)
             .frame(maxWidth: .infinity)

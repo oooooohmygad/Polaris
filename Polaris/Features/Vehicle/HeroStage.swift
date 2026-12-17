@@ -539,26 +539,26 @@ struct HeroStage: View {
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Text("\(soc)")
-                        .font(.system(size: 24, weight: .semibold))
+                        .scaledFont(24, weight: .semibold)
                         .foregroundStyle(energy)
                         .shadow(color: Color.white.opacity(0.7), radius: 8)
                         .monospacedDigit()
                     Text("%")
-                        .font(.system(size: 13, weight: .medium))
+                        .scaledFont(13, weight: .medium)
                         .foregroundStyle(charging ? Theme.green.opacity(0.85) : secondaryText)
                         .padding(.trailing, 9)
 
                     let shownRange = learnedRangeKm ?? vehicle.rangeKm
                     Text("\(shownRange)")
-                        .font(.system(size: 15, weight: .semibold))
+                        .scaledFont(15, weight: .semibold)
                         .foregroundStyle(primary)
                         .monospacedDigit()
                     Text("km")
-                        .font(.system(size: 13, weight: .medium))
+                        .scaledFont(13, weight: .medium)
                         .foregroundStyle(secondaryText)
                     if learnedRangeKm != nil {
                         Text("实测")
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .scaledFont(9.5, weight: .semibold)
                             .foregroundStyle(onDark ? Color.white.opacity(0.92) : AppleProColors.action)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
@@ -607,7 +607,7 @@ struct HeroStage: View {
                 Image(systemName: vehicle.isLocked ? "lock.fill" : "lock.open.fill")
                     .font(.system(size: 11, weight: .semibold))
                 Text(vehicle.isLocked ? "已关机" : "已开机")
-                    .font(.system(size: 11, weight: .semibold))
+                    .scaledFont(11, weight: .semibold)
             }
             .foregroundStyle(vehicle.isLocked ? primary.opacity(0.92) : Color(hex: 0xFF9F0A))
 
@@ -664,19 +664,19 @@ struct HeroStage: View {
         let tint = tireTint(bar)
         return VStack(spacing: 1) {
             Text(title)
-                .font(.system(size: 9, weight: .medium))
+                .scaledFont(9, weight: .medium)
                 .foregroundStyle(tint)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(bar.map { String(format: "%.1f", $0) } ?? "--")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .scaledFont(15, weight: .semibold, design: .rounded)
                     .foregroundStyle(tint)
                     .monospacedDigit()
                 Text("bar")
-                    .font(.system(size: 9, weight: .medium))
+                    .scaledFont(9, weight: .medium)
                     .foregroundStyle(tint.opacity(0.9))
                 if let temp, temp > -40, temp < 120 {
                     Text(String(format: "%.0f°", temp))
-                        .font(.system(size: 9, weight: .medium))
+                        .scaledFont(9, weight: .medium)
                         .foregroundStyle(tint.opacity(0.9))
                 }
             }
@@ -735,7 +735,7 @@ struct HeroTopBar: View {
             Button(action: onPickVehicle) {
                 HStack(spacing: 5) {
                     Text(vehicle.name)
-                        .font(.system(size: 19, weight: .heavy))
+                        .scaledFont(19, weight: .heavy)
                         .foregroundStyle(primary)
                         .shadow(color: onDark ? Color.black.opacity(0.2) : .clear, radius: 8)
                         .fixedSize(horizontal: false, vertical: true)
@@ -802,7 +802,7 @@ struct HeroTopBar: View {
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {
                         Text(badge > 9 ? "9+" : "\(badge)")
-                            .font(.system(size: 9, weight: .bold))
+                            .scaledFont(9, weight: .bold)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
@@ -827,7 +827,7 @@ private struct ChargingChip: View {
                 .font(.system(size: 11, weight: .semibold))
                 .scaleEffect(pulse ? 1.15 : 0.9)
             Text("充电中")
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
         }
         .foregroundStyle(Theme.green)
         .shadow(color: Theme.green.opacity(pulse ? 0.55 : 0.15), radius: 6)

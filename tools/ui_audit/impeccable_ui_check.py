@@ -94,8 +94,9 @@ RULES: tuple[Rule, ...] = (
             "Dynamic Type. Icon-only Image(systemName:) receivers are excluded."
         ),
         remediation=(
-            "Use a Dynamic Type text style (.body/.headline/…) or "
-            ".font(.system(size: N, relativeTo: .body))."
+            "Use a Dynamic Type text style (.body/.headline/…) or the Dynamic Type-aware "
+            "helper .scaledFont(N, weight: …, design: …, relativeTo: .body) "
+            "(Polaris/Core/Design/DynamicType.swift)."
         ),
     ),
     Rule(
@@ -549,6 +550,7 @@ RAW_COLOR_RE = re.compile(
 )
 
 FONT_RE = re.compile(r"\.font\s*\(")
+SCALED_FONT_RE = re.compile(r"\.scaledFont\s*\(")
 SYSTEM_FONT_RE = re.compile(r"\.system\s*\(")
 CUSTOM_FONT_RE = re.compile(r"\.custom\s*\(")
 RELATIVE_TO_RE = re.compile(r"\brelativeTo\s*:")
@@ -741,10 +743,38 @@ def check_fonts(src: Source) -> list[Finding]:
                 src,
                 m.start(),
                 f"fixed text font size {shown} bypasses Dynamic Type; use a text style "
-                "or .system(size:relativeTo:)",
+                "or .scaledFont(…)",
             )
         )
         if size < 11:
+            out.append(
+                _finding(
+                    "tiny-text",
+                    src,
+                    m.start(),
+                    f"font size {shown} is below 11 pt; use a Dynamic Type caption style "
+                    "or at least 11 pt",
+                )
+            )
+
+    # `.scaledFont(N, …)` is Dynamic Type aware (see Polaris/Core/Design/DynamicType.swift),
+    # so it is not a fixed-font-size finding — but a base size below 11 pt is still tiny text.
+    for m in SCALED_FONT_RE.finditer(src.code):
+        open_idx = m.end() - 1
+        close = match_delim(src.code, open_idx)
+        if close < 0:
+            continue
+        args = src.code[open_idx + 1 : close]
+        parts = split_top_level(args)
+        if not parts:
+            continue
+        a, b = parts[0]
+        value = args[a:b].strip()
+        if not NUMBER_RE.fullmatch(value):
+            continue
+        size = float(value)
+        if size < 11:
+            shown = f"{size:g}"
             out.append(
                 _finding(
                     "tiny-text",

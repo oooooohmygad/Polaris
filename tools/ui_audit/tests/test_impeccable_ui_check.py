@@ -187,7 +187,7 @@ class FixedFontSizeRuleTests(FixtureCase):
                 var body: some View {
                     Text("A").font(.system(size: 13))
                     Text("B").font(.custom("Avenir", size: 14))
-                    Text("C").font(.system(size: 13, relativeTo: .body))
+                    Text("C").scaledFont(13)
                     Text("D").font(.body)
                     Text("E").font(.system(size: someValue))
                     Image(systemName: "xmark").font(.system(size: 20))
@@ -226,6 +226,27 @@ class FixedFontSizeRuleTests(FixtureCase):
         self.assertEqual(len(tiny), 3)
         self.assertEqual([f["line"] for f in tiny], [4, 5, 7])
         self.assertEqual(payload["counts"]["byRule"]["fixed-font-size"], 4)
+
+    def test_scaled_font_is_dynamic_type_aware_but_still_checks_tiny_text(self):
+        self.write(
+            "Polaris/Features/Scaled.swift",
+            '''
+            import SwiftUI
+            struct Scaled: View {
+                var body: some View {
+                    Text("a").scaledFont(13, weight: .semibold)
+                    Text("b").scaledFont(10, weight: .bold, design: .rounded)
+                    Text("c").scaledFont(10.5)
+                    Text("d").scaledFont(11)
+                    Image(systemName: "xmark").font(.system(size: 9))
+                }
+            }
+            ''',
+        )
+        _, payload = self.scan_json()
+        self.assertNotIn("fixed-font-size", payload["counts"]["byRule"])
+        tiny = [f for f in payload["findings"] if f["rule"] == "tiny-text"]
+        self.assertEqual([f["line"] for f in tiny], [5, 6])
 
     def test_custom_fixed_size_and_fixedSize_label(self):
         self.write(

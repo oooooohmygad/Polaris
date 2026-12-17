@@ -194,9 +194,9 @@ struct Vehicle3DSheet: View {
                     Image(systemName: "cube.transparent")
                         .font(.system(size: 30, weight: .light))
                     Text("模型加载失败")
-                        .font(.system(size: 15, weight: .semibold))
+                        .scaledFont(15, weight: .semibold)
                     Text(message)
-                        .font(.system(size: 11.5))
+                        .scaledFont(11.5)
                         .multilineTextAlignment(.center)
                         .opacity(0.72)
                         .padding(.horizontal, 20)
@@ -235,9 +235,9 @@ struct Vehicle3DSheet: View {
                 Image(systemName: "cube.transparent")
                     .font(.system(size: 30, weight: .light))
                 Text("模型下载失败")
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
                 Text("接口返回的 GLB 地址无法访问，检查网络后重试")
-                    .font(.system(size: 11.5))
+                    .scaledFont(11.5)
                     .multilineTextAlignment(.center)
                     .opacity(0.72)
                     .padding(.horizontal, 20)
@@ -287,7 +287,7 @@ struct Vehicle3DSheet: View {
             .frame(maxWidth: .infinity)
 
             Text("该车型接口未返回 3D 模型")
-                .font(.system(size: 11.5, weight: .medium))
+                .scaledFont(11.5, weight: .medium)
                 .foregroundStyle(stageFgSoft)
         }
     }
@@ -296,10 +296,10 @@ struct Vehicle3DSheet: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(live.name)
-                    .font(.system(size: 20, weight: .semibold))
+                    .scaledFont(20, weight: .semibold)
                     .foregroundStyle(stageFg)
                 Text(live.model3DURL != nil ? "官方 3D 模型" : "官方车辆图片")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .scaledFont(11.5, weight: .medium)
                     .foregroundStyle(stageFgSoft)
             }
 
@@ -352,7 +352,7 @@ struct Vehicle3DSheet: View {
             Image(systemName: "hand.draw.fill")
                 .font(.system(size: 10, weight: .medium))
             Text("拖动旋转 · 双指缩放 · 双击复位")
-                .font(.system(size: 11, weight: .medium))
+                .scaledFont(11, weight: .medium)
         }
         .foregroundStyle(stageFgHint)
         .padding(.horizontal, 11)
@@ -369,7 +369,7 @@ struct Vehicle3DSheet: View {
                 if !seatHint.isEmpty {
                     HStack(spacing: 6) {
                         Image(systemName: "bolt.car.fill").font(.system(size: 11))
-                        Text(seatHint).font(.system(size: 11.5, weight: .medium))
+                        Text(seatHint).scaledFont(11.5, weight: .medium)
                         Spacer(minLength: 0)
                     }
                     .foregroundStyle(Theme.orange)
@@ -426,12 +426,12 @@ struct Vehicle3DSheet: View {
     private func metric(_ title: String, _ value: String, _ tint: Color) -> some View {
         VStack(spacing: 3) {
             Text(value)
-                .font(.system(size: 15, weight: .semibold))
+                .scaledFont(15, weight: .semibold)
                 .foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(title)
-                .font(.system(size: 10.5, weight: .medium))
+                .scaledFont(10.5, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity)

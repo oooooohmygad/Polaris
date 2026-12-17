@@ -19,10 +19,10 @@ struct ChargeLiveActivity: Widget {
                             isFull ? "已充满" : (context.isStale ? "待刷新" : "充电中"),
                             systemImage: isFull ? "checkmark.circle.fill" : (context.isStale ? "clock" : "bolt.fill")
                         )
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, weight: .semibold)
                             .foregroundStyle(AppleProWidgetStyle.chargeTint(stale: context.isStale))
                         Text(context.state.vehicleName)
-                            .font(.system(size: 10))
+                            .scaledFont(10)
                             .foregroundStyle(AppleProWidgetStyle.islandSecondary)
                             .lineLimit(1)
                     }
@@ -32,11 +32,11 @@ struct ChargeLiveActivity: Widget {
                     let isFull = !context.state.charging && context.state.soc >= 100
                     VStack(alignment: .trailing, spacing: 2) {
                         Text("\(context.state.soc)%")
-                            .font(.system(size: 26, weight: .bold, design: .rounded))
+                            .scaledFont(26, weight: .bold, design: .rounded)
                             .monospacedDigit()
                             .opacity(context.isStale ? 0.85 : 1)
                         (isFull ? Text("充电完成") : (context.isStale ? Text("上次 ") + Text(context.state.updatedAt, style: .time) : etaText(context.state)))
-                            .font(.system(size: 11, weight: .medium))
+                            .scaledFont(11, weight: .medium)
                             .foregroundStyle(AppleProWidgetStyle.chargeTint(stale: context.isStale))
                             .lineLimit(1)
                             .monospacedDigit()
@@ -50,11 +50,11 @@ struct ChargeLiveActivity: Widget {
                         HStack(spacing: 14) {
                             if isFull {
                                 Text("电池已充满")
-                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .scaledFont(11.5, weight: .semibold)
                                     .foregroundStyle(AppleProColors.chargeOnDark)
                             } else if context.isStale {
                                 (Text("上次更新 ") + Text(context.state.updatedAt, style: .time))
-                                    .font(.system(size: 11.5, weight: .medium))
+                                    .scaledFont(11.5, weight: .medium)
                                     .monospacedDigit()
                             } else {
                                 if let text = powerText(context.state.powerWatts) {
@@ -67,7 +67,7 @@ struct ChargeLiveActivity: Widget {
                             Spacer(minLength: 8)
                             if context.state.rangeKm > 0 {
                                 Text("\(context.state.rangeKm) km")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .scaledFont(12, weight: .semibold)
                                     .monospacedDigit()
                                     .foregroundStyle(context.isStale ? AppleProWidgetStyle.islandSecondary : AppleProWidgetStyle.islandInk)
                             }
@@ -84,7 +84,7 @@ struct ChargeLiveActivity: Widget {
                     .foregroundStyle(AppleProWidgetStyle.chargeTint(stale: context.isStale))
             } compactTrailing: {
                 Text("\(context.state.soc)%")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .scaledFont(12, weight: .bold, design: .rounded)
                     .monospacedDigit()
                     .foregroundStyle(AppleProWidgetStyle.chargeTint(stale: context.isStale))
             } minimal: {
@@ -98,10 +98,10 @@ struct ChargeLiveActivity: Widget {
     private func stat(_ label: String, _ value: String) -> some View {
         HStack(spacing: 4) {
             Text(label)
-                .font(.system(size: 10.5))
+                .scaledFont(10.5)
                 .foregroundStyle(AppleProWidgetStyle.islandSecondary)
             Text(value)
-                .font(.system(size: 12, weight: .semibold))
+                .scaledFont(12, weight: .semibold)
                 .monospacedDigit()
                 .foregroundStyle(AppleProColors.chargeOnDark.opacity(0.92))
         }
@@ -130,16 +130,16 @@ struct ChargeLiveActivity: Widget {
                     isFull ? "已充满 100%" : (stale ? "充电中 · 待刷新" : (state.charging ? "车辆充电中" : "充电结束")),
                     systemImage: isFull ? "checkmark.circle.fill" : (stale ? "clock" : "bolt.car.fill")
                 )
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(AppleProWidgetStyle.chargeTint(stale: stale))
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(state.batteryName)
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(12, weight: .medium)
                         .foregroundStyle(.white.opacity(0.85))
                         .lineLimit(1)
                     Text(state.vehicleName)
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundStyle(AppleProWidgetStyle.islandSecondary)
                         .lineLimit(1)
                 }
@@ -147,12 +147,12 @@ struct ChargeLiveActivity: Widget {
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("\(state.soc)%")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .scaledFont(30, weight: .bold, design: .rounded)
                     .monospacedDigit()
                     .opacity(stale ? 0.85 : 1)
                 VStack(alignment: .leading, spacing: 3) {
                     (isFull ? Text("充电完成，可拔下充电器") : (stale ? Text("上次更新 ") + Text(state.updatedAt, style: .time) : etaText(state)))
-                        .font(.system(size: 13, weight: .medium))
+                        .scaledFont(13, weight: .medium)
                         .foregroundStyle(isFull ? AppleProColors.chargeOnDark : AppleProWidgetStyle.islandSecondary)
                         .lineLimit(1)
                         .monospacedDigit()
@@ -160,13 +160,13 @@ struct ChargeLiveActivity: Widget {
                         HStack(spacing: 10) {
                             if let text = powerText(state.powerWatts) {
                                 Text(text)
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .scaledFont(12, weight: .semibold)
                                     .foregroundStyle((stale ? AppleProWidgetStyle.islandSecondary : AppleProColors.chargeOnDark.opacity(0.9)))
                                     .monospacedDigit()
                             }
                             if let amps = state.currentAmps {
                                 Text(String(format: "电流 %.1f A", abs(amps)))
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .scaledFont(12, weight: .semibold)
                                     .foregroundStyle((stale ? AppleProWidgetStyle.islandSecondary : AppleProColors.chargeOnDark.opacity(0.9)))
                                     .monospacedDigit()
                             }
@@ -176,7 +176,7 @@ struct ChargeLiveActivity: Widget {
                 Spacer(minLength: 8)
                 if state.rangeKm > 0 {
                     Text("\(state.rangeKm) km")
-                        .font(.system(size: 16, weight: .semibold))
+                        .scaledFont(16, weight: .semibold)
                         .monospacedDigit()
                         .foregroundStyle(stale ? .white.opacity(0.72) : .white)
                 }

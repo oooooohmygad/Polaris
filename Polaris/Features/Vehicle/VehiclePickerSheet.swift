@@ -40,12 +40,12 @@ struct VehiclePickerSheet: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Text(vehicle.name)
-                            .font(.system(size: 16, weight: .semibold))
+                            .scaledFont(16, weight: .semibold)
                             .foregroundStyle(Theme.label)
                             .fixedSize(horizontal: false, vertical: true)
                         if vehicle.isShared {
                             Text("共享")
-                                .font(.system(size: 10, weight: .bold))
+                                .scaledFont(10, weight: .bold)
                                 .foregroundStyle(Theme.orange)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
@@ -55,18 +55,18 @@ struct VehiclePickerSheet: View {
 
                     if let modelName = vehicle.modelName, !modelName.isEmpty {
                         Text(modelName)
-                            .font(.system(size: 12, weight: .medium))
+                            .scaledFont(12, weight: .medium)
                             .foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
                         Text(vehicle.isCarMaster ? "我的车辆" : "共享车辆")
-                            .font(.system(size: 12, weight: .medium))
+                            .scaledFont(12, weight: .medium)
                             .foregroundStyle(Theme.secondary)
                     }
 
                     if vehicle.isShared, let nick = vehicle.shareNickName, !nick.isEmpty {
                         Text("来自 \(nick)")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundStyle(Theme.tertiary)
                     }
                 }

@@ -122,7 +122,7 @@ struct SettingsView: View {
             }
 
             Text(linkHint)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundStyle(Theme.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -274,7 +274,7 @@ struct SettingsView: View {
             }
         } label: {
             Text("退出登录")
-                .font(.system(size: 17, weight: .semibold))
+                .scaledFont(17, weight: .semibold)
                 .foregroundStyle(Theme.red)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)

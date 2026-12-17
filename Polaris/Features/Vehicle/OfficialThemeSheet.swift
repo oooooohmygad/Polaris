@@ -66,7 +66,7 @@ struct OfficialThemeSheet: View {
         .overlay(alignment: .bottom) {
             if copiedToast {
                 Text("已复制主题字段诊断")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 9)
@@ -82,7 +82,7 @@ struct OfficialThemeSheet: View {
     private var headerBar: some View {
         HStack(spacing: 8) {
             Text("当前车机官方主题")
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundStyle(Theme.secondary)
             Spacer()
             if loading {
@@ -168,10 +168,10 @@ struct OfficialThemeSheet: View {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(info.displayTitle)
-                        .font(.system(size: 17, weight: .bold))
+                        .scaledFont(17, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Text(info.displaySubtitle)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .scaledFont(12.5, weight: .medium)
                         .foregroundStyle(Theme.secondary)
                 }
                 Spacer(minLength: 6)
@@ -182,7 +182,7 @@ struct OfficialThemeSheet: View {
                             .frame(width: 12, height: 12)
                             .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8))
                         Text(hex.uppercased())
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .scaledFont(11, weight: .semibold, design: .monospaced)
                             .foregroundStyle(Theme.secondary)
                     }
                     .padding(.horizontal, 9)
@@ -197,7 +197,7 @@ struct OfficialThemeSheet: View {
 
     private func badge(_ text: String, tint: Color) -> some View {
         Text(text)
-            .font(.system(size: 10.5, weight: .bold))
+            .scaledFont(10.5, weight: .bold)
             .foregroundStyle(.white)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -239,11 +239,11 @@ struct OfficialThemeSheet: View {
     private func detailRow(title: String, value: String, valueColor: Color = Theme.secondary) -> some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 14, weight: .medium))
+                .scaledFont(14, weight: .medium)
                 .foregroundStyle(Theme.label)
             Spacer(minLength: 8)
             Text(value)
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundStyle(valueColor)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -276,10 +276,10 @@ struct OfficialThemeSheet: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Polaris 仪表主题市场")
-                        .font(.system(size: 15, weight: .bold))
+                        .scaledFont(15, weight: .bold)
                         .foregroundStyle(Theme.label)
                     Text("前往「仪表」浏览免费热加载社区仪表主题")
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(12, weight: .medium)
                         .foregroundStyle(Theme.secondary)
                         .lineLimit(1)
                 }
@@ -302,7 +302,7 @@ struct OfficialThemeSheet: View {
         VStack(spacing: 10) {
             ProgressView()
             Text("正在同步本车官方主题状态…")
-                .font(.system(size: 13, weight: .medium))
+                .scaledFont(13, weight: .medium)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -333,7 +333,7 @@ struct OfficialThemeSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("云端主题字段诊断（不含 Token）")
-                    .font(.system(size: 12, weight: .bold))
+                    .scaledFont(12, weight: .bold)
                     .foregroundStyle(Theme.secondary)
                 Spacer()
                 Button("复制") {
@@ -341,11 +341,11 @@ struct OfficialThemeSheet: View {
                     copiedToast = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedToast = false }
                 }
-                .font(.system(size: 12, weight: .semibold))
+                .scaledFont(12, weight: .semibold)
                 .foregroundStyle(Theme.brand)
             }
             Text(raw.prefix(700))
-                .font(.system(size: 10.5, design: .monospaced))
+                .scaledFont(10.5, design: .monospaced)
                 .foregroundStyle(Theme.tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
