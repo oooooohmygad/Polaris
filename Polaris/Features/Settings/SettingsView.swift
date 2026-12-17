@@ -269,7 +269,7 @@ struct SettingsView: View {
 
     private var logoutButton: some View {
         Button {
-            withAnimation(Motion.spring) {
+            withAnimation(Motion.gated(Motion.spring)) {
                 model.logout()
             }
         } label: {

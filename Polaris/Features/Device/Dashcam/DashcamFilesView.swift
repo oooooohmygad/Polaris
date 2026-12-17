@@ -423,6 +423,7 @@ struct DashcamTSPlayerView: View {
                         .font(.system(size: 40))
                         .foregroundStyle(Theme.label)
                 }
+                .accessibilityLabel(playback.playing ? "暂停播放" : "继续播放")
                 .disabled(playback.error != nil || !playback.started)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("已播 \(Self.timeString(playback.elapsed))")

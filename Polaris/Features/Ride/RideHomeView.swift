@@ -88,7 +88,7 @@ struct RideHomeView: View {
             }
         }
         .offset(x: backDrag)
-        .animation(backDragging ? nil : Motion.quick, value: backDrag)
+        .animation(Motion.gated(backDragging ? nil : Motion.quick), value: backDrag)
         .overlay(alignment: .topLeading) {
             // 左边缘滑动返回（与系统返回手势同向）：全屏 cover 没有自带手势。
             // contentShape 必须放在 padding 之前：放在后面热区会盖住顶部整块，
@@ -146,6 +146,7 @@ struct RideHomeView: View {
                         .frame(width: 34, height: 34)
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+                .accessibilityLabel("返回")
             }
 
             VStack(alignment: .leading, spacing: 3) {
@@ -164,7 +165,7 @@ struct RideHomeView: View {
 
             if !groups.isEmpty {
                 Button {
-                    withAnimation(Motion.quick) {
+                    withAnimation(Motion.gated(Motion.quick)) {
                         selecting.toggle()
                         if !selecting { picked.removeAll() }
                     }
@@ -187,6 +188,7 @@ struct RideHomeView: View {
                         .background(Circle().fill(Theme.surfaceAlt))
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+                .accessibilityLabel("关闭")
             }
         }
     }
@@ -264,6 +266,7 @@ struct RideHomeView: View {
                     .frame(width: 28, height: 28)
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+            .accessibilityLabel("上个月")
 
             Button {
                 showMonthPicker = true
@@ -293,6 +296,7 @@ struct RideHomeView: View {
                     .frame(width: 28, height: 28)
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+            .accessibilityLabel("下个月")
             .disabled(!canGoNextMonth)
 
             Spacer(minLength: 0)

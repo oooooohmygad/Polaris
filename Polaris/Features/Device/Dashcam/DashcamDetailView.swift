@@ -51,12 +51,14 @@ struct DashcamDetailView: View {
                         Image(systemName: "text.bubble")
                             .font(.system(size: 15, weight: .semibold))
                     }
+                    .accessibilityLabel("通信日志")
                     Button {
                         showSettings = true
                     } label: {
                         Image(systemName: "gearshape")
                             .font(.system(size: 16, weight: .semibold))
                     }
+                    .accessibilityLabel("设置")
                 }
                 .foregroundStyle(connected ? accent : Theme.secondary)
                 .disabled(!connected)

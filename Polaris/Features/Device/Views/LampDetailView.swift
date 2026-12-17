@@ -142,10 +142,10 @@ struct LampDetailView: View {
                 if let toast, !settling {
                     ToastView(text: toast)
                         .padding(.bottom, 28)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
                 }
             }
-            .animation(Motion.quick, value: toast)
+            .animation(Motion.gated(Motion.quick), value: toast)
         )
     }
 
@@ -177,10 +177,10 @@ struct LampDetailView: View {
     }
 
     private func showToast(_ text: String) {
-        withAnimation(Motion.quick) { toast = text }
+        withAnimation(Motion.gated(Motion.quick)) { toast = text }
         Task {
             try? await Task.sleep(nanoseconds: 1_600_000_000)
-            withAnimation(Motion.quick) { toast = nil }
+            withAnimation(Motion.gated(Motion.quick)) { toast = nil }
         }
     }
 
@@ -889,10 +889,10 @@ struct LampDetailView: View {
                         .padding(.vertical, 9)
                         .background(Theme.label.opacity(0.85), in: Capsule())
                         .padding(.bottom, 24)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: copyToast)
+            .animation(Motion.gated(.easeOut(duration: 0.2)), value: copyToast)
         }
     }
 
@@ -953,13 +953,13 @@ struct LampModePreviewChip: View {
     private func startAnimation() {
         switch visual.effect {
         case .rainbow:
-            withAnimation(.linear(duration: 4).repeatForever(autoreverses: false)) { hueShift = true }
+            withAnimation(Motion.gated(.linear(duration: 4).repeatForever(autoreverses: false))) { hueShift = true }
         case .breathe:
-            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { breathe = true }
+            withAnimation(Motion.gated(.easeInOut(duration: 1.2).repeatForever(autoreverses: true))) { breathe = true }
         case .strobe:
-            withAnimation(.easeInOut(duration: 0.35).repeatForever(autoreverses: true)) { strobe = true }
+            withAnimation(Motion.gated(.easeInOut(duration: 0.35).repeatForever(autoreverses: true))) { strobe = true }
         case .flow:
-            withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) { flowing = true }
+            withAnimation(Motion.gated(.linear(duration: 1.1).repeatForever(autoreverses: false))) { flowing = true }
         case .steady:
             break
         }

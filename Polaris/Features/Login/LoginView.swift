@@ -161,7 +161,7 @@ struct LoginView: View {
         HStack(spacing: 4) {
             ForEach(Mode.allCases) { item in
                 Button {
-                    withAnimation(Motion.spring) {
+                    withAnimation(Motion.gated(Motion.spring)) {
                         mode = item
                         message = nil
                     }
@@ -252,13 +252,13 @@ struct LoginView: View {
     private func sendCode() {
         guard canSendCode else { return }
         sending = true
-        withAnimation(Motion.quick) { message = nil }
+        withAnimation(Motion.gated(Motion.quick)) { message = nil }
         Task {
             do {
                 try await model.requestCode(phone: phone)
                 startCountdown()
             } catch {
-                withAnimation(Motion.quick) { message = error.localizedDescription }
+                withAnimation(Motion.gated(Motion.quick)) { message = error.localizedDescription }
             }
             sending = false
         }
@@ -280,7 +280,7 @@ struct LoginView: View {
         guard canSubmit else { return }
         hideKeyboard()
         submitting = true
-        withAnimation(Motion.quick) { message = nil }
+        withAnimation(Motion.gated(Motion.quick)) { message = nil }
         Task {
             do {
                 switch mode {
@@ -293,7 +293,7 @@ struct LoginView: View {
                     token = ""
                 }
             } catch {
-                withAnimation(Motion.quick) { message = error.localizedDescription }
+                withAnimation(Motion.gated(Motion.quick)) { message = error.localizedDescription }
             }
             submitting = false
         }

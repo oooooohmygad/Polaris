@@ -455,7 +455,7 @@ struct HeroStage: View {
                 .padding(.top, topInset + 126)
                 .padding(.trailing, 30)
                 .accessibilityLabel(seatOpen ? "坐垫已打开" : "打开坐垫")
-                .animation(.easeInOut(duration: 0.2), value: seatOpen)
+                .animation(Motion.gated(.easeInOut(duration: 0.2)), value: seatOpen)
             }
         }
         .transaction { $0.animation = nil }
@@ -832,7 +832,7 @@ private struct ChargingChip: View {
         .foregroundStyle(Theme.green)
         .shadow(color: Theme.green.opacity(pulse ? 0.55 : 0.15), radius: 6)
         .onAppear {
-            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
+            withAnimation(Motion.gated(.easeInOut(duration: 0.7).repeatForever(autoreverses: true))) {
                 pulse = true
             }
         }

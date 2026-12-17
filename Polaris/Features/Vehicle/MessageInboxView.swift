@@ -128,7 +128,7 @@ struct MessageInboxView: View {
     private func tab(_ title: String, _ kind: Int) -> some View {
         let on = filter == kind
         return Button {
-            withAnimation(.easeInOut(duration: 0.18)) { filter = kind }
+            withAnimation(Motion.gated(.easeInOut(duration: 0.18))) { filter = kind }
         } label: {
             VStack(spacing: 6) {
                 Text(title)

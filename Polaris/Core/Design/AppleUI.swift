@@ -138,7 +138,7 @@ struct SkeletonBar: View {
             .opacity(dim ? 0.42 : 1)
             .frame(width: width, height: height)
             .onAppear {
-                withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
+                withAnimation(Motion.gated(.easeInOut(duration: 0.85).repeatForever(autoreverses: true))) {
                     dim = true
                 }
             }
@@ -225,7 +225,7 @@ struct StatusPill: View {
                 .fill(color)
                 .frame(width: 7, height: 7)
                 .scaleEffect(pulsing && breathe ? 1.35 : 1)
-                .animation(pulsing ? Motion.breathe : nil, value: breathe)
+                .animation(Motion.gated(pulsing ? Motion.breathe : nil), value: breathe)
 
             Text(text)
                 .scaledFont(13, weight: .medium)
@@ -447,19 +447,19 @@ struct RingProgress: View {
         }
         .frame(width: size, height: size)
         .onAppear {
-            withAnimation(Motion.gauge) { shown = max(0, min(1, progress)) }
+            withAnimation(Motion.gated(Motion.gauge)) { shown = max(0, min(1, progress)) }
             if charging {
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                withAnimation(Motion.gated(.easeInOut(duration: 0.9).repeatForever(autoreverses: true))) {
                     glow = true
                 }
             }
         }
         .onChange(of: progress) { _, value in
-            withAnimation(Motion.gauge) { shown = max(0, min(1, value)) }
+            withAnimation(Motion.gated(Motion.gauge)) { shown = max(0, min(1, value)) }
         }
         .onChange(of: charging) { _, value in
             if value {
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                withAnimation(Motion.gated(.easeInOut(duration: 0.9).repeatForever(autoreverses: true))) {
                     glow = true
                 }
             } else {
@@ -541,10 +541,10 @@ struct ChargingBar: View {
     private func startMotion() {
         guard charging else { return }
         shine = -24
-        withAnimation(.linear(duration: 1.15).repeatForever(autoreverses: false)) {
+        withAnimation(Motion.gated(.linear(duration: 1.15).repeatForever(autoreverses: false))) {
             shine = width
         }
-        withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
+        withAnimation(Motion.gated(.easeInOut(duration: 0.7).repeatForever(autoreverses: true))) {
             boltPulse = true
         }
     }

@@ -62,7 +62,7 @@ struct PolarisVehiclePowerButton: View {
                             Image(systemName: locked ? "lock.fill" : "lock.open.fill")
                                 .font(.system(size: 18, weight: .bold))
                                 .foregroundStyle(foreground)
-                                .contentTransition(.symbolEffect(.replace))
+                                .contentTransition(Motion.gatedContentTransition(.symbolEffect(.replace)))
                         }
                     }
                     Spacer(minLength: 0)
@@ -93,8 +93,8 @@ struct PolarisVehiclePowerButton: View {
         }
         .buttonStyle(PressableStyle(scale: 0.97, brightness: 0.03))
         .disabled(disabled)
-        .animation(Motion.spring, value: locked)
-        .animation(Motion.quick, value: online)
+        .animation(Motion.gated(Motion.spring), value: locked)
+        .animation(Motion.gated(Motion.quick), value: online)
         .accessibilityLabel(locked ? "开机" : "关机")
     }
 }

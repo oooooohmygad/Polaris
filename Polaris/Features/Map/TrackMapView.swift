@@ -83,9 +83,9 @@ struct TrackMapView: View {
 
     private var actions: some View {
         HStack(spacing: 8) {
-            circleButton(icon: "chevron.down") { dismiss() }
+            circleButton(icon: "chevron.down", label: "关闭地图") { dismiss() }
             Spacer(minLength: 0)
-            circleButton(icon: "location.fill") { recenterToken += 1 }
+            circleButton(icon: "location.fill", label: "回到当前位置") { recenterToken += 1 }
         }
     }
 
@@ -163,7 +163,7 @@ struct TrackMapView: View {
         )
     }
 
-    private func circleButton(icon: String, action: @escaping () -> Void) -> some View {
+    private func circleButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .bold))
@@ -174,6 +174,7 @@ struct TrackMapView: View {
                 .shadow(color: Theme.ink.opacity(0.10), radius: 12, x: 0, y: 4)
         }
         .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+        .accessibilityLabel(label)
     }
 
     // MARK: - 动作

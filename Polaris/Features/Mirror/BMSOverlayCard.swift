@@ -96,7 +96,7 @@ struct BMSOverlayCard: View {
                                     colors: [socBarColor.opacity(0.9), socBarColor.opacity(0.5)],
                                     startPoint: .leading, endPoint: .trailing))
                                 .frame(width: max(0, geo.size.width * min(max(Double(connected ? (soc ?? 0) : 0), 0), 100) / 100))
-                                .animation(.easeOut(duration: 0.3), value: connected ? (soc ?? 0) : 0)
+                                .animation(Motion.gated(.easeOut(duration: 0.3)), value: connected ? (soc ?? 0) : 0)
                         }
                     }
                     .frame(height: barHeight)
@@ -468,7 +468,7 @@ struct BMSDraggableOverlay: View {
         .scaleEffect(dragging ? 1.04 : 1)
         .opacity(dragging ? 0.92 : 1)
         .position(x: x, y: y)
-        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: dragging)
+        .animation(Motion.gated(.spring(response: 0.28, dampingFraction: 0.8)), value: dragging)
         // highPriorityGesture：设置弹窗里 mock 预览嵌在 ScrollView 内，
         // 普通 gesture 会被滚动手势抢走（拖两下页面先滚），高优先级保证卡片拖拽优先。
         .highPriorityGesture(

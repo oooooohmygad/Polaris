@@ -30,6 +30,7 @@ struct WiFiQRScannerView: View {
                             .background(Circle().fill(Color.white.opacity(0.18)))
                     }
                     .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+                    .accessibilityLabel("关闭扫码")
                     Spacer(minLength: 0)
                     Text("2×")
                         .scaledFont(13, weight: .bold, design: .rounded)

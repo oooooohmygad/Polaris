@@ -43,6 +43,7 @@ struct BlueBabeMeterDetailView: View {
                 } label: {
                     Image(systemName: store.isPolling ? "pause.circle" : "play.circle")
                 }
+                .accessibilityLabel(store.isPolling ? "暂停轮询" : "开始轮询")
                 Button {
                     matchCodeInput = store.matchCodeText
                     showMatchCode = true
@@ -188,7 +189,7 @@ struct BlueBabeMeterDetailView: View {
                         .trim(from: 0, to: CGFloat(min(1, max(0, (soc ?? 0) / 100))))
                         .stroke(socGradient, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                        .animation(.easeInOut(duration: 0.45), value: soc ?? 0)
+                        .animation(Motion.gated(.easeInOut(duration: 0.45)), value: soc ?? 0)
                     VStack(spacing: 6) {
                         if let soc {
                             HStack(alignment: .firstTextBaseline, spacing: 2) {

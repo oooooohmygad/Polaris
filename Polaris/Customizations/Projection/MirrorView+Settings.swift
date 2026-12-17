@@ -578,6 +578,7 @@ extension MirrorView {
                             .background(Circle().fill(Theme.surfaceAlt))
                     }
                     .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+                    .accessibilityLabel("重新检测 Wi-Fi")
                 }
 
                 TextField("Wi-Fi 名称（SSID）", text: $store.wifiSSID)
@@ -611,7 +612,7 @@ extension MirrorView {
                     Button {
                         wifiSaveTask?.cancel()
                         store.commitWiFi()
-                        withAnimation(.easeOut(duration: 0.2)) { wifiSaved = true }
+                        withAnimation(Motion.gated(.easeOut(duration: 0.2))) { wifiSaved = true }
                         Task {
                             try? await Task.sleep(nanoseconds: 2_000_000_000)
                             await MainActor.run { wifiSaved = false }

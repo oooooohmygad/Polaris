@@ -342,6 +342,7 @@ struct RideReplayView: View {
                     .background(Circle().fill(Theme.surface))
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+            .accessibilityLabel("返回")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("轨迹回放")
@@ -634,6 +635,7 @@ struct RideReplayView: View {
                     .shadow(color: Theme.brand.opacity(0.35), radius: 12, x: 0, y: 5)
             }
             .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
+            .accessibilityLabel(playing ? "暂停回放" : "播放回放")
 
             VStack(spacing: 2) {
                 HStack(spacing: 0) {
@@ -938,6 +940,7 @@ struct RideReplayView: View {
                         )
                 }
                 .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
+                .accessibilityLabel(playing ? "暂停回放" : "播放回放")
 
                 ReplayTimeline(
                     progress: $progress,

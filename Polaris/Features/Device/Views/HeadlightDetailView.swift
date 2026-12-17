@@ -206,7 +206,7 @@ struct HeadlightDetailView: View {
                 .font(Theme.caption)
                 .foregroundStyle(stageFgSoft)
             Spacer()
-            Button("复位视角") { withAnimation(Motion.quick) { resetToken += 1 } }
+            Button("复位视角") { withAnimation(Motion.gated(Motion.quick)) { resetToken += 1 } }
                 .font(Theme.caption)
                 .foregroundStyle(stageDark ? .white : Theme.brand)
         }
@@ -253,7 +253,7 @@ struct HeadlightDetailView: View {
             Text("\(scrubbing ? Int(scrubValue) : current)")
                 .scaledFont(44, weight: .semibold, design: .rounded)
                 .foregroundStyle(Theme.label)
-                .contentTransition(.numericText())
+                .contentTransition(Motion.gatedContentTransition(.numericText()))
             Text("%")
                 .scaledFont(17, weight: .semibold, design: .rounded)
                 .foregroundStyle(Theme.secondary)
@@ -545,10 +545,10 @@ struct HeadlightDetailView: View {
                         .padding(.vertical, 9)
                         .background(Theme.label.opacity(0.85), in: Capsule())
                         .padding(.bottom, 24)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: copyToast)
+            .animation(Motion.gated(.easeOut(duration: 0.2)), value: copyToast)
         }
     }
 

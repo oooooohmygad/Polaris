@@ -20,11 +20,11 @@ struct RootView: View {
 
             if model.isLoggedIn {
                 MainTabView()
-                    .transition(.opacity)
+                    .transition(Motion.gatedTransition(.opacity))
             } else {
                 LoginView()
                     .ignoresSafeArea(.keyboard)
-                    .transition(.opacity)
+                    .transition(Motion.gatedTransition(.opacity))
             }
         }
         .modifier(PolarisChargeRefreshModifier(model: model))
@@ -43,7 +43,7 @@ struct RootView: View {
         }
         .preferredColorScheme(appearance.mode == .system ? nil : appearance.resolvedScheme)
         .tint(Theme.brand)
-        .animation(Motion.spring, value: model.isLoggedIn)
+        .animation(Motion.gated(Motion.spring), value: model.isLoggedIn)
         .animation(nil, value: appearance.resolvedScheme)
         .task {
             await model.bootstrap()

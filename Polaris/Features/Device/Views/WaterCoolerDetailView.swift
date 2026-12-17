@@ -86,8 +86,8 @@ struct WaterCoolerDetailView: View {
                 toastPill("已复制全部水冷日志到剪贴板")
             }
         }
-        .animation(.easeOut(duration: 0.2), value: store.controlToast)
-        .animation(.easeOut(duration: 0.2), value: copyToast)
+        .animation(Motion.gated(.easeOut(duration: 0.2)), value: store.controlToast)
+        .animation(Motion.gated(.easeOut(duration: 0.2)), value: copyToast)
     }
 
     // MARK: - 顶栏
@@ -130,7 +130,7 @@ struct WaterCoolerDetailView: View {
                             style: StrokeStyle(lineWidth: 10, lineCap: .round)
                         )
                         .rotationEffect(.degrees(-90))
-                        .animation(.easeOut(duration: 0.35), value: temperatureArcProgress)
+                        .animation(Motion.gated(.easeOut(duration: 0.35)), value: temperatureArcProgress)
 
                     VStack(spacing: 6) {
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -236,7 +236,7 @@ struct WaterCoolerDetailView: View {
                                 )
                             )
                             .frame(width: max(ratio > 0 ? 10 : 0, geo.size.width * ratio))
-                            .animation(.easeOut(duration: 0.3), value: ratio)
+                            .animation(Motion.gated(.easeOut(duration: 0.3)), value: ratio)
                     }
                 }
                 .frame(height: 12)
@@ -494,7 +494,7 @@ struct WaterCoolerDetailView: View {
             .padding(.vertical, 9)
             .background(Theme.label.opacity(0.88), in: Capsule())
             .padding(.bottom, 24)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
     }
 
     private func exportLogFile() {

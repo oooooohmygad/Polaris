@@ -111,7 +111,7 @@ struct RangeLearningStatusCard: View {
                     Capsule()
                         .fill(progress.isReady ? Theme.green : Theme.brand)
                         .frame(width: max(progress.progressRatio > 0 ? 6 : 0, geo.size.width * min(1, max(0, progress.progressRatio))))
-                        .animation(.easeOut(duration: 0.25), value: progress.progressRatio)
+                        .animation(Motion.gated(.easeOut(duration: 0.25)), value: progress.progressRatio)
                 }
             }
             .frame(height: 6)

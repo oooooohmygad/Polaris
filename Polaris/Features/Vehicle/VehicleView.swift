@@ -150,10 +150,10 @@ struct VehicleView: View {
                         .background(Circle().fill(.regularMaterial))
                         .shadow(color: Color.black.opacity(0.12), radius: 10, y: 3)
                         .padding(.top, heroSeam - 19)
-                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                        .transition(Motion.gatedTransition(.opacity.combined(with: .scale(scale: 0.8))))
                 }
             }
-            .animation(Motion.quick, value: showSpinner)
+            .animation(Motion.gated(Motion.quick), value: showSpinner)
         }
         .ignoresSafeArea(edges: .top)
         .background(Theme.groupedBackground.ignoresSafeArea())
@@ -161,7 +161,7 @@ struct VehicleView: View {
             if let message = toast {
                 ToastView(text: message)
                     .padding(.bottom, 104)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
             }
         }
         .sheet(isPresented: $showPicker) { VehiclePickerSheet() }
@@ -747,10 +747,10 @@ struct VehicleView: View {
     }
 
     private func showToast(_ text: String) {
-        withAnimation(Motion.spring) { toast = text }
+        withAnimation(Motion.gated(Motion.spring)) { toast = text }
         Task {
             try? await Task.sleep(nanoseconds: 2_200_000_000)
-            withAnimation(Motion.quick) { toast = nil }
+            withAnimation(Motion.gated(Motion.quick)) { toast = nil }
         }
     }
 }

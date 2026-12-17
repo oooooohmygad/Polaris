@@ -522,7 +522,7 @@ struct SigninSettingsSheet: View {
             if let toast {
                 ToastView(text: toast)
                     .padding(.bottom, 30)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
             }
         }
     }
@@ -652,10 +652,10 @@ struct SigninSettingsSheet: View {
     }
 
     private func showToast(_ text: String) {
-        withAnimation(Motion.spring) { toast = text }
+        withAnimation(Motion.gated(Motion.spring)) { toast = text }
         Task {
             try? await Task.sleep(nanoseconds: 1_800_000_000)
-            withAnimation(Motion.quick) { toast = nil }
+            withAnimation(Motion.gated(Motion.quick)) { toast = nil }
         }
     }
 }

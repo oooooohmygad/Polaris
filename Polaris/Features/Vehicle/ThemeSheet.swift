@@ -54,7 +54,7 @@ struct ThemeSheet: View {
             .onAppear {
                 guard focus == .theme else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    withAnimation(Motion.spring) {
+                    withAnimation(Motion.gated(Motion.spring)) {
                         reader.scrollTo("theme", anchor: .top)
                     }
                 }
@@ -178,7 +178,7 @@ struct ThemeSheet: View {
     private var defaultThemeCell: some View {
         let selected = themeStore.selectedID.isEmpty
         return Button {
-            withAnimation(Motion.quick) { themeStore.select("") }
+            withAnimation(Motion.gated(Motion.quick)) { themeStore.select("") }
             dismiss()
         } label: {
             themeTile(selected: selected, name: "默认") {
@@ -196,7 +196,7 @@ struct ThemeSheet: View {
     private func videoThemeCell(_ theme: VehicleTheme) -> some View {
         let selected = themeStore.selectedID == theme.id
         return Button {
-            withAnimation(Motion.quick) { themeStore.select(theme.id) }
+            withAnimation(Motion.gated(Motion.quick)) { themeStore.select(theme.id) }
         } label: {
             themeTile(selected: selected, name: theme.name, badge: "play.circle.fill") {
                 ZStack {
@@ -267,7 +267,7 @@ struct ThemeSheet: View {
             }
             try await videoStore.save(from: transfer.url)
             try? FileManager.default.removeItem(at: transfer.url)
-            withAnimation(Motion.quick) { themeStore.select(ThemeStore.videoID) }
+            withAnimation(Motion.gated(Motion.quick)) { themeStore.select(ThemeStore.videoID) }
         } catch {
             videoStore.errorText = error.localizedDescription
         }
@@ -281,6 +281,6 @@ struct ThemeSheet: View {
             return
         }
         wallpaperStore.save(image)
-        withAnimation(Motion.quick) { themeStore.select(ThemeStore.photoID) }
+        withAnimation(Motion.gated(Motion.quick)) { themeStore.select(ThemeStore.photoID) }
     }
 }

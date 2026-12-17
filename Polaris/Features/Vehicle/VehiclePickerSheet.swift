@@ -29,7 +29,7 @@ struct VehiclePickerSheet: View {
         let selected = model.selectedVehicle?.vinNo == vehicle.vinNo
 
         return Button {
-            withAnimation(Motion.spring) {
+            withAnimation(Motion.gated(Motion.spring)) {
                 model.selectedVin = vehicle.vinNo
             }
             dismiss()

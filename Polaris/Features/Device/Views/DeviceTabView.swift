@@ -880,10 +880,10 @@ struct DeviceTabView: View {
                             .scaledFont(11)
                             .foregroundStyle(Theme.tertiary)
                     }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(Motion.gatedTransition(.opacity.combined(with: .move(edge: .top))))
                 }
             }
-            .animation(.easeInOut(duration: 0.2), value: polarisCloudBoxEnabled)
+            .animation(Motion.gated(.easeInOut(duration: 0.2)), value: polarisCloudBoxEnabled)
         }
     }
 

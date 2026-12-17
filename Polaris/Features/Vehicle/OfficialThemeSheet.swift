@@ -74,7 +74,7 @@ struct OfficialThemeSheet: View {
                     .padding(.bottom, 24)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: copiedToast)
+        .animation(Motion.gated(.easeOut(duration: 0.2)), value: copiedToast)
     }
 
     // MARK: - 顶栏

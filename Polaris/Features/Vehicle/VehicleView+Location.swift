@@ -98,7 +98,7 @@ extension VehicleView {
         // 小眼睛挪到卡片右上角（地图区上方）：隐私遮挡开关
         .overlay(alignment: .topTrailing) {
             Button {
-                withAnimation(Motion.quick) { hideLocation.toggle() }
+                withAnimation(Motion.gated(Motion.quick)) { hideLocation.toggle() }
             } label: {
                 Image(systemName: hideLocation ? "eye.slash" : "eye")
                     .font(.system(size: 12, weight: .semibold))

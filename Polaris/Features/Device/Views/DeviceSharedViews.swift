@@ -437,7 +437,7 @@ struct DeviceScanSheet: View {
             scanReady = true
             ble.startScan()
         }
-        withAnimation(.easeOut(duration: 0.18)) { activeFilter = item }
+        withAnimation(Motion.gated(.easeOut(duration: 0.18))) { activeFilter = item }
     }
 
     @ViewBuilder

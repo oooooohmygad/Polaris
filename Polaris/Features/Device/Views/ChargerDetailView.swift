@@ -80,6 +80,7 @@ struct ChargerDetailView: View {
                     } label: {
                         Image(systemName: store.isPolling ? "pause.circle" : "play.circle")
                     }
+                    .accessibilityLabel(store.isPolling ? "暂停轮询" : "开始轮询")
                 }
                 if isAnt {
                     Button {
@@ -171,7 +172,7 @@ struct ChargerDetailView: View {
                 .padding(.vertical, 10)
                 .background(Theme.label.opacity(0.9), in: Capsule())
                 .padding(.bottom, 24)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
                 .task(id: toast) {
                     try? await Task.sleep(nanoseconds: 2_200_000_000)
                     store.clearToast()
@@ -777,7 +778,7 @@ struct ChargerDetailView: View {
                         Rectangle()
                             .fill(charging ? Theme.green : Theme.secondary.opacity(0.6))
                             .frame(height: max(0, geo.size.height * min(1, soc / 100)))
-                            .animation(.easeInOut(duration: 0.4), value: soc)
+                            .animation(Motion.gated(.easeInOut(duration: 0.4)), value: soc)
                     }
                 }
                 .padding(4)
@@ -1526,6 +1527,7 @@ struct ChargerDetailView: View {
                     .background(parsedValue != nil ? Theme.brand : Theme.secondary.opacity(0.5), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
             .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
+            .accessibilityLabel("写入参数")
             .disabled(parsedValue == nil || !connected)
         }
         .padding(.vertical, 2)
@@ -1679,10 +1681,10 @@ struct ChargerDetailView: View {
                         .padding(.vertical, 9)
                         .background(Theme.label.opacity(0.85), in: Capsule())
                         .padding(.bottom, 24)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(Motion.gatedTransition(.move(edge: .bottom).combined(with: .opacity)))
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: copyToast)
+            .animation(Motion.gated(.easeOut(duration: 0.2)), value: copyToast)
         }
     }
 

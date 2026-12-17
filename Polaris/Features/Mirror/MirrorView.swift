@@ -796,9 +796,10 @@ struct MirrorView: View {
                             .shadow(color: .black.opacity(0.4), radius: 6, y: 2)
                     }
                     .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
+                    .accessibilityLabel("退出全屏")
                 }
                 .padding(16)
-                .transition(.opacity)
+                .transition(Motion.gatedTransition(.opacity))
             }
         }
         .onAppear {
@@ -834,12 +835,12 @@ struct MirrorView: View {
     /// 全屏退出按钮：5 秒无操作淡出到消失，触摸画面立即恢复。
     private func reviveFullscreenExit() {
         exitFadeTask?.cancel()
-        withAnimation(.easeInOut(duration: 0.2)) { exitButtonVisible = true }
+        withAnimation(Motion.gated(.easeInOut(duration: 0.2))) { exitButtonVisible = true }
         exitFadeTask = Task {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                withAnimation(.easeInOut(duration: 0.3)) { exitButtonVisible = false }
+                withAnimation(Motion.gated(.easeInOut(duration: 0.3))) { exitButtonVisible = false }
             }
         }
     }

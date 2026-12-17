@@ -321,7 +321,7 @@ struct Vehicle3DSheet: View {
 
             if live.model3DURL != nil {
                 Button {
-                    withAnimation(Motion.quick) { resetToken += 1 }
+                    withAnimation(Motion.gated(Motion.quick)) { resetToken += 1 }
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 14, weight: .semibold))
@@ -330,6 +330,7 @@ struct Vehicle3DSheet: View {
                         .background(Circle().fill(.ultraThinMaterial))
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+                .accessibilityLabel("复位 3D 视角")
             }
 
             Button {
@@ -342,6 +343,7 @@ struct Vehicle3DSheet: View {
                     .background(Circle().fill(.ultraThinMaterial))
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+            .accessibilityLabel("关闭")
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)

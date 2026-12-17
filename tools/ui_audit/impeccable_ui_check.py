@@ -105,11 +105,13 @@ RULES: tuple[Rule, ...] = (
         description=(
             "File uses animation APIs (withAnimation, .animation, .transition, "
             "repeatForever, symbolEffect, …) but never reads accessibilityReduceMotion "
+            "or uses the Motion.gated / gatedTransition / gatedContentTransition gate "
             "(reported once per file)."
         ),
         remediation=(
-            "Read @Environment(\\.accessibilityReduceMotion) and gate or replace the "
-            "animation / transition."
+            "Read @Environment(\\.accessibilityReduceMotion) or wrap the animation in "
+            "Motion.gated(…) / Motion.gatedTransition(…) / Motion.gatedContentTransition(…), "
+            "and replace motion with an immediate or crossfade change when Reduce Motion is on."
         ),
     ),
     Rule(
@@ -566,7 +568,9 @@ ANIMATION_API_RE = re.compile(
     r"|\.keyframeAnimator\s*\("
     r"|\.contentTransition\s*\("
 )
-REDUCE_MOTION_RE = re.compile(r"\baccessibilityReduceMotion\b")
+REDUCE_MOTION_RE = re.compile(
+    r"\baccessibilityReduceMotion\b|\bMotion\.(?:gated|gatedTransition|gatedContentTransition)\b"
+)
 
 REPEAT_FOREVER_RE = re.compile(r"\brepeatForever\b")
 ON_TAP_RE = re.compile(r"\.onTapGesture\b")
@@ -787,10 +791,22 @@ def check_fonts(src: Source) -> list[Finding]:
     return out
 
 
+def _is_noop_animation(code: str, m: re.Match[str]) -> bool:
+    """`.animation(nil, value:)` disables animation; it is not an animation site."""
+    if not m.group(0).startswith(".animation"):
+        return False
+    open_idx = m.end() - 1
+    close = match_delim(code, open_idx)
+    if close < 0:
+        return False
+    args = code[open_idx + 1 : close]
+    return args.split(",", 1)[0].strip() == "nil"
+
+
 def check_animation(src: Source) -> list[Finding]:
     if REDUCE_MOTION_RE.search(src.code):
         return []
-    matches = list(ANIMATION_API_RE.finditer(src.code))
+    matches = [m for m in ANIMATION_API_RE.finditer(src.code) if not _is_noop_animation(src.code, m)]
     if not matches:
         return []
     first = matches[0]

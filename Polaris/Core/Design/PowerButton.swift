@@ -32,7 +32,7 @@ struct PowerButton: View {
             } else {
                 Image(systemName: locked ? "lock.open.fill" : "lock.fill")
                     .font(.system(size: 16, weight: .semibold))
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(Motion.gatedContentTransition(.symbolEffect(.replace)))
             }
 
             Text(title)
@@ -55,17 +55,17 @@ struct PowerButton: View {
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in
                     guard enabled, !busy, !pressed else { return }
-                    withAnimation(Motion.quick) { pressed = true }
+                    withAnimation(Motion.gated(Motion.quick)) { pressed = true }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
                 .onEnded { value in
                     let moved = abs(value.translation.width) + abs(value.translation.height)
-                    withAnimation(Motion.softSpring) { pressed = false }
+                    withAnimation(Motion.gated(Motion.softSpring)) { pressed = false }
                     guard enabled, !busy else { return }
                     if moved < 24 { action() }
                 }
         )
-        .animation(Motion.spring, value: locked)
+        .animation(Motion.gated(Motion.spring), value: locked)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(title)
     }

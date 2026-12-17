@@ -138,6 +138,7 @@ struct BMSDetailView: View {
             Button { togglePolling() } label: {
                 Image(systemName: isPolling ? "pause.circle" : "play.circle")
             }
+            .accessibilityLabel(isPolling ? "暂停轮询" : "开始轮询")
             Button { showSettings = true } label: {
                 Image(systemName: "gearshape")
             }
@@ -167,7 +168,7 @@ struct BMSDetailView: View {
                         .trim(from: 0, to: dataReady ? CGFloat(min(1, max(0, panel.soc / 100))) : 0)
                         .stroke(flowColor, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                        .animation(.easeInOut(duration: 0.45), value: panel.soc)
+                        .animation(Motion.gated(.easeInOut(duration: 0.45)), value: panel.soc)
 
                     VStack(spacing: 6) {
                         if dataReady {
@@ -728,7 +729,7 @@ struct BMSDetailView: View {
                         .padding(.bottom, 24)
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: copyToast)
+            .animation(Motion.gated(.easeOut(duration: 0.2)), value: copyToast)
         }
     }
 }
