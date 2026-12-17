@@ -525,7 +525,7 @@ struct BMSDetailView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text("V")
-                    .scaledFont(10, weight: .semibold)
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(Theme.secondary)
             }
         }

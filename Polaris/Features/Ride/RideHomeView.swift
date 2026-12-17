@@ -529,8 +529,8 @@ struct RideHomeView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    placeLine(text: startText(track), tint: Color(hex: 0x22C55E))
-                    placeLine(text: endText(track), tint: Color(hex: 0xF97316))
+                    placeLine(text: startText(track), tint: DomainColor.c22C55E)
+                    placeLine(text: endText(track), tint: DomainColor.cF97316)
                 }
 
                 HStack(spacing: 0) {
@@ -580,7 +580,7 @@ struct RideHomeView: View {
     private func thumb(_ track: RideTrack) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(hex: 0xEEF2F6))
+                .fill(DomainColor.cEEF2F6)
             RouteThumbnail(points: track.points)
             if let url = track.thumbnailURL {
                 CachedRemoteImage(url: url, contentMode: .fill)
@@ -1016,7 +1016,7 @@ struct RouteThumbnail: View {
     var body: some View {
         Canvas { context, size in
             let bg = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 12)
-            context.fill(bg, with: .color(Color(hex: 0xF3F5F8)))
+            context.fill(bg, with: .color(DomainColor.cF3F5F8))
 
             guard points.count > 1 else { return }
             let lats = points.map(\.latitude)
@@ -1049,19 +1049,19 @@ struct RouteThumbnail: View {
             )
             context.stroke(
                 path,
-                with: .color(Color(hex: 0x3B9BFF)),
+                with: .color(DomainColor.c3B9BFF),
                 style: StrokeStyle(lineWidth: 3.6, lineCap: .round, lineJoin: .round)
             )
 
             if let first = points.first {
                 let start = point(at: first)
                 let dot = Path(ellipseIn: CGRect(x: start.x - 4, y: start.y - 4, width: 8, height: 8))
-                context.fill(dot, with: .color(Color(hex: 0x2DD4BF)))
+                context.fill(dot, with: .color(DomainColor.c2DD4BF))
             }
             if let last = points.last {
                 let end = point(at: last)
                 let dot = Path(ellipseIn: CGRect(x: end.x - 4, y: end.y - 4, width: 8, height: 8))
-                context.fill(dot, with: .color(Color(hex: 0xFF5A5A)))
+                context.fill(dot, with: .color(DomainColor.cFF5A5A))
             }
         }
     }

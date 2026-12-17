@@ -443,7 +443,7 @@ struct RingProgress: View {
                 .trim(from: 0, to: max(0.001, min(1, shown)))
                 .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .shadow(color: charging ? color.opacity(glow ? 0.75 : 0.22) : .clear, radius: charging ? 8 : 0)
+                .shadow(color: Color.black.opacity(0.12), radius: charging ? 8 : 0)
         }
         .frame(width: size, height: size)
         .onAppear {

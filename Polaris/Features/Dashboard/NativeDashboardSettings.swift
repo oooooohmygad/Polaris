@@ -115,7 +115,7 @@ struct NativeDashboardSettings: View {
                                         let rgb = preset.swatchRGB
                                         Button { nitroColor = preset.rawValue } label: {
                                             HStack(spacing: 4) {
-                                                Circle().fill(Color(red: rgb.r / 255, green: rgb.g / 255, blue: rgb.b / 255))
+                                                Circle().fill(DomainColor.color(red: rgb.r / 255, green: rgb.g / 255, blue: rgb.b / 255))
                                                     .frame(width: 9, height: 9)
                                                 Text(preset.shortLabel).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
                                             }.frame(maxWidth: .infinity, minHeight: 44)

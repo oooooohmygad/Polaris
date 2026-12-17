@@ -16,7 +16,8 @@ SwiftUI 代码库：一份可执行的规则手册、一份全量审计报告、
 | [`DESIGN.md`](../../DESIGN.md) | 当前 Apple Pro / Aurora Blue 设计系统的 token 契约（浅色 + 深色） |
 | [`IMPECCABLE_RULES.md`](IMPECCABLE_RULES.md) | **约束性规则手册**：规则 ID、验证方式、严重级、豁免政策、UI 改动流程 |
 | [`IMPECCABLE_AUDIT_2026-12-17.md`](IMPECCABLE_AUDIT_2026-12-17.md) | 全量审计报告：5 维评分、P0–P3 发现、屏幕覆盖、系统性模式 |
-| [`IMPECCABLE_P1_FIXES_2026-12-17.md`](IMPECCABLE_P1_FIXES_2026-12-17.md) | P1 修复记录：30/30 P1 已修、静态债务 1,337 → 320、验证与残余 |
+| [`IMPECCABLE_P1_FIXES_2026-12-17.md`](IMPECCABLE_P1_FIXES_2026-12-17.md) | P1 修复记录：30/30 P1 已修、静态债务 1,337 → 109（P1+P2）、验证与残余 |
+| [`IMPECCABLE_P2_FIXES_2026-12-17.md`](IMPECCABLE_P2_FIXES_2026-12-17.md) | P2 清理记录：静态债务 109、仅剩 `line-limit-one` advisory |
 | [`audit/vehicle.md`](audit/vehicle.md) · [`audit/device.md`](audit/device.md) · [`audit/instrument.md`](audit/instrument.md) · [`audit/shell.md`](audit/shell.md) | 四个区域的逐屏审计明细 |
 | [`audit/AUDIT_BRIEF.md`](audit/AUDIT_BRIEF.md) | 审计口径、严重级与输出契约（审计过程记录） |
 | [`tools/ui_audit/impeccable_ui_check.py`](../../tools/ui_audit/impeccable_ui_check.py) | SwiftUI 静态检查器（Python 3 标准库，无第三方依赖） |
@@ -100,8 +101,8 @@ sh .dsh/skills/impeccable/scripts/impeccable context
   Reduce Motion、部分触控目标、对比度与无障碍标签存在系统性缺口；审计时静态基线 1,337 条（66 文件）。
 - **2026-12-17 P1 修复（`fix/impeccable-p1`）**：30/30 P1 已修（Dynamic Type 全局 `.scaledFont`、
   Reduce Motion 全局 `Motion.gated`、对比度 token、无障碍标签 / 状态、44pt 热区、INS-06 / DEV-08 / DEV-09），
-  静态检查器 **1,337 → 320 条、P1 954 → 0**，baseline 已下调。详见
-  [`IMPECCABLE_P1_FIXES_2026-12-17.md`](IMPECCABLE_P1_FIXES_2026-12-17.md)。剩余 320 条为 P2/P3；
+  静态检查器 **1,337 → 109 条、P1 954 → 0**，baseline 已下调。详见
+  [`IMPECCABLE_P1_FIXES_2026-12-17.md`](IMPECCABLE_P1_FIXES_2026-12-17.md)。剩余 109 条为 P2/P3；
   审计报告保留为修复前的历史快照。审计为源码级（无模拟器截图），渲染验收仍按 AGENTS.md 在可运行构建上补做。
 
 ## 维护

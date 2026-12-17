@@ -22,7 +22,7 @@ struct ChargeLiveActivity: Widget {
                             .scaledFont(12, weight: .semibold)
                             .foregroundStyle(AppleProWidgetStyle.chargeTint(stale: context.isStale))
                         Text(context.state.vehicleName)
-                            .scaledFont(10)
+                            .scaledFont(11)
                             .foregroundStyle(AppleProWidgetStyle.islandSecondary)
                             .lineLimit(1)
                     }
@@ -98,7 +98,7 @@ struct ChargeLiveActivity: Widget {
     private func stat(_ label: String, _ value: String) -> some View {
         HStack(spacing: 4) {
             Text(label)
-                .scaledFont(10.5)
+                .scaledFont(11)
                 .foregroundStyle(AppleProWidgetStyle.islandSecondary)
             Text(value)
                 .scaledFont(12, weight: .semibold)

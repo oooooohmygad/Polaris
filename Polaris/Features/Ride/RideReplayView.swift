@@ -412,7 +412,7 @@ struct RideReplayView: View {
                     } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Color(hex: 0x2563EB))
+                            .foregroundStyle(DomainColor.c2563EB)
                             .frame(width: 36, height: 36)
                             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white))
                             .shadow(color: Color.black.opacity(0.12), radius: 6, y: 2)
@@ -490,7 +490,7 @@ struct RideReplayView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Text(unit)
-                    .scaledFont(10.5)
+                    .scaledFont(11)
                     .foregroundStyle(Theme.tertiary)
             }
         }
@@ -538,16 +538,16 @@ struct RideReplayView: View {
 
                 HStack(spacing: 0) {
                     Text(timeText(0))
-                        .scaledFont(10.5)
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                         .monospacedDigit()
                     Spacer(minLength: 0)
                     Text("拖动曲线可定位")
-                        .scaledFont(10.5)
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                     Spacer(minLength: 0)
                     Text(timeText(1))
-                        .scaledFont(10.5)
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                         .monospacedDigit()
                 }
@@ -630,7 +630,7 @@ struct RideReplayView: View {
                     .background(
                         Circle().fill(Theme.brand)
                     )
-                    .shadow(color: Theme.brand.opacity(0.35), radius: 12, x: 0, y: 5)
+                    .shadow(color: Color.black.opacity(0.12), radius: 12, x: 0, y: 5)
             }
             .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
             .accessibilityLabel(playing ? "暂停回放" : "播放回放")
@@ -735,8 +735,8 @@ struct RideReplayView: View {
             .accessibilityLabel("关闭")
 
             VStack(alignment: .leading, spacing: 6) {
-                placeLine(color: Color(hex: 0x34D399), text: startPlace, onMap: true)
-                placeLine(color: Color(hex: 0xFB923C), text: endPlace, onMap: true)
+                placeLine(color: DomainColor.c34D399, text: startPlace, onMap: true)
+                placeLine(color: DomainColor.cFB923C, text: endPlace, onMap: true)
             }
 
             Spacer(minLength: 8)
@@ -810,8 +810,8 @@ struct RideReplayView: View {
         .background(
             LinearGradient(
                 colors: [
-                    (mapIsDark ? Color.black : Color(hex: 0xF2F3F5)).opacity(mapIsDark ? 0.55 : 0.92),
-                    (mapIsDark ? Color.black : Color(hex: 0xF2F3F5)).opacity(0.0)
+                    (mapIsDark ? Color.black : DomainColor.cF2F3F5).opacity(mapIsDark ? 0.55 : 0.92),
+                    (mapIsDark ? Color.black : DomainColor.cF2F3F5).opacity(0.0)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -836,12 +836,12 @@ struct RideReplayView: View {
                         .monospacedDigit()
                 }
                 placeLine(
-                    color: Color(hex: 0x34D399),
+                    color: DomainColor.c34D399,
                     text: liveAddress ?? startPlace,
                     onMap: onMap
                 )
                 placeLine(
-                    color: Color(hex: 0xFB923C),
+                    color: DomainColor.cFB923C,
                     text: endPlace,
                     onMap: onMap
                 )
@@ -860,7 +860,7 @@ struct RideReplayView: View {
                 .scaledFont(12, weight: .semibold)
                 // 地图上方的文字按底图明暗取色：浅色底图用深字，深色底图用白字。
                 // 原来固定白色，浅色模式下几乎看不见。
-                .foregroundStyle(onMap ? (mapIsDark ? Color.white : Color(hex: 0x1B1F27))
+                .foregroundStyle(onMap ? (mapIsDark ? Color.white : DomainColor.c1B1F27)
                                        : Theme.label)
                 .shadow(color: onMap ? (mapIsDark ? Color.black.opacity(0.55)
                                                   : Color.white.opacity(0.75))
@@ -1042,7 +1042,7 @@ private struct RouteCanvas: View {
                     let traveled = polyline(traveledPoints(points))
 
                     full.stroke(
-                        Color(hex: 0x4D9BFF).opacity(0.55),
+                        DomainColor.c4D9BFF.opacity(0.55),
                         style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round)
                     )
                     .blur(radius: 10)
@@ -1054,7 +1054,7 @@ private struct RouteCanvas: View {
 
                     traveled.stroke(
                         LinearGradient(
-                            colors: [Color(hex: 0x8FC4FF), Color(hex: 0x3D7DFF)],
+                            colors: [DomainColor.c8FC4FF, DomainColor.c3D7DFF],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
@@ -1063,7 +1063,7 @@ private struct RouteCanvas: View {
 
                     marker(at: points[0], color: Theme.green, size: 9)
                     marker(at: points[points.count - 1], color: Theme.orange, size: 9)
-                    marker(at: currentPoint(points), color: Color(hex: 0x3D7DFF), size: 13, ring: 3)
+                    marker(at: currentPoint(points), color: DomainColor.c3D7DFF, size: 13, ring: 3)
                 }
             }
         }
@@ -1100,7 +1100,7 @@ private struct RouteCanvas: View {
             .fill(color)
             .frame(width: size, height: size)
             .overlay(Circle().strokeBorder(Color.white.opacity(0.9), lineWidth: ring))
-            .shadow(color: color.opacity(0.7), radius: 6, x: 0, y: 0)
+            .shadow(color: Color.black.opacity(0.12), radius: 6, x: 0, y: 0)
             .position(point)
     }
 
@@ -1194,7 +1194,7 @@ private struct ReplayTimeline: View {
                 if let speed {
                     Text(String(format: "%.0f km/h", speed))
                         .scaledFont(12, weight: .semibold)
-                        .foregroundStyle(onDark ? Color(hex: 0x38BDF8) : AppleProColors.action)
+                        .foregroundStyle(onDark ? DomainColor.c38BDF8 : AppleProColors.action)
                         .monospacedDigit()
                 }
             }
@@ -1207,15 +1207,15 @@ private struct ReplayTimeline: View {
                         .fill(
                             LinearGradient(
                                 colors: onDark
-                                    ? [Color(hex: 0x3B82F6), Color(hex: 0x38BDF8)]
-                                    : [Color(hex: 0x5B8CFF), Color(hex: 0x0EA5E9)],
+                                    ? [DomainColor.c3B82F6, DomainColor.c38BDF8]
+                                    : [DomainColor.c5B8CFF, DomainColor.c0EA5E9],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
                         )
                         .frame(width: max(8, x))
                     Circle()
-                        .fill(onDark ? Color.white : Color(hex: 0x5B8CFF))
+                        .fill(onDark ? Color.white : DomainColor.c5B8CFF)
                         .frame(width: 14, height: 14)
                         .shadow(color: Color.black.opacity(0.18), radius: 2, y: 1)
                         .offset(x: min(max(x - 7, 0), geo.size.width - 14))
@@ -1446,7 +1446,7 @@ private struct SpeedCurve: View {
             Circle()
                 .fill(Color.white)
                 .frame(width: 12, height: 12)
-                .shadow(color: tint.opacity(0.45), radius: 4, y: 1)
+                .shadow(color: Color.black.opacity(0.12), radius: 4, y: 1)
                 .overlay(
                     Circle()
                         .fill(tint)

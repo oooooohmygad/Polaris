@@ -70,8 +70,8 @@ struct Vehicle3DSheet: View {
 
     private var stageGradientColors: [Color] {
         stageDark
-            ? [Color(hex: 0x081018), Color(hex: 0x122236), Color(hex: 0x060B10)]
-            : [Color(hex: 0xE9EDF3), Color(hex: 0xF4F6F9), Color(hex: 0xDCE3EC)]
+            ? [DomainColor.c081018, DomainColor.c122236, DomainColor.c060B10]
+            : [DomainColor.cE9EDF3, DomainColor.cF4F6F9, DomainColor.cDCE3EC]
     }
 
     /// 舞台上的前景文字：深色舞台用白，浅色舞台用主题色
@@ -149,7 +149,7 @@ struct Vehicle3DSheet: View {
             )
 
             RadialGradient(
-                colors: [Color(hex: 0x2F6FD0).opacity(stageDark ? 0.30 : 0.14), Color.clear],
+                colors: [DomainColor.c2F6FD0.opacity(stageDark ? 0.30 : 0.14), Color.clear],
                 center: .init(x: 0.5, y: 0.44),
                 startRadius: 8,
                 endRadius: 260
@@ -440,7 +440,7 @@ struct Vehicle3DSheet: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(title)
-                .scaledFont(10.5, weight: .medium)
+                .scaledFont(11, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity)

@@ -127,11 +127,11 @@ struct VehicleDetailView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(unit)
-                    .scaledFont(9.5, weight: .medium)
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
             }
             Text(title)
-                .scaledFont(10.5, weight: .medium)
+                .scaledFont(11, weight: .medium)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)

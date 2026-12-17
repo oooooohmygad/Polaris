@@ -349,7 +349,7 @@ struct SigninDetailSheet: View {
                                 }
                             }
                             Text("D\(rule.days)")
-                                .scaledFont(10, weight: .semibold)
+                                .scaledFont(11, weight: .semibold)
                                 .foregroundStyle(current ? AppleProColors.action : Theme.secondary)
                         }
                         .frame(maxWidth: .infinity)
@@ -439,7 +439,7 @@ struct SigninDetailSheet: View {
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(Theme.brand.opacity(0.7))
                         Text("盲盒")
-                            .scaledFont(10, weight: .semibold)
+                            .scaledFont(11, weight: .semibold)
                             .foregroundStyle(Theme.tertiary)
                     }
                 }
@@ -459,7 +459,7 @@ struct SigninDetailSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if !prize.createDate.isEmpty {
                     Text(prize.createDate)
-                        .scaledFont(10)
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -477,7 +477,7 @@ struct SigninDetailSheet: View {
     private func prizeStatusBadge(_ prize: SigninPrize) -> some View {
         let tint = prize.distributed ? AppleProColors.charge : AppleProColors.warning
         return Text(prize.distributed ? "已发放" : "已获取")
-            .scaledFont(9, weight: .bold)
+            .scaledFont(11, weight: .bold)
             .foregroundStyle(tint)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)

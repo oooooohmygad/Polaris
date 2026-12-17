@@ -309,7 +309,7 @@ struct TireSheet: View {
                         .fill(tint)
                         .frame(width: 18, height: 18)
                         .overlay(Circle().strokeBorder(Color.white, lineWidth: 2.5))
-                        .shadow(color: tint.opacity(0.4), radius: 5, y: 1)
+                        .shadow(color: Color.black.opacity(0.12), radius: 5, y: 1)
                         .offset(x: max(0, min(w - 18, needle - 9)))
                 }
             }
@@ -325,7 +325,7 @@ struct TireSheet: View {
                 Text("偏高")
                     .foregroundStyle(AppleProColors.danger)
             }
-            .scaledFont(10, weight: .semibold)
+            .scaledFont(11, weight: .semibold)
         }
     }
 
@@ -478,7 +478,7 @@ struct TireSheet: View {
     private func histStat(_ title: String, _ value: Double?, _ tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .scaledFont(10, weight: .medium)
+                .scaledFont(11, weight: .medium)
                 .foregroundStyle(Theme.tertiary)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value.map { String(format: "%.1f", $0) } ?? "--")
@@ -486,7 +486,7 @@ struct TireSheet: View {
                     .foregroundStyle(tint)
                     .monospacedDigit()
                 Text("bar")
-                    .scaledFont(10, weight: .medium)
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(Theme.tertiary)
             }
         }
@@ -615,7 +615,7 @@ private struct TireHistoryChart: View {
                 legendDot(AppleProColors.warning, "后轮")
                 Spacer(minLength: 0)
                 Text("绿带 = 安全")
-                    .scaledFont(10, weight: .medium)
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(AppleProColors.charge)
             }
 
@@ -638,7 +638,7 @@ private struct TireHistoryChart: View {
                             style: StrokeStyle(lineWidth: 1, dash: mark == 2.4 ? [] : [4, 3])
                         )
                         Text(String(format: "%.1f", mark))
-                            .scaledFont(9, weight: .medium)
+                            .scaledFont(11, weight: .medium)
                             .foregroundStyle(Theme.tertiary)
                             .position(x: 14, y: y)
                     }
@@ -657,7 +657,7 @@ private struct TireHistoryChart: View {
                             .frame(width: 8, height: 8)
                             .position(x: left + pos.x, y: pos.y)
                         Text(String(format: "%.1f", point.value))
-                            .scaledFont(10, weight: .bold, design: .rounded)
+                            .scaledFont(11, weight: .bold, design: .rounded)
                             .foregroundStyle(Theme.label)
                             .position(x: left + pos.x, y: max(8, pos.y - 12))
                     }
@@ -666,7 +666,7 @@ private struct TireHistoryChart: View {
                         let ratio = CGFloat(index) / CGFloat(max(xCount - 1, 1))
                         let date = xStart.addingTimeInterval(span * Double(ratio))
                         Text(Self.format(date, period: period))
-                            .scaledFont(9, weight: .medium)
+                            .scaledFont(11, weight: .medium)
                             .foregroundStyle(Theme.tertiary)
                             .position(x: left + plotSize.width * ratio, y: plotSize.height + 10)
                     }

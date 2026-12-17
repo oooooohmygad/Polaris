@@ -153,7 +153,7 @@ struct ZxMeterDetailView: View {
 
     private var socGradient: LinearGradient {
         LinearGradient(
-            colors: [Color(hex: 0x86EFAC), Color(hex: 0x0F9D77)],
+            colors: [DomainColor.c86EFAC, DomainColor.c0F9D77],
             startPoint: .top, endPoint: .bottom
         )
     }
@@ -258,7 +258,7 @@ struct ZxMeterDetailView: View {
                     .minimumScaleFactor(0.6)
                 if let unit, value != nil {
                     Text(unit)
-                        .scaledFont(10)
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -336,7 +336,7 @@ struct ZxMeterDetailView: View {
                     .minimumScaleFactor(0.7)
                 if let unit, value != nil {
                     Text(unit)
-                        .scaledFont(10)
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
             }

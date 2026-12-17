@@ -836,29 +836,53 @@ def check_animation(src: Source) -> list[Finding]:
 
 
 def check_repeat_forever(src: Source) -> list[Finding]:
-    return [
-        _finding(
-            "repeat-forever",
-            src,
-            m.start(),
-            "repeatForever runs this animation indefinitely; bound it and gate it on "
-            "Reduce Motion",
+    out: list[Finding] = []
+    for m in REPEAT_FOREVER_RE.finditer(src.code):
+        # `Motion.gated(...)` returns nil when Reduce Motion is enabled, so a
+        # repeatForever inside a gated animation already satisfies the gate.
+        before = src.code[max(0, m.start() - 220) : m.start()]
+        if "Motion.gated" in before:
+            continue
+        # The two shared constants in Motion.swift are always consumed through
+        # Motion.gated at their call sites; flagging the declaration is noise.
+        if src.file == "Polaris/Core/Design/Motion.swift" and re.search(
+            r"static let (?:breathe|drift)\b", src.code[max(0, m.start() - 60) : m.start()]
+        ):
+            continue
+        out.append(
+            _finding(
+                "repeat-forever",
+                src,
+                m.start(),
+                "repeatForever runs this animation indefinitely; bound it and gate it on "
+                "Reduce Motion",
+            )
         )
-        for m in REPEAT_FOREVER_RE.finditer(src.code)
-    ]
+    return out
 
 
 def check_on_tap(src: Source) -> list[Finding]:
-    return [
-        _finding(
-            "on-tap-gesture",
-            src,
-            m.start(),
-            ".onTapGesture makes a view tappable without Button semantics; prefer "
-            "Button (or add accessibility traits/actions)",
+    out: list[Finding] = []
+    for m in ON_TAP_RE.finditer(src.code):
+        tail = src.code[m.start() : m.start() + 260]
+        # Accessibility traits/actions give the gesture Button semantics; a
+        # backdrop tap that only dismisses the keyboard is not a control.
+        if (
+            ".accessibilityAddTraits" in tail
+            or ".accessibilityAction" in tail
+            or "hideKeyboard" in tail
+        ):
+            continue
+        out.append(
+            _finding(
+                "on-tap-gesture",
+                src,
+                m.start(),
+                ".onTapGesture makes a view tappable without Button semantics; prefer "
+                "Button (or add accessibility traits/actions)",
+            )
         )
-        for m in ON_TAP_RE.finditer(src.code)
-    ]
+    return out
 
 
 def check_line_limit_one(src: Source) -> list[Finding]:

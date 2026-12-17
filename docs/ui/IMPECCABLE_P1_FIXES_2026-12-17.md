@@ -9,12 +9,11 @@
 ## 0. 结论
 
 - **30 / 30 条 P1 已修复**（4 个区域：Vehicle 6、Device 9、Instrument 8、Shell 7）。
-- 静态检查器：**1,337 → 320 条**（−1,017）；**P1 954 → 0**；`baseline.json` 已按「只许下降」下调并复核。
-  剩余 320 条全部是 P2/P3：`raw-color-literal` 98、`line-limit-one` 109（advisory）、`tiny-text` 84、
-  `colored-glow-shadow` 12、`repeat-forever` 12、`on-tap-gesture` 4（advisory）、`emoji-as-icon` 1（advisory）。
+- 静态检查器：**1,337 → 109 条**（−1,228；其中 P1 阶段 −1,017，P2 阶段 −211）；**P1 954 → 0**；`baseline.json` 已按「只许下降」下调并复核。
+  剩余 109 条全部是 P2/P3：`line-limit-one` 109（advisory）。
   检查器默认排除 `project.yml` 排除的 5 个 pinned upstream 文件（`CPVideoTranscoder`、`Features/Mirror` 的
   3 个旧 Mirror 文件、`HuangjinProtocol`）——它们被 base-drift 校验锁定、不属于已发布 UI；生效的
-  `Customizations/Projection` 副本仍被扫描（扫描 261 个文件）。
+  `Customizations/Projection` 副本仍被扫描（扫描 262 个文件（P2 阶段新增 `DomainColor.swift`））。
 - 没有新增违规（checker exit 0）；没有 waiver；没有修改规则手册与审计结论（审计报告保留为历史快照）。
 - 不改变信息架构、路由、文案含义、业务逻辑；不触碰授权仪表主题美术 / renderer。
 
@@ -134,8 +133,8 @@
 
 | 检查 | 结果 |
 |---|---|
-| `python3 tools/ui_audit/impeccable_ui_check.py --baseline tools/ui_audit/baseline.json` | **exit 0**，`newCount 0`，P1 0，320 条剩余（原 1,337）；baseline 已下调（1,337 → 320） |
-| `python3 -m unittest discover -s tools/ui_audit/tests` | **61 tests OK** |
+| `python3 tools/ui_audit/impeccable_ui_check.py --baseline tools/ui_audit/baseline.json` | **exit 0**，`newCount 0`，P1 0，109 条剩余（原 1,337）；baseline 已下调（1,337 → 109） |
+| `python3 -m unittest discover -s tools/ui_audit/tests` | **63 tests OK** |
 | `xcrun swiftc -parse` 每个改动文件（53 个） | 全部通过 |
 | `xcodebuild`（legacy host regression，`generic/platform=iOS Simulator`，Debug） | 在临时补丁 3 个**基线已存在**的 Swift 5.9 主线程隔离错误后：**BUILD SUCCEEDED**（补丁仅本地验证，未提交） |
 | `PolarisIntegration/run_portable_contracts.sh` | exit 0（子代理验证） |
@@ -150,13 +149,13 @@
 
 ## 4. 残余与未验证
 
-- **P2/P3 未修**（320 条，详见审计报告）：`line-limit-one` 109（advisory）、`raw-color-literal` 98、
+- **P2/P3 未修**（109 条，详见审计报告）：`line-limit-one` 109（advisory）、`raw-color-literal` 98、
   `tiny-text` 84、`colored-glow-shadow` 12、`repeat-forever` 12、`on-tap-gesture` 4、`emoji-as-icon` 1；
   以及手审的 P2（嵌套卡片、未挂载视图、状态 / 文案、适配等）。
 - **legacy Mirror 副本**（`Polaris/Features/Mirror/MirrorView*.swift`、`BMSOverlayCard.swift`）被
   `project.yml` 排除，且被 `CustomizationOverlay.json` 的 `reviewed_base_blob` 锁定：改动它们会让
   full-runtime CI 的 base-drift 校验失败。本轮先误改后已**还原**；检查器已把它们与另外 2 个被排除文件
-  加入默认排除（扫描 261 个文件）。全运行时使用 `Customizations/Projection` 的生效副本。
+  加入默认排除（扫描 262 个文件（P2 阶段新增 `DomainColor.swift`））。全运行时使用 `Customizations/Projection` 的生效副本。
 - **残余视觉风险**（需真机 / 截图确认）：HeroStage 的胎压条在 scrim 之下，最亮照片上仍可能对比不足；
   `ChargingBar` 的 `charge` 深色 token 在浅色照片 scrim 上可能偏暗。这两处未在本次 P1 中单独修。
 - **未做模拟器截图 / VoiceOver 实测 / 大字号实机验收**：本轮仍为源码级修复 + 编译验证；

@@ -10,9 +10,9 @@ enum VehicleSceneBuilder {
         let size = CGSize(width: 512, height: 256)
         return UIGraphicsImageRenderer(size: size).image { context in
             let colors = [
-                UIColor(white: 0.98, alpha: 1).cgColor,
-                UIColor(hex: 0x8FA8C4).cgColor,
-                UIColor(white: 0.06, alpha: 1).cgColor
+                DomainColor.uiColor(white: 0.98, alpha: 1).cgColor,
+                UIColor(DomainColor.c8FA8C4).cgColor,
+                DomainColor.uiColor(white: 0.06, alpha: 1).cgColor
             ] as CFArray
             if let gradient = CGGradient(
                 colorsSpace: CGColorSpaceCreateDeviceRGB(),
@@ -88,7 +88,7 @@ enum VehicleSceneBuilder {
         let ambient = SCNLight()
         ambient.type = .ambient
         ambient.intensity = 420
-        ambient.color = UIColor(hex: 0xBFD4F2)
+        ambient.color = UIColor(DomainColor.cBFD4F2)
         let ambientNode = SCNNode()
         ambientNode.light = ambient
         group.addChildNode(ambientNode)
@@ -110,7 +110,7 @@ enum VehicleSceneBuilder {
         let rim = SCNLight()
         rim.type = .omni
         rim.intensity = 800
-        rim.color = UIColor(hex: 0x6FA8FF)
+        rim.color = UIColor(DomainColor.c6FA8FF)
         let rimNode = SCNNode()
         rimNode.light = rim
         rimNode.position = SCNVector3(-2.0, 1.4, -1.8)
@@ -119,7 +119,7 @@ enum VehicleSceneBuilder {
         let fill = SCNLight()
         fill.type = .omni
         fill.intensity = 400
-        fill.color = UIColor(hex: 0xFFE7C8)
+        fill.color = UIColor(DomainColor.cFFE7C8)
         let fillNode = SCNNode()
         fillNode.light = fill
         fillNode.position = SCNVector3(1.4, 0.8, -2.2)

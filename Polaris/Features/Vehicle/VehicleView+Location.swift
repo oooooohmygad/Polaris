@@ -43,7 +43,7 @@ extension VehicleView {
                                     Image(systemName: "eye.slash")
                                         .font(.system(size: 15, weight: .semibold))
                                     Text("位置已隐藏")
-                                        .scaledFont(10, weight: .semibold)
+                                        .scaledFont(11, weight: .semibold)
                                 }
                                 .foregroundStyle(Theme.secondary)
                             )
@@ -78,7 +78,7 @@ extension VehicleView {
                     .fixedSize(horizontal: false, vertical: true)
                 if !hideLocation, !locationTimeLabel(vehicle).isEmpty {
                     Text(locationTimeLabel(vehicle))
-                        .scaledFont(9.5, weight: .medium)
+                        .scaledFont(11, weight: .medium)
                         .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
                 }
@@ -140,7 +140,7 @@ extension VehicleView {
                         value: formatRideKm(rideExtra?.lastKm),
                         unit: "km",
                         label: "最近骑行",
-                        tint: Color(hex: 0xFF3B64),
+                        tint: DomainColor.cFF3B64,
                         phase: 0.4
                     )
                     .padding(.bottom, 8)
@@ -149,7 +149,7 @@ extension VehicleView {
                         value: formatRideMinutes(rideExtra?.lastMin),
                         unit: "min",
                         label: "时长",
-                        tint: Color(hex: 0x0B84FF),
+                        tint: DomainColor.c0B84FF,
                         phase: 0.75
                     )
 
@@ -215,11 +215,11 @@ extension VehicleView {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Text(unit)
-                        .scaledFont(10, weight: .bold)
+                        .scaledFont(11, weight: .bold)
                         .foregroundStyle(Theme.label)
                 }
                 Text(label)
-                    .scaledFont(9.5)
+                    .scaledFont(11)
                     .foregroundStyle(Theme.secondary)
             }
             .fixedSize(horizontal: true, vertical: false)
@@ -241,11 +241,11 @@ extension VehicleView {
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                 Text(unit)
-                    .scaledFont(8.5, weight: .bold)
+                    .scaledFont(11, weight: .bold)
                     .foregroundStyle(Theme.secondary)
             }
             Text(label)
-                .scaledFont(9)
+                .scaledFont(11)
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -275,7 +275,7 @@ extension VehicleView {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .background(
                 LinearGradient(
-                    colors: [Color(hex: 0xE8EEF5), Color(hex: 0xD5DFEA)],
+                    colors: [DomainColor.cE8EEF5, DomainColor.cD5DFEA],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -283,7 +283,7 @@ extension VehicleView {
         } else {
             ZStack {
                 LinearGradient(
-                    colors: [Color(hex: 0xE8EEF5), Color(hex: 0xD5DFEA)],
+                    colors: [DomainColor.cE8EEF5, DomainColor.cD5DFEA],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -292,7 +292,7 @@ extension VehicleView {
                         .font(.system(size: 16))
                         .foregroundStyle(Theme.tertiary)
                     Text("未上报位置")
-                        .scaledFont(10)
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -405,7 +405,7 @@ extension VehicleView {
                     .minimumScaleFactor(0.65)
                 if let unit {
                     Text(unit)
-                        .scaledFont(10, weight: .medium)
+                        .scaledFont(11, weight: .medium)
                         .foregroundStyle(Theme.tertiary)
                 }
             }

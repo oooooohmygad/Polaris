@@ -92,5 +92,5 @@ POLARIS 是「为极核电动车打造的 iOS 伴侣应用」：把散落在多�
 
 - **强制标准**（`AGENTS.md` 2026-12-17 UI quality gate）：语义 token；Dynamic Type 文本样式或 `.scaledFont(...)`（`Polaris/Core/Design/DynamicType.swift`）；触控目标 ≥ 44×44 pt；纯图标按钮有 `.accessibilityLabel`；所有动画 / 过渡尊重 `accessibilityReduceMotion`（`Motion.gated*`）；浅色与深色都满足 WCAG AA；不只用颜色传达信息。
 - **现有基础**：`AppleProPalette` + `AppleProPaletteTests` 对 18 组文本色对断言 ≥ 4.5:1；`BentoMainTabBar` 在 `accessibilityReduceMotion` 时关闭弹簧、符号替换与缩放，并在 `accessibilityReduceTransparency` 时改用实色；`Theme.tap = 44`、`AppleProHeaderControl` 为 44×44、sheet 关闭按钮为 44×44；`AppleProSectionLabel` 添加 `.isHeader`。
-- **已知未完成（不得声称已通过）**：2026-12-17 P1 修复后，894 处文本固定字号已改为 `.scaledFont`，静态检查器 P1 = 0、债务 1,337 → 320（剩余 P2/P3）；但**没有** VoiceOver、大字号或深色的逐页截图 / 真机验收记录，`APPLE_PRO_DESIGN.md` 的「Remaining visual acceptance」待办仍在。
+- **已知未完成（不得声称已通过）**：2026-12-17 P1 修复后，894 处文本固定字号已改为 `.scaledFont`，静态检查器 P1 = 0、债务 1,337 → 109（剩余 P2/P3）；但**没有** VoiceOver、大字号或深色的逐页截图 / 真机验收记录，`APPLE_PRO_DESIGN.md` 的「Remaining visual acceptance」待办仍在。
 - **包容性**：中文界面与长文案必须可换行（`fixedSize(horizontal: false, vertical: true)`），不得截断关键状态；只面向 iPhone，不承诺 iPad；状态不能只靠颜色区分。

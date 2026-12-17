@@ -263,7 +263,7 @@ struct WaterCoolerDetailView: View {
                                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                                             .strokeBorder(active ? AppleProColors.warning.opacity(0.6) : Theme.separator.opacity(0.4), lineWidth: 1)
                                     )
-                                    .shadow(color: active ? AppleProColors.warning.opacity(0.32) : .clear, radius: 8, y: 3)
+                                    .shadow(color: Color.black.opacity(0.12), radius: 8, y: 3)
                                 Image(systemName: mode.symbol)
                                     .font(.system(size: 20, weight: .semibold))
                                     .foregroundStyle(active ? AppleProColors.readableInk(on: AppleProColors.warning, scheme: colorScheme) : Theme.secondary)
@@ -362,7 +362,7 @@ struct WaterCoolerDetailView: View {
                 .monospacedDigit()
                 .foregroundStyle(tint)
             Text(title)
-                .scaledFont(10.5, weight: .medium)
+                .scaledFont(11, weight: .medium)
                 .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -452,7 +452,7 @@ struct WaterCoolerDetailView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     ForEach(Array(store.entries.suffix(20).reversed())) { entry in
                                         Text(entry.formattedLine)
-                                            .scaledFont(10, design: .monospaced)
+                                            .scaledFont(11, design: .monospaced)
                                             .foregroundStyle(Theme.secondary)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                     }

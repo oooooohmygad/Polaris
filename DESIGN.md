@@ -174,6 +174,10 @@ components:
 
 > 适用范围：第一方 iPhone 手机 UI、Widget、Live Activity 与共享组件（颜色与 widget 共用）；不含授权仪表主题画面与 renderer。当前设计方向：**Apple Pro / Aurora Blue**（owner 批准，见 `PolarisIntegration/APPLE_PRO_DESIGN.md`）。上面 frontmatter 的 token 是规范值，正文解释用法；数值唯一来源是 `Polaris/Customizations/Design/AppleProPalette.swift`（sRGB，`UInt32`），`AppleProColors.swift` 负责自适应映射。组件 token 的 `backgroundColor` / `textColor` 引用浅色值；每个 `colors.light.*` 都有同名 `colors.dark.*` 对应，运行期由 `AppleProColors` 按 `colorScheme` 解析。frontmatter 里 `px` 的数值与 SwiftUI 的 `pt` 是 1:1。
 
+> **Domain colors (`Polaris/Core/Design/DomainColor.swift`).** 骑行速度图、仪表叠画、3D 舞台、
+> 地图覆盖与灯具预设等**领域色**集中在该文件，命名沿用原 hex 值以便迁移审阅；它们不是 app chrome
+> token，app chrome 仍只用 `AppleProColors` / `AppleProPalette`。详见 `docs/ui/IMPECCABLE_P2_FIXES_2026-12-17.md`。
+
 ## Overview
 
 **Creative North Star: "Aurora Instrument"（极光仪表）**

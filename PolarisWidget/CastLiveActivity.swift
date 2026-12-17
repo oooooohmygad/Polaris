@@ -21,7 +21,7 @@ struct CastLiveActivity: Widget {
                         .scaledFont(12, weight: .semibold)
                         .foregroundStyle(context.isStale ? AppleProWidgetStyle.islandSecondary : AppleProWidgetStyle.islandAccent)
                         Text(context.isStale ? "App 已停止运行" : context.state.detail)
-                            .scaledFont(10)
+                            .scaledFont(11)
                             .foregroundStyle(.white.opacity(0.5))
                             .lineLimit(1)
                     }

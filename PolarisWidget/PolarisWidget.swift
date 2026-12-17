@@ -162,12 +162,12 @@ struct PolarisWidgetEntryView: View {
                         // 胎压：车图正下方，前/后左右分布（不带前后字样）
                         HStack(spacing: 0) {
                             Text(snap.tireFrontText.isEmpty ? "--" : snap.tireFrontText)
-                                .scaledFont(9, weight: .medium)
+                                .scaledFont(11, weight: .medium)
                                 .foregroundStyle(AppleProColors.secondary)
                                 .monospacedDigit()
                             Spacer(minLength: 8)
                             Text(snap.tireRearText.isEmpty ? "--" : snap.tireRearText)
-                                .scaledFont(9, weight: .medium)
+                                .scaledFont(11, weight: .medium)
                                 .foregroundStyle(AppleProColors.secondary)
                                 .monospacedDigit()
                         }
@@ -190,7 +190,7 @@ struct PolarisWidgetEntryView: View {
         VStack(alignment: .leading, spacing: 4) {
             headerRow(titleSize: 12, compact: true)
             Text(todayRideLine)
-                .scaledFont(10, weight: .semibold)
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(AppleProColors.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -213,11 +213,11 @@ struct PolarisWidgetEntryView: View {
             Spacer(minLength: 0)
             HStack {
                 Text("今日 +\(snap.displayTodayPoints)")
-                    .scaledFont(10, weight: .bold)
+                    .scaledFont(11, weight: .bold)
                     .foregroundStyle(AppleProColors.charge)
                 Spacer(minLength: 0)
                 Text(lotteryPillText)
-                    .scaledFont(10, weight: .semibold)
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(AppleProWidgetStyle.warningBadgeInk)
             }
         }
@@ -255,7 +255,7 @@ struct PolarisWidgetEntryView: View {
                             .minimumScaleFactor(0.5)
                         if snap.charging {
                             Text("充电中")
-                                .scaledFont(10, weight: .bold)
+                                .scaledFont(11, weight: .bold)
                                 .foregroundStyle(AppleProWidgetStyle.chargeBadgeInk)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
@@ -284,12 +284,12 @@ struct PolarisWidgetEntryView: View {
                     if !snap.tireFrontText.isEmpty || !snap.tireRearText.isEmpty {
                         HStack(spacing: 0) {
                             Text(snap.tireFrontText.isEmpty ? "--" : snap.tireFrontText)
-                                .scaledFont(10, weight: .medium)
+                                .scaledFont(11, weight: .medium)
                                 .foregroundStyle(AppleProColors.secondary)
                                 .monospacedDigit()
                             Spacer(minLength: 8)
                             Text(snap.tireRearText.isEmpty ? "--" : snap.tireRearText)
-                                .scaledFont(10, weight: .medium)
+                                .scaledFont(11, weight: .medium)
                                 .foregroundStyle(AppleProColors.secondary)
                                 .monospacedDigit()
                         }
@@ -345,7 +345,7 @@ struct PolarisWidgetEntryView: View {
     private var pointsCorner: some View {
         VStack(alignment: .trailing, spacing: 3) {
             Text(timeText)
-                .scaledFont(10, weight: .medium)
+                .scaledFont(11, weight: .medium)
                 .foregroundStyle(AppleProColors.secondary)
                 .monospacedDigit()
             HStack(spacing: 5) {
@@ -354,7 +354,7 @@ struct PolarisWidgetEntryView: View {
                 Text("今日 +\(snap.displayTodayPoints)")
                     .foregroundStyle(AppleProColors.charge)
             }
-            .scaledFont(10, weight: .semibold)
+            .scaledFont(11, weight: .semibold)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
         }
@@ -377,7 +377,7 @@ struct PolarisWidgetEntryView: View {
                 .foregroundStyle(AppleProColors.label)
             if !compact, !snap.name.isEmpty {
                 Text(snap.name)
-                    .scaledFont(10, weight: .semibold)
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(AppleProColors.secondary)
                     .lineLimit(1)
             }
@@ -389,7 +389,7 @@ struct PolarisWidgetEntryView: View {
             )
             if !compact {
                 Text(timeText)
-                    .scaledFont(10, weight: .medium)
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(AppleProColors.secondary)
                     .monospacedDigit()
             }
@@ -404,7 +404,7 @@ struct PolarisWidgetEntryView: View {
             Text(" · 今日积分 +\(snap.displayTodayPoints)")
                 .foregroundStyle(AppleProColors.charge)
         }
-        .scaledFont(9, weight: .semibold)
+        .scaledFont(11, weight: .semibold)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
     }
@@ -457,14 +457,14 @@ struct PolarisWidgetEntryView: View {
         HStack(spacing: 5) {
             if showBadge {
                 Text("充电中")
-                    .scaledFont(9, weight: .heavy)
+                    .scaledFont(11, weight: .heavy)
                     .foregroundStyle(AppleProWidgetStyle.chargeBadgeInk)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(AppleProWidgetStyle.chargeBadgeFill))
             }
             Text(chargingMetricsText)
-                .scaledFont(10, weight: .semibold)
+                .scaledFont(11, weight: .semibold)
                 .foregroundStyle(AppleProColors.label)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -579,7 +579,7 @@ struct PolarisWidgetEntryView: View {
 
     private func pill(_ text: String, bg: Color, fg: Color) -> some View {
         Text(text)
-            .scaledFont(10, weight: .bold)
+            .scaledFont(11, weight: .bold)
             .foregroundStyle(fg)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)

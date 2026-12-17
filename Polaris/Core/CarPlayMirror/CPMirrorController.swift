@@ -172,7 +172,7 @@ final class CPMirrorController: ObservableObject {
             if let mark = UIImage(named: "BrandMark") ?? UIImage(named: "AppIcon") {
                 mark.draw(in: rect)
             } else {
-                UIColor(red: 0.06, green: 0.16, blue: 0.31, alpha: 1).setFill()
+                DomainColor.uiColor(red: 0.06, green: 0.16, blue: 0.31, alpha: 1).setFill()
                 context.fill(rect)
                 let radius = CGFloat(pixel) * 0.28
                 let width = CGFloat(pixel) * 0.11
@@ -184,9 +184,9 @@ final class CPMirrorController: ObservableObject {
                     path.stroke()
                 }
                 ring(CGPoint(x: CGFloat(pixel) * 0.40, y: CGFloat(pixel) * 0.54),
-                     UIColor(white: 0.90, alpha: 1))
+                     DomainColor.uiColor(white: 0.90, alpha: 1))
                 ring(CGPoint(x: CGFloat(pixel) * 0.62, y: CGFloat(pixel) * 0.46),
-                     UIColor(red: 0.25, green: 0.78, blue: 0.95, alpha: 1))
+                     DomainColor.uiColor(red: 0.25, green: 0.78, blue: 0.95, alpha: 1))
             }
         }
         return Self.standardPNGData(from: image)

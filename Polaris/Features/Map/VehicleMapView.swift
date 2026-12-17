@@ -198,7 +198,7 @@ struct VehicleMapView: UIViewRepresentable {
             renderer.lineCap = .round
             renderer.lineJoin = .round
 
-            renderer.strokeColor = UIColor(red: 0.043, green: 0.42, blue: 0.796, alpha: 1)
+            renderer.strokeColor = DomainColor.uiColor(red: 0.043, green: 0.42, blue: 0.796, alpha: 1)
             renderer.lineWidth = 5
             return renderer
         }
@@ -279,7 +279,7 @@ final class VehiclePinView: MKAnnotationView {
             tip.addLine(to: CGPoint(x: 10.5, y: 33))
             tip.addLine(to: CGPoint(x: 33.5, y: 33))
             tip.close()
-            UIColor(red: 0.043, green: 0.42, blue: 0.796, alpha: 1).setFill()
+            DomainColor.uiColor(red: 0.043, green: 0.42, blue: 0.796, alpha: 1).setFill()
             tip.fill()
 
             let circleRect = CGRect(x: 3, y: 2, width: 38, height: 38)
@@ -288,8 +288,8 @@ final class VehiclePinView: MKAnnotationView {
             cg.saveGState()
             circle.addClip()
             let colors = [
-                UIColor(red: 0.106, green: 0.541, blue: 1, alpha: 1).cgColor,
-                UIColor(red: 0.043, green: 0.42, blue: 0.796, alpha: 1).cgColor
+                DomainColor.uiColor(red: 0.106, green: 0.541, blue: 1, alpha: 1).cgColor,
+                DomainColor.uiColor(red: 0.043, green: 0.42, blue: 0.796, alpha: 1).cgColor
             ] as CFArray
             if let gradient = CGGradient(
                 colorsSpace: CGColorSpaceCreateDeviceRGB(),
