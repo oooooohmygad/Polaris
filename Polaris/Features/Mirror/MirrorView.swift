@@ -300,7 +300,7 @@ struct MirrorView: View {
                                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .scaledFont(14, weight: .semibold)
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.label)
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
@@ -504,7 +504,7 @@ struct MirrorView: View {
                             .font(Theme.headline)
                             .foregroundStyle(Theme.label)
                         Text(launchSubtitle)
-                            .scaledFont(12.5, weight: .medium)
+                            .font(.system(size: 12.5, weight: .medium))
                             .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
                             .frame(height: 16, alignment: .leading)
@@ -519,7 +519,7 @@ struct MirrorView: View {
 
                 if !controller.hasVideo, !controller.phase.isRunning, !store.resolvedSSID.isEmpty {
                     Text("将使用「\(store.resolvedSSID)」")
-                        .scaledFont(12, weight: .medium)
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.tertiary)
                 }
 
@@ -542,7 +542,7 @@ struct MirrorView: View {
                         controller.retryBootstrap()
                     } label: {
                         Label("重试本机 CarPlay", systemImage: "arrow.clockwise")
-                            .scaledFont(14, weight: .semibold)
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Theme.brand)
                             .frame(maxWidth: .infinity)
                             .frame(height: 40)
@@ -618,7 +618,7 @@ struct MirrorView: View {
     private var dashboardCastRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("投到极核仪表", isOn: $store.castToZeeho)
-                .scaledFont(14, weight: .semibold)
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.label)
                 .tint(BentoTokens.accentFill)
                 .onChange(of: store.castToZeeho) { _, value in
@@ -628,7 +628,7 @@ struct MirrorView: View {
             if store.castToZeeho {
             HStack(spacing: 8) {
                 Text(controller.zeehoStatus == "未启用" ? "启动后连仪表" : controller.zeehoStatus)
-                    .scaledFont(12, weight: .medium)
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
                 Spacer(minLength: 0)
                 if controller.phase.isRunning,
@@ -796,10 +796,9 @@ struct MirrorView: View {
                             .shadow(color: .black.opacity(0.4), radius: 6, y: 2)
                     }
                     .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
-                    .accessibilityLabel("退出全屏")
                 }
                 .padding(16)
-                .transition(Motion.gatedTransition(.opacity))
+                .transition(.opacity)
             }
         }
         .onAppear {
@@ -835,12 +834,12 @@ struct MirrorView: View {
     /// 全屏退出按钮：5 秒无操作淡出到消失，触摸画面立即恢复。
     private func reviveFullscreenExit() {
         exitFadeTask?.cancel()
-        withAnimation(Motion.gated(.easeInOut(duration: 0.2))) { exitButtonVisible = true }
+        withAnimation(.easeInOut(duration: 0.2)) { exitButtonVisible = true }
         exitFadeTask = Task {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                withAnimation(Motion.gated(.easeInOut(duration: 0.3))) { exitButtonVisible = false }
+                withAnimation(.easeInOut(duration: 0.3)) { exitButtonVisible = false }
             }
         }
     }

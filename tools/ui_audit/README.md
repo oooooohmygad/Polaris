@@ -6,16 +6,17 @@ change adds a finding. It complements — and never replaces — the visual/manu
 in [`docs/ui/audit/AUDIT_BRIEF.md`](../../docs/ui/audit/AUDIT_BRIEF.md) and the binding rulebook
 [`docs/ui/IMPECCABLE_RULES.md`](../../docs/ui/IMPECCABLE_RULES.md).
 
-> **Note (2026-12-17 P1 fix pass):** the checked-in `baseline.json` is now **339** findings
-> (P1 0, P2 221, P3 118). The calibration figures quoted later in this README (1,337 findings,
+> **Note (2026-12-17 P1 fix pass):** the checked-in `baseline.json` is now **320** findings
+> (P1 0, P2 211, P3 109) after the 5 `project.yml`-excluded pinned files were added to the default
+> excludes (they are locked by `CustomizationOverlay.json` and are not shipped UI). The calibration figures quoted later in this README (1,337 findings,
 > 894 fixed fonts, …) describe the original audit baseline at `626fc7b` and are kept as the
 > record of that pass. See [`docs/ui/IMPECCABLE_P1_FIXES_2026-12-17.md`](../../docs/ui/IMPECCABLE_P1_FIXES_2026-12-17.md).
 
 | File | Purpose |
 |---|---|
 | `impeccable_ui_check.py` | The checker (single file, stdlib only, no network). |
-| `baseline.json` | Current debt after the 2026-12-17 P1 fix pass: **339** findings / 49 files (P1 0; original audit baseline at `626fc7b` was 1,337). Count-based ratchet. |
-| `tests/test_impeccable_ui_check.py` | 60 `unittest` tests (fixtures, CLI, baseline, `--changed`). |
+| `baseline.json` | Current debt after the 2026-12-17 P1 fix pass: **320** findings / 46 files (P1 0; original audit baseline at `626fc7b` was 1,337). Count-based ratchet. |
+| `tests/test_impeccable_ui_check.py` | 61 `unittest` tests (fixtures, CLI, baseline, `--changed`). |
 | `README.md` | This document: usage, rules, baseline policy, limits. |
 
 ## Quick start
@@ -41,7 +42,9 @@ python3 -m unittest discover -s tools/ui_audit/tests -v
 
 * Default scan root = current directory (`--root DIR` overrides; useful for tests).
 * Default scope = all `*.swift` under `Polaris/` and `PolarisWidget/` — **265 first-party Swift
-  files** at `626fc7b`.
+  files** at `626fc7b` (261 after the 5 `project.yml`-excluded pinned files were added to
+  `DEFAULT_EXCLUDES` in the P1 fix pass: `CPVideoTranscoder.swift`, the 3 legacy
+  `Features/Mirror/*` copies, `HuangjinProtocol.swift`).
 * **Excluded by default:** `Polaris/ThirdParty/**` (vendored BigInt; out of scope per the audit
   brief). This is data-driven in `DEFAULT_EXCLUDES`.
 * `--paths PATH...` limits the scan to explicit files/directories (relative to the scan root;

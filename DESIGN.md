@@ -293,7 +293,7 @@ frontmatter 的 `legacy-fixed-*` 只是这条历史刻度的记录，不是新�
 
 - P1 修复后文本字号已走 `.scaledFont`（Dynamic Type）；尚未在模拟器 / 真机大字号下逐页验收。
 - 半档（11.5、12.5、13.5 等）与 22–54 pt 的展示字号没有进入 frontmatter，只存在于代码。
-- 仍有 84 处 `<11pt` 的 `tiny-text` 与 118 处 `lineLimit(1)`（P2/P3 债务，见 `tools/ui_audit/baseline.json`）。
+- 仍有 84 处 `<11pt` 的 `tiny-text` 与 109 处 `lineLimit(1)`（P2/P3 债务，见 `tools/ui_audit/baseline.json`）。
 
 ## Layout
 

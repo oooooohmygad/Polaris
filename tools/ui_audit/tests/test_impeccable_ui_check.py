@@ -176,6 +176,21 @@ class RawColorRuleTests(FixtureCase):
         self.assertEqual(payload["scannedFiles"], 1)
         self.assertEqual(payload["counts"]["total"], 1)
 
+    def test_project_yml_excluded_pinned_files_are_out_of_scope(self):
+        for rel in (
+            "Polaris/Features/Mirror/MirrorView.swift",
+            "Polaris/Features/Mirror/MirrorView+Settings.swift",
+            "Polaris/Features/Mirror/BMSOverlayCard.swift",
+            "Polaris/Core/CarPlayMirror/CPVideoTranscoder.swift",
+            "Polaris/Features/Device/BLE/HuangjinProtocol.swift",
+        ):
+            self.write(rel, 'let c = Color(red: 1, green: 0, blue: 0)\n')
+        self.write("Polaris/Features/A.swift", 'let c = Color(red: 1, green: 0, blue: 0)\n')
+        proc, payload = self.scan_json()
+        self.assertEqual(payload["scannedFiles"], 1)
+        self.assertEqual(payload["counts"]["total"], 1)
+        self.assertIn("Polaris/Features/Mirror/MirrorView.swift", payload["excluded"])
+
 
 class FixedFontSizeRuleTests(FixtureCase):
     def test_text_fonts_are_flagged_and_icons_are_excluded(self):

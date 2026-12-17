@@ -49,7 +49,19 @@ DEFAULT_SCAN_ROOTS: tuple[str, ...] = ("Polaris", "PolarisWidget")
 
 #: Vendored / non-first-party paths excluded from the default scan.
 #: (AUDIT_BRIEF.md: "Upstream third-party code (Polaris/ThirdParty/BigInt) is out of scope".)
-DEFAULT_EXCLUDES: tuple[str, ...] = ("Polaris/ThirdParty/**",)
+#:
+#: Also excluded: the five Swift files that project.yml excludes from the app target. They are
+#: pinned upstream copies (CustomizationOverlay.json `reviewed_base_blob`): editing them breaks
+#: the base-drift check and they are not part of the shipped UI. The active replacements live in
+#: Polaris/Customizations/Projection and ARE scanned.
+PROJECT_EXCLUDED_FILES: tuple[str, ...] = (
+    "Polaris/Core/CarPlayMirror/CPVideoTranscoder.swift",
+    "Polaris/Features/Mirror/BMSOverlayCard.swift",
+    "Polaris/Features/Mirror/MirrorView.swift",
+    "Polaris/Features/Mirror/MirrorView+Settings.swift",
+    "Polaris/Features/Device/BLE/HuangjinProtocol.swift",
+)
+DEFAULT_EXCLUDES: tuple[str, ...] = ("Polaris/ThirdParty/**",) + PROJECT_EXCLUDED_FILES
 
 DEFAULT_BASELINE = "tools/ui_audit/baseline.json"
 

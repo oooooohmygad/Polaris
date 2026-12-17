@@ -1,18 +1,18 @@
 {
-  "baseCommit": "c93b14a732b41f25e74bf8676f6afa1a638daab5",
+  "baseCommit": "1b0d8c31b28a702eb01b0a9fe57e22da2f46217b",
   "byRule": {
-    "colored-glow-shadow": 14,
+    "colored-glow-shadow": 12,
     "emoji-as-icon": 1,
-    "line-limit-one": 118,
+    "line-limit-one": 109,
     "on-tap-gesture": 4,
-    "raw-color-literal": 106,
+    "raw-color-literal": 98,
     "repeat-forever": 12,
     "tiny-text": 84
   },
   "bySeverity": {
     "P1": 0,
-    "P2": 221,
-    "P3": 118
+    "P2": 211,
+    "P3": 109
   },
   "counts": [
     {
@@ -38,11 +38,6 @@
     {
       "count": 1,
       "file": "Polaris/Features/Device/Views/WaterCoolerDetailView.swift",
-      "rule": "colored-glow-shadow"
-    },
-    {
-      "count": 2,
-      "file": "Polaris/Features/Mirror/BMSOverlayCard.swift",
       "rule": "colored-glow-shadow"
     },
     {
@@ -186,21 +181,6 @@
       "rule": "line-limit-one"
     },
     {
-      "count": 4,
-      "file": "Polaris/Features/Mirror/BMSOverlayCard.swift",
-      "rule": "line-limit-one"
-    },
-    {
-      "count": 4,
-      "file": "Polaris/Features/Mirror/MirrorView+Settings.swift",
-      "rule": "line-limit-one"
-    },
-    {
-      "count": 1,
-      "file": "Polaris/Features/Mirror/MirrorView.swift",
-      "rule": "line-limit-one"
-    },
-    {
       "count": 2,
       "file": "Polaris/Features/Ride/RideHomeView.swift",
       "rule": "line-limit-one"
@@ -323,16 +303,6 @@
     {
       "count": 4,
       "file": "Polaris/Features/Map/VehicleMapView.swift",
-      "rule": "raw-color-literal"
-    },
-    {
-      "count": 6,
-      "file": "Polaris/Features/Mirror/BMSOverlayCard.swift",
-      "rule": "raw-color-literal"
-    },
-    {
-      "count": 2,
-      "file": "Polaris/Features/Mirror/MirrorView.swift",
       "rule": "raw-color-literal"
     },
     {
@@ -531,10 +501,10 @@
       "rule": "tiny-text"
     }
   ],
-  "filesWithFindings": 49,
-  "scannedFiles": 266,
+  "filesWithFindings": 46,
+  "scannedFiles": 261,
   "schemaVersion": 1,
   "tool": "impeccable-ui-check",
   "toolVersion": "1.0.0",
-  "total": 339
+  "total": 320
 }
