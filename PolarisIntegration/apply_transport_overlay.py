@@ -7,11 +7,11 @@ import hashlib
 import subprocess
 from pathlib import Path
 
-PIN = "097a272dff87329dfd3f5669a5c93a4ef527a0ee"
+PIN = "890416a520129ca06ebbc927dcc3e220a24cda89"
 CORE = "Sources/NinebotDashCore/"
-BLOBS = {"NinebotStreamer.swift": "4ee1076b55f3d6d2f4d91f4f4dd65437f1f240a6",
+BLOBS = {"NinebotStreamer.swift": "69757ff5d2aa723a9836040d31fd6d2a07e044c9",
          "ZeehoPXCStreamer.swift": "cea6731962ca46584b22b724c9998c1a3551c601",
-         "DashboardRenderer.swift": "1ae26fed5fd24395017f291fc56541e61e254a07"}
+         "DashboardRenderer.swift": "18aa1d585d1b18bb85d5ee71c39fc5a084bea85e"}
 
 def git(path, *args):
     return subprocess.check_output(["git", "-C", str(path), *args], text=True).strip()

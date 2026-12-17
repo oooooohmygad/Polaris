@@ -30,9 +30,9 @@
     "ninebot": {
       "source_repo": "zyfzsi/NinebotDash",
       "source_branch": "main",
-      "source_baseline": "097a272dff87329dfd3f5669a5c93a4ef527a0ee",
+      "source_baseline": "890416a520129ca06ebbc927dcc3e220a24cda89",
       "release_repo": "zyfzsi/NinebotDash",
-      "release_baseline_id": 478077286,
+      "release_baseline_id": 485794628,
       "sync_enabled": true
     }
   },
@@ -325,16 +325,20 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.1.8",
-      "build": 19,
-      "tag": "v1.1.8",
-      "name": "Polaris v1.1.8",
-      "ipa": "Polaris-1.1.8.ipa",
+      "version": "1.1.9",
+      "build": 20,
+      "tag": "v1.1.9",
+      "name": "Polaris v1.1.9",
+      "ipa": "Polaris-1.1.9.ipa",
       "state": "ready",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 19\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 20\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "续航自学习重构：自动读取电量源设置/BMS串数与容量，杜绝72V60Ah被算成606Wh的8km错误；纳入滑行与EABS动能回收净能耗；修复250ms与1s重复计距；串数×电芯标称压精确推导标称电压（满电83V不误判84V）；旧版中毒容量升级自愈",
-        "潘驴水冷满速额定转速由17000修正为17500 RPM（含旧值一次性迁移），定速预设对齐停止/25%/50%/75%/100%"
+        "同步上游 NinebotDash 至 v1.7.2 (Build 35 / 890416a)：新增蓝石（BlueStone / BST）控制器只读蓝牙接入；外部路线一键导入高德骑行导航（高德分享链接 / GPX / KML，最多 16 个途经点）",
+        "上游投屏渲染性能优化与关键帧错峰调度；25 km/h 低速档读数全界面统一封顶；氮气新增仅两侧爆闪模式；修复慢速 BLE 链路下功率/电量轮询偶发饿死",
+        "Impeccable UI 无障碍：Dynamic Type 全局缩放（894 处固定字号改为 @ScaledMetric）、Reduce Motion 动效门控、WCAG AA 对比度、44pt 触控热区、纯图标按钮 VoiceOver 标签、色轮与回放时间轴可调读屏",
+        "清理未挂载的车辆 3D / 详情 / 车模选择界面与空操作入口；Widget 显示「更新于 HH:mm」，超过 15 分钟标注数据可能已过期",
+        "性能：骑行缩略图降采样缓存 + 异步绘制；回放 3D 车模暂停时停止 60fps 连续渲染",
+        "破坏性操作（清除素材 / 删除壁纸 / 退出登录）增加确认；行程加载失败不再显示为「本月暂无骑行记录」；Toast 与登录错误 VoiceOver 播报；登录字段恢复 AutoFill"
       ]
     }
   },

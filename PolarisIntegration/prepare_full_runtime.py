@@ -68,6 +68,9 @@ def adapt_content(text):
                 BatterySettingsView(controller: controller)
             }
 """, "")
+    # v1.7.2 adds an incoming-navigation callback that still clears the two sheet
+    # flags Polaris removed above (Controller/Battery settings now live in Devices).
+    text = replace_once(text, "                    showControllerSettings = false\n                    showBatterySettings = false\n", "")
     a = text.index("    private var externalControllerRow: some View {")
     b = text.index("\n    // MARK: Tools", text.index("    private var batteryRow: some View {", a) + 1)
     text = text[:a] + text[b:]
