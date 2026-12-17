@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "detector": {
+    "ignoreFiles": [
+      "Polaris/ThirdParty/**",
+      "Polaris/Resources/**",
+      "**/*.xcassets/**",
+      "PolarisIntegration/**",
+      "PolarisWidget/Assets.xcassets/**",
+      "Sync/**",
+      "tools/**",
+      "docs/**",
+      "branding/**",
+      ".github/**",
+      ".agents/**",
+      ".dsh/**",
+      ".codex/**",
+      ".impeccable/**",
+      "build/**",
+      "DerivedData/**",
+      "Pods/**",
+      "Payload/**",
+      "dist/**",
+      "dist_buildlog*/**",
+      "**/*.xcodeproj/**",
+      "**/xcuserdata/**",
+      "Polaris/Info.plist",
+      "Polaris/Polaris.entitlements",
+      "Polaris/Core/CarPlayMirror/CPVideoTranscoder.swift",
+      "Polaris/Features/Mirror/BMSOverlayCard.swift",
+      "Polaris/Features/Mirror/MirrorView.swift",
+      "Polaris/Features/Mirror/MirrorView+Settings.swift",
+      "Polaris/Features/Device/BLE/HuangjinProtocol.swift"
+    ]
+  }
+}

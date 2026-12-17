@@ -1,0 +1,1123 @@
+{
+  "baseCommit": "626fc7b3f2e5606edfad75f85502986f1fde6cd4",
+  "byRule": {
+    "animation-without-reduce-motion": 36,
+    "colored-glow-shadow": 17,
+    "emoji-as-icon": 1,
+    "fixed-font-size": 894,
+    "icon-button-unlabeled": 24,
+    "line-limit-one": 118,
+    "on-tap-gesture": 5,
+    "raw-color-literal": 130,
+    "repeat-forever": 12,
+    "tiny-text": 100
+  },
+  "bySeverity": {
+    "P1": 954,
+    "P2": 265,
+    "P3": 118
+  },
+  "counts": [
+    {
+      "count": 1,
+      "file": "Polaris/App/MainTabView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/App/RootView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Core/Design/AppleUI.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Core/Design/Motion.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Core/Design/PowerButton.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Core/Design/PressableStyle.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Core/Range/RangeLearningCard.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Projection/BMSOverlayCard.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Projection/MirrorView+Settings.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Projection/MirrorView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Vehicle/VehicleActionControls.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/BMSDetailView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/BlueBabeMeterDetailView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/ChargerDetailView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/DeviceSharedViews.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/DeviceTabView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/HeadlightDetailView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/LampDetailView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/WaterCoolerDetailView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/ZxMeterDetailView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Login/LoginView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Mirror/BMSOverlayCard.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Mirror/MirrorView+Settings.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Mirror/MirrorView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Ride/RideHomeView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Settings/SettingsView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/HeroStage.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/MessageInboxView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/OfficialThemeSheet.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/SigninPanel.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/ThemeSheet.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/Vehicle3DSheet.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/VehiclePickerSheet.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/VehicleSettingsView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/VehicleView+Location.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/VehicleView.swift",
+      "rule": "animation-without-reduce-motion"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Core/Design/AppleUI.swift",
+      "rule": "colored-glow-shadow"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Core/Design/PowerButton.swift",
+      "rule": "colored-glow-shadow"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Customizations/Projection/BMSOverlayCard.swift",
+      "rule": "colored-glow-shadow"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/HeadlightDetailView.swift",
+      "rule": "colored-glow-shadow"
+    },
+    {
+      "count": 3,
+      "file": "Polaris/Features/Device/Views/LampDetailView.swift",
+      "rule": "colored-glow-shadow"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/WaterCoolerDetailView.swift",
+      "rule": "colored-glow-shadow"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Mirror/BMSOverlayCard.swift",
+      "rule": "colored-glow-shadow"
+    },
+    {
+      "count": 3,
+      "file": "Polaris/Features/Ride/RideReplayView.swift",
+      "rule": "colored-glow-shadow"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/HeroStage.swift",
+      "rule": "colored-glow-shadow"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/TireSheet.swift",
+      "rule": "colored-glow-shadow"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/ChargerDetailView.swift",
+      "rule": "emoji-as-icon"
+    },
+    {
+      "count": 10,
+      "file": "Polaris/Core/Design/AppleUI.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Core/Design/ModelLoadingSkeleton.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Core/Design/PowerButton.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 38,
+      "file": "Polaris/Core/Range/RangeLearningCard.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 3,
+      "file": "Polaris/Customizations/Device/BatteryDeviceViews.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Device/ControllerDeviceDetail.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 32,
+      "file": "Polaris/Customizations/Projection/MirrorView+Settings.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 6,
+      "file": "Polaris/Customizations/Projection/MirrorView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Vehicle/VehicleActionControls.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Vehicle/VehicleSettingsSectionHeader.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 22,
+      "file": "Polaris/Features/Device/Dashcam/DashcamDetailView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 13,
+      "file": "Polaris/Features/Device/Dashcam/DashcamFilesView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 19,
+      "file": "Polaris/Features/Device/Dashcam/DashcamSettingsView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 32,
+      "file": "Polaris/Features/Device/Views/BMSDetailView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 34,
+      "file": "Polaris/Features/Device/Views/BlueBabeMeterDetailView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 94,
+      "file": "Polaris/Features/Device/Views/ChargerDetailView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 7,
+      "file": "Polaris/Features/Device/Views/DLMeterDetailView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 23,
+      "file": "Polaris/Features/Device/Views/DeviceSharedViews.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 19,
+      "file": "Polaris/Features/Device/Views/DeviceTabView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 16,
+      "file": "Polaris/Features/Device/Views/DianjingDetailView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 14,
+      "file": "Polaris/Features/Device/Views/HeadlightDetailView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 30,
+      "file": "Polaris/Features/Device/Views/LampDetailView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 24,
+      "file": "Polaris/Features/Device/Views/WaterCoolerDetailView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 28,
+      "file": "Polaris/Features/Device/Views/ZxMeterDetailView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 6,
+      "file": "Polaris/Features/Login/LoginView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 6,
+      "file": "Polaris/Features/Map/TrackMapView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 32,
+      "file": "Polaris/Features/Mirror/MirrorView+Settings.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 6,
+      "file": "Polaris/Features/Mirror/MirrorView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Mirror/WiFiQRScannerView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 25,
+      "file": "Polaris/Features/Ride/RideHomeView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 31,
+      "file": "Polaris/Features/Ride/RideReplayView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Settings/DisclaimerSheet.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Settings/SettingsView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 22,
+      "file": "Polaris/Features/Update/AppUpdateViews.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 37,
+      "file": "Polaris/Features/Vehicle/BatterySheet.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 10,
+      "file": "Polaris/Features/Vehicle/DashboardWallpaperSheet.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 13,
+      "file": "Polaris/Features/Vehicle/HeroStage.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 24,
+      "file": "Polaris/Features/Vehicle/MessageInboxView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 14,
+      "file": "Polaris/Features/Vehicle/OfficialThemeSheet.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Vehicle/ReplayVehiclePickerSheet.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 35,
+      "file": "Polaris/Features/Vehicle/SigninPanel.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Vehicle/ThemeSheet.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 35,
+      "file": "Polaris/Features/Vehicle/TireSheet.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 11,
+      "file": "Polaris/Features/Vehicle/Vehicle3DSheet.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 14,
+      "file": "Polaris/Features/Vehicle/VehicleDetailView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 5,
+      "file": "Polaris/Features/Vehicle/VehiclePickerSheet.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Vehicle/VehicleSettingsView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 21,
+      "file": "Polaris/Features/Vehicle/VehicleView+Location.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Vehicle/VehicleView.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 11,
+      "file": "PolarisWidget/CastLiveActivity.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 18,
+      "file": "PolarisWidget/ChargeLiveActivity.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 28,
+      "file": "PolarisWidget/PolarisWidget.swift",
+      "rule": "fixed-font-size"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Projection/MirrorView+Settings.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Projection/MirrorView.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Device/Dashcam/DashcamDetailView.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Dashcam/DashcamFilesView.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/BMSDetailView.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/BlueBabeMeterDetailView.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Device/Views/ChargerDetailView.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Device/Views/ZxMeterDetailView.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Map/TrackMapView.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Mirror/MirrorView+Settings.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Mirror/MirrorView.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Mirror/WiFiQRScannerView.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Ride/RideHomeView.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 3,
+      "file": "Polaris/Features/Ride/RideReplayView.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Vehicle/Vehicle3DSheet.swift",
+      "rule": "icon-button-unlabeled"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Core/Design/AppleUI.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Core/Design/PowerButton.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Core/Range/RangeLearningCard.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Design/BentoMainTabBar.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Customizations/Device/BatteryDeviceViews.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Device/ControllerDeviceViews.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 5,
+      "file": "Polaris/Customizations/Projection/BMSOverlayCard.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Customizations/Projection/MirrorView+Settings.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Projection/MirrorView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Customizations/Vehicle/VehicleActionControls.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Dashboard/DashboardEntryView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Dashboard/NativeDashboardSettings.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Dashboard/NativeThemeGallery.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Dashcam/DashcamFilesView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Device/Dashcam/DashcamSettingsView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 3,
+      "file": "Polaris/Features/Device/Views/BMSDetailView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Device/Views/BlueBabeMeterDetailView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 6,
+      "file": "Polaris/Features/Device/Views/ChargerDetailView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 9,
+      "file": "Polaris/Features/Device/Views/DeviceSharedViews.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Device/Views/DeviceTabView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/DianjingDetailView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/HeadlightDetailView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 7,
+      "file": "Polaris/Features/Device/Views/LampDetailView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Device/Views/WaterCoolerDetailView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Device/Views/ZxMeterDetailView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Mirror/BMSOverlayCard.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Mirror/MirrorView+Settings.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Mirror/MirrorView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Ride/RideHomeView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Ride/RideReplayView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Settings/SettingsView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Vehicle/BatterySheet.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Vehicle/OfficialThemeSheet.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/SigninPanel.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/Vehicle3DSheet.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/VehicleDetailView.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 5,
+      "file": "Polaris/Features/Vehicle/VehicleView+Location.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 4,
+      "file": "PolarisWidget/CastLiveActivity.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 5,
+      "file": "PolarisWidget/ChargeLiveActivity.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 12,
+      "file": "PolarisWidget/PolarisWidget.swift",
+      "rule": "line-limit-one"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Dashboard/NativeThemeGallery.swift",
+      "rule": "on-tap-gesture"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/DeviceTabView.swift",
+      "rule": "on-tap-gesture"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/LampDetailView.swift",
+      "rule": "on-tap-gesture"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Login/LoginView.swift",
+      "rule": "on-tap-gesture"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/HeroStage.swift",
+      "rule": "on-tap-gesture"
+    },
+    {
+      "count": 3,
+      "file": "Polaris/Core/CarPlayMirror/CPMirrorController.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 8,
+      "file": "Polaris/Customizations/Projection/BMSOverlayCard.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Customizations/Projection/MirrorView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Dashboard/NativeDashboardSettings.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 7,
+      "file": "Polaris/Features/Device/Views/BMSDetailView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Device/Views/BlueBabeMeterDetailView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Device/Views/ChargerDetailView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/DeviceTabView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 6,
+      "file": "Polaris/Features/Device/Views/HeadlightDetailView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 13,
+      "file": "Polaris/Features/Device/Views/LampDetailView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 3,
+      "file": "Polaris/Features/Device/Views/ZxMeterDetailView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Map/VehicleMapView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 6,
+      "file": "Polaris/Features/Mirror/BMSOverlayCard.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Mirror/MirrorView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 7,
+      "file": "Polaris/Features/Ride/RideHomeView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 20,
+      "file": "Polaris/Features/Ride/RideReplayView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Vehicle/BatterySheet.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 3,
+      "file": "Polaris/Features/Vehicle/DashboardWallpaperSheet.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 8,
+      "file": "Polaris/Features/Vehicle/HeroStage.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/MessageInboxView.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Vehicle/OfficialThemeSheet.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 5,
+      "file": "Polaris/Features/Vehicle/TireSheet.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 7,
+      "file": "Polaris/Features/Vehicle/Vehicle3DSheet.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 6,
+      "file": "Polaris/Features/Vehicle/VehicleScene.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 7,
+      "file": "Polaris/Features/Vehicle/VehicleView+Location.swift",
+      "rule": "raw-color-literal"
+    },
+    {
+      "count": 5,
+      "file": "Polaris/Core/Design/AppleUI.swift",
+      "rule": "repeat-forever"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Core/Design/Motion.swift",
+      "rule": "repeat-forever"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Device/Views/LampDetailView.swift",
+      "rule": "repeat-forever"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/HeroStage.swift",
+      "rule": "repeat-forever"
+    },
+    {
+      "count": 6,
+      "file": "Polaris/Core/Range/RangeLearningCard.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Device/BatteryDeviceViews.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Customizations/Vehicle/VehicleActionControls.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Dashcam/DashcamDetailView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Device/Dashcam/DashcamFilesView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/BMSDetailView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Device/Views/BlueBabeMeterDetailView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Device/Views/ChargerDetailView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/DeviceSharedViews.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/DeviceTabView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Device/Views/DianjingDetailView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Device/Views/HeadlightDetailView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 9,
+      "file": "Polaris/Features/Device/Views/LampDetailView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Device/Views/WaterCoolerDetailView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Device/Views/ZxMeterDetailView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Ride/RideHomeView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 6,
+      "file": "Polaris/Features/Ride/RideReplayView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 3,
+      "file": "Polaris/Features/Update/AppUpdateViews.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/BatterySheet.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/DashboardWallpaperSheet.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 5,
+      "file": "Polaris/Features/Vehicle/HeroStage.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Vehicle/OfficialThemeSheet.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 4,
+      "file": "Polaris/Features/Vehicle/SigninPanel.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 7,
+      "file": "Polaris/Features/Vehicle/TireSheet.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/Vehicle3DSheet.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 2,
+      "file": "Polaris/Features/Vehicle/VehicleDetailView.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 1,
+      "file": "Polaris/Features/Vehicle/VehiclePickerSheet.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 10,
+      "file": "Polaris/Features/Vehicle/VehicleView+Location.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 1,
+      "file": "PolarisWidget/CastLiveActivity.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 2,
+      "file": "PolarisWidget/ChargeLiveActivity.swift",
+      "rule": "tiny-text"
+    },
+    {
+      "count": 16,
+      "file": "PolarisWidget/PolarisWidget.swift",
+      "rule": "tiny-text"
+    }
+  ],
+  "filesWithFindings": 66,
+  "scannedFiles": 265,
+  "schemaVersion": 1,
+  "tool": "impeccable-ui-check",
+  "toolVersion": "1.0.0",
+  "total": 1337
+}
