@@ -119,6 +119,10 @@ struct LoginView: View {
                     .foregroundStyle(AppleProColors.danger)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 10)
+                    .accessibilityAddTraits(.isStaticText)
+                    .onAppear {
+                        UIAccessibility.post(notification: .announcement, argument: message)
+                    }
             }
 
             PrimaryButton(
@@ -199,7 +203,7 @@ struct LoginView: View {
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
                     .frame(width: 20)
-                LoginKitField(text: $phone, placeholder: "手机号", keyboard: .numberPad)
+                LoginKitField(text: $phone, placeholder: "手机号", keyboard: .numberPad, contentType: .telephoneNumber, accessibilityLabel: "手机号")
                     .frame(height: 44)
             }
             .padding(.horizontal, 4)
@@ -212,7 +216,7 @@ struct LoginView: View {
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
                     .frame(width: 20)
-                LoginKitField(text: $code, placeholder: "短信验证码", keyboard: .numberPad)
+                LoginKitField(text: $code, placeholder: "短信验证码", keyboard: .numberPad, contentType: .oneTimeCode, accessibilityLabel: "短信验证码")
                     .frame(height: 44)
                 Button(action: sendCode) {
                     Text(countdown > 0 ? "\(countdown)s" : (sending ? "发送中" : "获取验证码"))
@@ -242,7 +246,7 @@ struct LoginView: View {
                 .foregroundStyle(Theme.tertiary)
                 .frame(width: 20)
                 .padding(.top, 14)
-            LoginKitArea(text: $token, placeholder: "粘贴 access token")
+            LoginKitArea(text: $token, placeholder: "粘贴 access token", accessibilityLabel: "Access Token")
                 .frame(height: 84)
         }
     }
@@ -308,6 +312,8 @@ private struct LoginKitField: UIViewRepresentable {
     @Binding var text: String
     var placeholder: String
     var keyboard: UIKeyboardType
+    var contentType: UITextContentType?
+    var accessibilityLabel: String? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
@@ -324,7 +330,8 @@ private struct LoginKitField: UIViewRepresentable {
         field.spellCheckingType = .no
         field.smartDashesType = .no
         field.smartQuotesType = .no
-        field.textContentType = .none
+        field.textContentType = contentType
+        field.accessibilityLabel = accessibilityLabel
         field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .editingChanged)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -358,6 +365,7 @@ private struct LoginKitField: UIViewRepresentable {
 private struct LoginKitArea: UIViewRepresentable {
     @Binding var text: String
     var placeholder: String
+    var accessibilityLabel: String? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
@@ -374,7 +382,8 @@ private struct LoginKitArea: UIViewRepresentable {
         view.spellCheckingType = .no
         view.smartDashesType = .no
         view.smartQuotesType = .no
-        view.textContentType = .none
+        view.textContentType = .password
+        view.accessibilityLabel = accessibilityLabel
         view.delegate = context.coordinator
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         context.coordinator.placeholder.text = placeholder

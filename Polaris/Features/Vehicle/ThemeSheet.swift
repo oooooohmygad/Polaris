@@ -9,6 +9,7 @@ enum ThemeFocus {
 }
 
 struct ThemeSheet: View {
+    @State private var clearConfirm = false
     var focus: ThemeFocus = .none
 
     @EnvironmentObject private var themeStore: ThemeStore
@@ -96,11 +97,7 @@ struct ThemeSheet: View {
                 HairLine(inset: 54)
 
                 Button {
-                    videoStore.clear()
-                    wallpaperStore.clear()
-                    if themeStore.selectedID == ThemeStore.videoID || themeStore.selectedID == ThemeStore.photoID {
-                        themeStore.select("")
-                    }
+                    clearConfirm = true
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "trash")
@@ -117,6 +114,22 @@ struct ThemeSheet: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.99, brightness: 0))
+                .confirmationDialog(
+                    "清除我的素材？",
+                    isPresented: $clearConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button("清除视频和照片", role: .destructive) {
+                        videoStore.clear()
+                        wallpaperStore.clear()
+                        if themeStore.selectedID == ThemeStore.videoID || themeStore.selectedID == ThemeStore.photoID {
+                            themeStore.select("")
+                        }
+                    }
+                    Button("取消", role: .cancel) {}
+                } message: {
+                    Text("会删除本机导入的车辆背景视频与照片，且无法恢复。")
+                }
             }
         }
         .background(

@@ -735,8 +735,8 @@ struct RideReplayView: View {
             .accessibilityLabel("关闭")
 
             VStack(alignment: .leading, spacing: 6) {
-                placeLine(color: DomainColor.c34D399, text: startPlace, onMap: true)
-                placeLine(color: DomainColor.cFB923C, text: endPlace, onMap: true)
+                placeLine(role: "起点", color: DomainColor.c34D399, text: startPlace, onMap: true)
+                placeLine(role: "终点", color: DomainColor.cFB923C, text: endPlace, onMap: true)
             }
 
             Spacer(minLength: 8)
@@ -836,11 +836,13 @@ struct RideReplayView: View {
                         .monospacedDigit()
                 }
                 placeLine(
+                    role: "起点",
                     color: DomainColor.c34D399,
                     text: liveAddress ?? startPlace,
                     onMap: onMap
                 )
                 placeLine(
+                    role: "终点",
                     color: DomainColor.cFB923C,
                     text: endPlace,
                     onMap: onMap
@@ -850,7 +852,7 @@ struct RideReplayView: View {
         }
     }
 
-    private func placeLine(color: Color, text: String, onMap: Bool) -> some View {
+    private func placeLine(role: String, color: Color, text: String, onMap: Bool) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Circle()
                 .fill(color)
@@ -868,6 +870,7 @@ struct RideReplayView: View {
                         radius: 4, y: 1)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .accessibilityLabel(role + " " + text)
     }
 
     /// 底部：速度折线 + 时间轴，玻璃底板；图例单独叠在地图右下角

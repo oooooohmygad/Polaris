@@ -26,6 +26,7 @@ struct RideHomeView: View {
     /// 首屏只拉第一页，滚到底部再拉下一页追加，不再一次拼齐整月
     @State private var loadingMore = false
     @State private var noMorePages = false
+    @State private var loadMoreError = false
     @State private var nextPage = 2
     /// 已加载的当月行程明细；monthInfo 的日里程兜底用在翻完页之后
     @State private var loadedDays: [RideTrackService.MonthDay] = []
@@ -480,6 +481,8 @@ struct RideHomeView: View {
                         rideRow(track, checked: picked.contains(track.id))
                     }
                     .buttonStyle(PressableStyle(scale: 0.99, brightness: 0))
+                    .accessibilityAddTraits(selecting && picked.contains(track.id) ? .isSelected : [])
+                    .accessibilityValue(selecting ? (picked.contains(track.id) ? "已选" : "未选") : "")
                     if index < group.tracks.count - 1 {
                         HairLine(inset: 12)
                     }
@@ -529,8 +532,8 @@ struct RideHomeView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    placeLine(text: startText(track), tint: DomainColor.c22C55E)
-                    placeLine(text: endText(track), tint: DomainColor.cF97316)
+                    placeLine(role: "起点", text: startText(track), tint: DomainColor.c22C55E)
+                    placeLine(role: "终点", text: endText(track), tint: DomainColor.cF97316)
                 }
 
                 HStack(spacing: 0) {
@@ -546,7 +549,7 @@ struct RideHomeView: View {
         .contentShape(Rectangle())
     }
 
-    private func placeLine(text: String, tint: Color) -> some View {
+    private func placeLine(role: String, text: String, tint: Color) -> some View {
         HStack(alignment: .top, spacing: 6) {
             Circle()
                 .fill(tint)
@@ -667,6 +670,17 @@ struct RideHomeView: View {
                 .foregroundStyle(Theme.tertiary)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 14)
+        } else if loadMoreError {
+            Button {
+                Task { await loadMore() }
+            } label: {
+                Text("加载失败，点击重试")
+                    .font(Theme.footnote)
+                    .foregroundStyle(AppleProColors.action)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 14)
+            }
+            .buttonStyle(.plain)
         } else {
             // LazyVStack 下哨兵滚进视口才创建，onAppear 触发拉下一页
             Color.clear
@@ -681,17 +695,23 @@ struct RideHomeView: View {
         guard !loadingMore, !noMorePages else { return }
         guard let vehicle = model.selectedVehicle else { return }
         loadingMore = true
+        loadMoreError = false
         defer { loadingMore = false }
 
         guard let bounds = Self.monthBounds(for: monthAnchor) else {
             noMorePages = true
             return
         }
-        let batch = await RideTrackService.tracks(
+        let batchResult = await RideTrackService.tracks(
             vin: vehicle.vinNo, from: bounds.start, to: bounds.end,
             page: nextPage, pageSize: 10
-        ) ?? []
+        )
         if Task.isCancelled { return }
+        // nil = 请求失败，失败时保留已加载数据并给重试（空页返回 [] 才收口）
+        guard let batch = batchResult else {
+            loadMoreError = true
+            return
+        }
 
         var fresh: [RideTrack] = []
         var seen = Set(loadedTracks.map(\.id))
@@ -753,11 +773,19 @@ struct RideHomeView: View {
         guard let bounds = Self.monthBounds(for: monthAnchor) else { return }
         async let daysTask = RideTrackService.monthInfo(vin: vehicle.vinNo, month: monthAnchor)
         // 整月第一页（接口按天升序，拿到的是月初最旧的几天）
-        let first = await RideTrackService.tracks(
+        let firstResult = await RideTrackService.tracks(
             vin: vehicle.vinNo, from: bounds.start, to: bounds.end, page: 1, pageSize: 10
-        ) ?? []
-        let days = await daysTask ?? []
+        )
+        let daysResult = await daysTask
         if Task.isCancelled { return }
+        // 两个请求都失败（nil）时明确报错，不再把网络失败显示成「本月暂无骑行记录」
+        if firstResult == nil, daysResult == nil {
+            errorText = "行程加载失败，请检查网络后下拉刷新"
+            loading = false
+            return
+        }
+        let first = firstResult ?? []
+        let days = daysResult ?? []
 
         loadedDays = days
         var merged: [RideTrack] = []
