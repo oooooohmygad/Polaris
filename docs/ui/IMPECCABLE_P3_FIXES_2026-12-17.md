@@ -6,7 +6,7 @@
 
 ## 0. 结论
 
-- 处理 8 条手审 P2/P3（VEH-07 部分、VEH-08、SHL-09、SHL-18、SHL-19、SHL-21、SHL-170）。
+- 处理 10 条手审 P2/P3（含 VEH-09 删除、SHL-15 Widget 时效）（VEH-07 部分、VEH-08、SHL-09、SHL-18、SHL-19、SHL-21、SHL-170）。
 - 静态检查器仍为 **109 条**（只剩 `line-limit-one` advisory），无新增违规。
 - 63 个 checker 测试通过；改动 Swift 文件 `swiftc -parse` 全过；本地 `xcodebuild` 通过（临时补丁 base 已存在的 3 处 Swift 5.9 并发错误后）。
 - 未做模拟器截图 / VoiceOver 实测。
@@ -29,7 +29,7 @@
 - **VEH-07 TireSheet**：`AppModel` / `TireService` 在受保护路径（`Sync/upstreams.json` protected_paths），且 `fetch` 对「无传感器」与「请求失败」都返回 nil，无法在不改服务契约的前提下区分错误态。
 - **SHL-10 / SHL-11 导航形态**：`RideHomeView` 用 `fullScreenCover` + 自绘边缘手势、`BentoMainTabBar` 自绘 tab——按 owner 已确认的结构保留，改系统导航需 owner 批准。
 - **SHL-20 / SHL-22 性能**：行程缩略图降采样缓存、ReplayMap 暂停时 60fps 渲染——需要真机测量与更谨慎的重构，未在本次顺手改。
-- **SHL-15 Widget 时效**：`PolarisWidget` 用 `snap.updatedAt` 显示「更新于」需改 widget 时间线逻辑。
+- **SHL-15 Widget 时效**：已实现——`PolarisWidget` 用 `snap.updatedAt` 显示「更新于 HH:mm」，超过 15 分钟显示「数据可能已过期」并降强调（不再用 `Date()` 现算）。
 - **line-limit-one 109 条**：真机 / 大字号下逐条 review。
 
 ## 3. 验证

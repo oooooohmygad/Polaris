@@ -344,10 +344,7 @@ struct PolarisWidgetEntryView: View {
     /// 右上角：时间 + 积分数据（签到/社区字样已去掉）
     private var pointsCorner: some View {
         VStack(alignment: .trailing, spacing: 3) {
-            Text(timeText)
-                .scaledFont(11, weight: .medium)
-                .foregroundStyle(AppleProColors.secondary)
-                .monospacedDigit()
+            updatedTimeLabel(size: 11)
             HStack(spacing: 5) {
                 Text("积分 \(snap.pointsTotal > 0 ? "\(snap.pointsTotal)" : "--")")
                     .foregroundStyle(AppleProColors.label)
@@ -357,6 +354,11 @@ struct PolarisWidgetEntryView: View {
             .scaledFont(11, weight: .semibold)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
+            if isStale {
+                Text("数据可能已过期")
+                    .scaledFont(11, weight: .medium)
+                    .foregroundStyle(AppleProColors.secondary.opacity(0.7))
+            }
         }
     }
 
@@ -388,10 +390,7 @@ struct PolarisWidgetEntryView: View {
                 fg: AppleProWidgetStyle.warningBadgeInk
             )
             if !compact {
-                Text(timeText)
-                    .scaledFont(11, weight: .medium)
-                    .foregroundStyle(AppleProColors.secondary)
-                    .monospacedDigit()
+                updatedTimeLabel(size: 11)
             }
         }
         .minimumScaleFactor(0.75)
@@ -587,10 +586,22 @@ struct PolarisWidgetEntryView: View {
             .lineLimit(1)
     }
 
-    private var timeText: String {
+    /// 数据时效：用快照时间而不是「现在」，过期时降强调，避免看起来像刚更新（SHL-15）。
+    private var isStale: Bool {
+        snap.updatedAt > 0 && Date().timeIntervalSince1970 - snap.updatedAt > 15 * 60
+    }
+
+    private var updatedAtText: String {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
-        return formatter.string(from: Date())
+        return "更新于 " + formatter.string(from: Date(timeIntervalSince1970: snap.updatedAt))
+    }
+
+    private func updatedTimeLabel(size: CGFloat, weight: Font.Weight = .medium) -> some View {
+        Text(updatedAtText)
+            .scaledFont(size, weight: weight)
+            .foregroundStyle(isStale ? AppleProColors.secondary.opacity(0.7) : AppleProColors.secondary)
+            .monospacedDigit()
     }
 
     private var widgetBackground: some View {
