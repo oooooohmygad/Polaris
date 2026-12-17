@@ -36,7 +36,7 @@ struct VehicleSettingsView: View {
                             SoftBanner(
                                 text: error,
                                 icon: "exclamationmark.triangle.fill",
-                                tone: Theme.orange
+                                tone: AppleProColors.warning
                             )
                             .padding(.top, 14)
                         }
@@ -56,7 +56,7 @@ struct VehicleSettingsView: View {
                                 .scaledFont(13, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 40)
+                                .frame(height: 44)
                                 .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                         .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
@@ -128,7 +128,7 @@ struct VehicleSettingsView: View {
     private func control(_ item: VehicleSettingItem) -> some View {
         switch item.kind {
         case .toggle:
-            Toggle("", isOn: Binding(
+            Toggle(item.title, isOn: Binding(
                 get: { store.value(for: item) == "1" },
                 set: { _ in
                     Task {
@@ -180,10 +180,11 @@ struct VehicleSettingsView: View {
                         .foregroundStyle(BentoTokens.secondary)
                 }
                 .padding(.horizontal, 10)
-                .frame(height: 30)
+                .frame(minHeight: 44)
                 .background {
                     Capsule().fill(BentoTokens.elevated)
                 }
+                .contentShape(Rectangle())
             }
             .disabled(store.busyKey != nil)
 
@@ -202,10 +203,11 @@ struct VehicleSettingsView: View {
                     .scaledFont(13, weight: .semibold)
                     .foregroundStyle(BentoTokens.coloredInk)
                     .padding(.horizontal, 14)
-                    .frame(height: 30)
+                    .frame(minHeight: 44)
                     .background {
                         Capsule().fill(BentoTokens.accentFill)
                     }
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.94, brightness: 0.02))
             .disabled(store.busyKey != nil)

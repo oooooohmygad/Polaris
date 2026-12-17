@@ -58,10 +58,10 @@ struct DisclaimerSheet: View {
             HStack(spacing: 6) {
                 Image(systemName: section.highlight ? "exclamationmark.shield.fill" : "checkmark.shield")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(section.highlight ? Theme.orange : Theme.brand)
+                    .foregroundStyle(section.highlight ? AppleProColors.warning : AppleProColors.action)
                 Text(section.title)
                     .font(.headline)
-                    .foregroundStyle(section.highlight ? Theme.orange : Theme.label)
+                    .foregroundStyle(section.highlight ? AppleProColors.warning : Theme.label)
             }
 
             ForEach(section.lines, id: \.self) { line in

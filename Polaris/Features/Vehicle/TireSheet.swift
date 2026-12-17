@@ -30,7 +30,7 @@ struct TireSheet: View {
                         historyCard
                     } else {
                         if let banner = bannerText {
-                            SoftBanner(text: banner, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                            SoftBanner(text: banner, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                         }
                         AppleProSectionLabel(title: "实时胎压")
                         duoCards
@@ -165,22 +165,22 @@ struct TireSheet: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
                     Circle()
-                        .fill(ok ? Theme.green : Theme.orange)
+                        .fill(ok ? AppleProColors.charge : AppleProColors.warning)
                         .frame(width: 6, height: 6)
                     Text(ok ? "正常" : statusText(wheel))
                         .scaledFont(11, weight: .semibold)
-                        .foregroundStyle(ok ? Theme.green : Theme.orange)
+                        .foregroundStyle(ok ? AppleProColors.charge : AppleProColors.warning)
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(
-                    Capsule().fill((ok ? Theme.green : Theme.orange).opacity(0.12))
+                    Capsule().fill((ok ? AppleProColors.charge : AppleProColors.warning).opacity(0.12))
                 )
             }
 
             ZStack {
                 Circle()
-                    .strokeBorder(ok ? Theme.brand.opacity(0.22) : Theme.orange.opacity(0.35), lineWidth: 8)
+                    .strokeBorder(ok ? AppleProColors.action.opacity(0.22) : AppleProColors.warning.opacity(0.35), lineWidth: 8)
                     .frame(width: 72, height: 72)
                 Circle()
                     .fill(Theme.surfaceAlt)
@@ -194,7 +194,7 @@ struct TireSheet: View {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(String(format: "%.1f", wheel.pressure))
                     .scaledFont(28, weight: .semibold, design: .rounded)
-                    .foregroundStyle(ok ? Theme.label : Theme.orange)
+                    .foregroundStyle(ok ? Theme.label : AppleProColors.warning)
                     .monospacedDigit()
                 Text("bar")
                     .scaledFont(12, weight: .medium)
@@ -254,9 +254,9 @@ struct TireSheet: View {
     private func wheelGauge(_ wheel: WheelReading) -> some View {
         let ok = wheel.isOk(low: lowBar, high: highBar)
         let tint: Color = {
-            if wheel.pressure < lowBar { return Theme.orange }
-            if wheel.pressure > highBar { return Theme.red }
-            return wheel.label == "前轮" ? Theme.brand : Color(hex: 0xFF8A3D)
+            if wheel.pressure < lowBar { return AppleProColors.warning }
+            if wheel.pressure > highBar { return AppleProColors.danger }
+            return wheel.label == "前轮" ? AppleProColors.action : AppleProColors.warning
         }()
         let scaleMax: Double = 4.0
 
@@ -268,7 +268,7 @@ struct TireSheet: View {
                 Spacer()
                 Text(statusText(wheel))
                     .scaledFont(11, weight: .semibold)
-                    .foregroundStyle(ok ? Theme.green : Theme.orange)
+                    .foregroundStyle(ok ? AppleProColors.charge : AppleProColors.warning)
                 Text(String(format: "%.1f bar", wheel.pressure))
                     .scaledFont(13, weight: .bold, design: .rounded)
                     .foregroundStyle(ok ? Theme.label : tint)
@@ -285,13 +285,13 @@ struct TireSheet: View {
                     // 三段色带：偏低 / 安全 / 偏高
                     HStack(spacing: 0) {
                         Capsule()
-                            .fill(Theme.orange.opacity(0.28))
+                            .fill(AppleProColors.warning.opacity(0.28))
                             .frame(width: max(4, lowX))
                         Capsule()
-                            .fill(Theme.green.opacity(0.42))
+                            .fill(AppleProColors.charge.opacity(0.42))
                             .frame(width: max(4, highX - lowX))
                         Capsule()
-                            .fill(Theme.red.opacity(0.28))
+                            .fill(AppleProColors.danger.opacity(0.28))
                             .frame(maxWidth: .infinity)
                     }
                     .frame(height: 12)
@@ -317,13 +317,13 @@ struct TireSheet: View {
 
             HStack {
                 Text("偏低")
-                    .foregroundStyle(Theme.orange)
+                    .foregroundStyle(AppleProColors.warning)
                 Spacer()
                 Text("1.9 安全区 3.2")
-                    .foregroundStyle(Theme.green)
+                    .foregroundStyle(AppleProColors.charge)
                 Spacer()
                 Text("偏高")
-                    .foregroundStyle(Theme.red)
+                    .foregroundStyle(AppleProColors.danger)
             }
             .scaledFont(10, weight: .semibold)
         }
@@ -454,7 +454,7 @@ struct TireSheet: View {
 
     private func historySummary(_ wheel: TireHistoryWheel) -> some View {
         let name = wheel.pos == "front" ? "前轮" : "后轮"
-        let tint = wheel.pos == "front" ? Theme.brand : Color(hex: 0xE08A2C)
+        let tint = wheel.pos == "front" ? AppleProColors.action : AppleProColors.warning
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Circle().fill(tint).frame(width: 7, height: 7)
@@ -506,9 +506,9 @@ struct TireSheet: View {
     }
 
     private func historyInsightColor(_ wheel: TireHistoryWheel) -> Color {
-        if let min = wheel.min, min < lowBar { return Theme.orange }
-        if let max = wheel.max, max > highBar { return Theme.red }
-        return Theme.green
+        if let min = wheel.min, min < lowBar { return AppleProColors.warning }
+        if let max = wheel.max, max > highBar { return AppleProColors.danger }
+        return AppleProColors.charge
     }
 
     private func periodChip(_ title: String, id: String) -> some View {
@@ -611,12 +611,12 @@ private struct TireHistoryChart: View {
 
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                legendDot(Theme.brand, "前轮")
-                legendDot(Color(hex: 0xE08A2C), "后轮")
+                legendDot(AppleProColors.action, "前轮")
+                legendDot(AppleProColors.warning, "后轮")
                 Spacer(minLength: 0)
                 Text("绿带 = 安全")
                     .scaledFont(10, weight: .medium)
-                    .foregroundStyle(Theme.green)
+                    .foregroundStyle(AppleProColors.charge)
             }
 
             GeometryReader { geo in
@@ -634,7 +634,7 @@ private struct TireHistoryChart: View {
                             path.addLine(to: CGPoint(x: left + plotSize.width, y: y))
                         }
                         .stroke(
-                            mark == lowBar ? Theme.orange.opacity(0.55) : mark == highBar ? Theme.red.opacity(0.45) : Theme.separator.opacity(0.45),
+                            mark == lowBar ? AppleProColors.warning.opacity(0.55) : mark == highBar ? AppleProColors.danger.opacity(0.45) : Theme.separator.opacity(0.45),
                             style: StrokeStyle(lineWidth: 1, dash: mark == 2.4 ? [] : [4, 3])
                         )
                         Text(String(format: "%.1f", mark))
@@ -644,16 +644,16 @@ private struct TireHistoryChart: View {
                     }
 
                     line(front, size: plotSize, span: span)
-                        .stroke(Theme.brand, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                        .stroke(AppleProColors.action, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                         .offset(x: left)
                     line(rear, size: plotSize, span: span)
-                        .stroke(Color(hex: 0xE08A2C), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                        .stroke(AppleProColors.warning, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                         .offset(x: left)
 
                     ForEach(lastPoints) { point in
                         let pos = locate(point, size: plotSize, span: span)
                         Circle()
-                            .fill(point.name == "前轮" ? Theme.brand : Color(hex: 0xE08A2C))
+                            .fill(point.name == "前轮" ? AppleProColors.action : AppleProColors.warning)
                             .frame(width: 8, height: 8)
                             .position(x: left + pos.x, y: pos.y)
                         Text(String(format: "%.1f", point.value))
@@ -688,7 +688,7 @@ private struct TireHistoryChart: View {
         let top = leftY(highBar, height: size.height)
         let bottom = leftY(lowBar, height: size.height)
         return Rectangle()
-            .fill(Theme.green.opacity(0.14))
+            .fill(AppleProColors.charge.opacity(0.14))
             .frame(width: size.width, height: max(4, bottom - top))
             .offset(y: top)
     }

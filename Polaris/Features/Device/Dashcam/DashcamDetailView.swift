@@ -170,7 +170,7 @@ struct DashcamDetailView: View {
                         if store.recording, let seconds = store.recordSeconds {
                             Text(Self.timeString(seconds))
                                 .scaledFont(11, weight: .bold, design: .monospaced)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(AppleProColors.onAction)
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 4)
                                 .background(AppleProColors.danger, in: Capsule())
@@ -227,6 +227,8 @@ struct DashcamDetailView: View {
             }
             .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
             .disabled(!connected)
+            .accessibilityLabel(store.recording ? "暂停录像" : "开始录像")
+            .accessibilityValue(store.recording ? "录像中" : "待机")
             Text(store.recording ? "暂停录像" : "开始录像")
                 .scaledFont(14, weight: .semibold)
                 .foregroundStyle(Theme.label)
@@ -304,6 +306,8 @@ struct DashcamDetailView: View {
                         }
                         .scaledFont(12, weight: .semibold)
                         .foregroundStyle(AppleProColors.danger)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                 }
                 VStack(spacing: 8) {
@@ -380,6 +384,8 @@ struct DashcamDetailView: View {
                         }
                         .scaledFont(12, weight: .semibold)
                         .foregroundStyle(accent)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                 }
                 if store.logs.isEmpty {
@@ -410,9 +416,9 @@ struct DashcamDetailView: View {
                 Text(title)
                     .scaledFont(13, weight: .bold)
             }
-            .foregroundStyle(Color.white)
+            .foregroundStyle(AppleProColors.onAction)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .frame(minHeight: 44)
             .background(tint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         }
         .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
@@ -428,9 +434,9 @@ struct DashcamDetailView: View {
                 Text(title)
                     .scaledFont(14, weight: .bold)
             }
-            .foregroundStyle(enabled ? Color.white : Theme.secondary)
+            .foregroundStyle(enabled ? AppleProColors.onAction : Theme.secondary)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 11)
+            .frame(minHeight: 44)
             .background(enabled ? tint : Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))

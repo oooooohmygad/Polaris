@@ -23,11 +23,11 @@ extension VehicleView {
                 ZStack(alignment: .topLeading) {
                     mapBody(vehicle)
                     Text("高德地图")
-                        .scaledFont(8, weight: .semibold)
-                        .foregroundStyle(Color(hex: 0x00B6FF))
+                        .scaledFont(11, weight: .semibold)
+                        .foregroundStyle(AppleProColors.action)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.88)))
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Theme.surface.opacity(0.88)))
                         .padding(6)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -55,7 +55,7 @@ extension VehicleView {
             .disabled(hideLocation)
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .center, spacing: 6) {
                     Text("车辆位置")
                         .scaledFont(13, weight: .bold)
                         .foregroundStyle(Theme.label)
@@ -64,8 +64,10 @@ extension VehicleView {
                         navigate(vehicle)
                     } label: {
                         Text("导航")
-                            .scaledFont(10, weight: .bold)
-                            .foregroundStyle(vehicle.coordinate == nil || hideLocation ? Theme.tertiary : Theme.brand)
+                            .scaledFont(11, weight: .bold)
+                            .foregroundStyle(vehicle.coordinate == nil || hideLocation ? Theme.tertiary : AppleProColors.action)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(vehicle.coordinate == nil || hideLocation)
@@ -102,14 +104,14 @@ extension VehicleView {
             } label: {
                 Image(systemName: hideLocation ? "eye.slash" : "eye")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(hideLocation ? Theme.orange : Theme.secondary)
+                    .foregroundStyle(hideLocation ? AppleProColors.warning : Theme.secondary)
                     .frame(width: 26, height: 26)
                     .background(Circle().fill(Color.white.opacity(0.72)))
                     .shadow(color: Color.black.opacity(0.10), radius: 5, y: 1)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.88, brightness: 0))
-            .padding(.top, 8)
-            .padding(.trailing, 8)
             .accessibilityLabel(hideLocation ? "显示位置" : "隐藏位置")
         }
         .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 4)
@@ -301,7 +303,7 @@ extension VehicleView {
         HStack(spacing: 10) {
             Image(systemName: "person.2.fill")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Theme.orange)
+                .foregroundStyle(AppleProColors.warning)
             VStack(alignment: .leading, spacing: 2) {
                 Text("共享车辆")
                     .scaledFont(14, weight: .semibold)
@@ -315,7 +317,7 @@ extension VehicleView {
         .padding(14)
         .background {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Theme.orange.opacity(0.08))
+                .fill(AppleProColors.warning.opacity(0.08))
         }
     }
 

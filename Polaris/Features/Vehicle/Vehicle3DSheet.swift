@@ -10,6 +10,7 @@ struct Vehicle3DSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appearance: AppearanceStore
     @EnvironmentObject private var seatLinkage: SeatLinkageStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var loader = VehicleModelLoader()
     @State private var resetToken = 0
     @State private var glbFile: URL?
@@ -184,7 +185,7 @@ struct Vehicle3DSheet: View {
         if live.isGLBModel {
             glbStage
         } else if let scene = loader.scene {
-            VehicleSceneView(scene: scene, interactive: true, autoSpin: true, resetToken: resetToken)
+            VehicleSceneView(scene: scene, interactive: true, autoSpin: !reduceMotion, resetToken: resetToken)
         } else {
             switch loader.state {
             case .loading:
@@ -314,6 +315,8 @@ struct Vehicle3DSheet: View {
                         .foregroundStyle(seatOpen ? Theme.brand : stageFg)
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(.ultraThinMaterial))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                 .accessibilityLabel("切换模型坐垫，实际坐垫\(seatCaption)")
@@ -328,6 +331,8 @@ struct Vehicle3DSheet: View {
                         .foregroundStyle(stageFg)
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(.ultraThinMaterial))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                 .accessibilityLabel("复位 3D 视角")
@@ -341,6 +346,8 @@ struct Vehicle3DSheet: View {
                         .foregroundStyle(stageFg)
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(.ultraThinMaterial))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
             .accessibilityLabel("关闭")
@@ -374,11 +381,11 @@ struct Vehicle3DSheet: View {
                         Text(seatHint).scaledFont(11.5, weight: .medium)
                         Spacer(minLength: 0)
                     }
-                    .foregroundStyle(Theme.orange)
+                    .foregroundStyle(AppleProColors.warning)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Theme.orange.opacity(0.12)))
+                        .fill(AppleProColors.warning.opacity(0.10)))
                 }
                 AppleCard(padding: 14) {
                     VStack(spacing: 12) {
@@ -388,17 +395,17 @@ struct Vehicle3DSheet: View {
                             columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
                             spacing: 10
                         ) {
-                            metric("电量", "\(vehicle.soc)%", Theme.brand)
-                            metric("续航", "\(vehicle.rangeKm) km", Theme.green)
-                            metric("总里程", String(format: "%.0f km", vehicle.totalMileKm), Theme.indigo)
-                            metric("车锁", vehicle.isLocked ? "已上锁" : "未锁", vehicle.isLocked ? Theme.label : Theme.orange)
-                            metric("状态", vehicle.isOnline ? "在线" : "离线", vehicle.isOnline ? Theme.green : Theme.secondary)
-                            metric("信号", "\(vehicle.signalLevel) 级", Theme.teal)
+                            metric("电量", "\(vehicle.soc)%", AppleProColors.action)
+                            metric("续航", "\(vehicle.rangeKm) km", AppleProColors.charge)
+                            metric("总里程", String(format: "%.0f km", vehicle.totalMileKm), AppleProColors.action)
+                            metric("车锁", vehicle.isLocked ? "已上锁" : "未锁", vehicle.isLocked ? Theme.label : AppleProColors.warning)
+                            metric("状态", vehicle.isOnline ? "在线" : "离线", vehicle.isOnline ? AppleProColors.charge : Theme.secondary)
+                            metric("信号", "\(vehicle.signalLevel) 级", AppleProColors.secondary)
                             metric(
                                 "坐垫",
                                 seatCaption,
                                 realSeatOpen == nil ? Theme.secondary
-                                    : (realSeatOpen == true ? Theme.orange : Theme.label)
+                                    : (realSeatOpen == true ? AppleProColors.warning : Theme.label)
                             )
                         }
                     }

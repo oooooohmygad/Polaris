@@ -413,7 +413,7 @@ struct MirrorView: View {
                 .scaledFont(14, weight: .semibold)
                 .foregroundStyle(Theme.label)
                 .frame(maxWidth: .infinity)
-                .frame(height: 44)
+                .frame(minHeight: 44)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
@@ -448,7 +448,7 @@ struct MirrorView: View {
                         }
                     }
                     .foregroundStyle(Theme.brand)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .background(Theme.surfaceAlt, in: Circle())
                 }
                 .disabled(refreshingInfo)
@@ -470,7 +470,7 @@ struct MirrorView: View {
                                         .foregroundStyle(Theme.label)
                                     Spacer(minLength: 0)
                                     StatusPill(text: vehicle.isOnline ? "在线" : "离线",
-                                               color: vehicle.isOnline ? Theme.green : Theme.secondary)
+                                               color: vehicle.isOnline ? AppleProColors.charge : Theme.secondary)
                                 }
                                 Divider()
                                 vehicleInfoRow("battery.100percent", "电量",
@@ -609,7 +609,7 @@ struct MirrorView: View {
                             .scaledFont(12.5, weight: .medium)
                             .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
-                            .frame(height: 16, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                     StatusPill(text: controller.phase.label,
@@ -629,14 +629,14 @@ struct MirrorView: View {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Theme.orange)
+                            .foregroundStyle(AppleProColors.warning)
                         Text(issue)
                             .font(Theme.footnote)
                             .foregroundStyle(Theme.label)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(10)
-                    .background(Theme.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(AppleProColors.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
 
                 if case .liveFallback = controller.phase {
@@ -647,7 +647,7 @@ struct MirrorView: View {
                             .scaledFont(14, weight: .semibold)
                             .foregroundStyle(Theme.brand)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 40)
+                            .frame(minHeight: 44)
                             .background(Theme.brand.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
                     }
                     .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
@@ -662,9 +662,9 @@ struct MirrorView: View {
     /// 阶段配色：出画=绿，失败/缺身份=红，回退=橙，其余=蓝
     private var phaseColor: Color {
         switch controller.phase {
-        case .localStreaming, .streaming: return Theme.green
-        case .failed, .identityMissing: return Theme.red
-        case .liveFallback, .stopped: return Theme.orange
+        case .localStreaming, .streaming: return AppleProColors.charge
+        case .failed, .identityMissing: return AppleProColors.danger
+        case .liveFallback, .stopped: return AppleProColors.warning
         default: return Theme.brand
         }
     }
@@ -750,6 +750,8 @@ struct MirrorView: View {
                         Text(controller.zeehoStatus.contains("退回主页") ? "恢复投屏" : "重试投屏")
                             .font(Theme.caption.weight(.semibold))
                             .foregroundStyle(Theme.brand)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
                 }
@@ -794,13 +796,13 @@ struct MirrorView: View {
                 Text(controller.phase.isRunning ? "停止 CarPlay" : "启动本机 CarPlay")
                     .font(Theme.headline)
             }
-            .foregroundStyle(controller.phase.isRunning ? Color.white : AppleProColors.onAction)
+            .foregroundStyle(AppleProColors.onAction)
             .frame(maxWidth: .infinity)
-            .frame(height: 48)
+            .frame(minHeight: 48)
             .contentShape(Rectangle())
             .background(
                 RoundedRectangle(cornerRadius: BentoTokens.controlRadius, style: .continuous)
-                    .fill(controller.phase.isRunning ? AnyShapeStyle(Theme.red) : AnyShapeStyle(AppleProColors.action))
+                    .fill(controller.phase.isRunning ? AnyShapeStyle(AppleProColors.danger) : AnyShapeStyle(AppleProColors.action))
             )
         }
         .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))

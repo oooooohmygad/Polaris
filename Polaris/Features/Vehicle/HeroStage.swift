@@ -92,6 +92,10 @@ struct HeroStage: View {
     private var primary: Color { onDark ? .white : Theme.label }
     private var secondaryText: Color { onDark ? Color.white.opacity(0.82) : Theme.secondary }
 
+    /// 深色主视觉（照片/视频主题）上的状态文字：浅色方案下的 charge/warning/danger 是深色，
+    /// 压在暗色 scrim 上对比不足；这里回退为白字，状态仍由文案与图标表达。
+    private func onDarkStatus(_ color: Color) -> Color { onDark ? .white : color }
+
     /// 主题底边伸进内容区的渐隐高度
     static let pageBlend: CGFloat = 36
 
@@ -434,6 +438,7 @@ struct HeroStage: View {
                                 .foregroundStyle(Theme.label)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
+                                .frame(minHeight: 44)
                                 .background(Capsule().fill(.ultraThinMaterial))
                         }
                         .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
@@ -532,7 +537,7 @@ struct HeroStage: View {
     // MARK: - 电量（电量% + 续航挤在左侧，短进度条 140×6）
 
     private var batteryBlock: some View {
-        let energy = charging ? AppleProColors.charge : primary
+        let energy = charging ? onDarkStatus(AppleProColors.charge) : primary
         let content = VStack(alignment: .leading, spacing: 7) {
             if batteryLoading, vehicle.soc <= 0 {
                 // 电量接口在拉：骨架占位，不闪 0%
@@ -552,7 +557,7 @@ struct HeroStage: View {
                         .monospacedDigit()
                     Text("%")
                         .scaledFont(13, weight: .medium)
-                        .foregroundStyle(charging ? AppleProColors.charge : secondaryText)
+                        .foregroundStyle(charging ? onDarkStatus(AppleProColors.charge) : secondaryText)
                         .padding(.trailing, 9)
 
                     let shownRange = learnedRangeKm ?? vehicle.rangeKm
@@ -589,6 +594,7 @@ struct HeroStage: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
 
         return Group {
@@ -620,7 +626,7 @@ struct HeroStage: View {
             signalBars
 
             if charging {
-                ChargingChip()
+                ChargingChip(tint: onDarkStatus(AppleProColors.charge))
             }
 
             HStack(spacing: 4) {
@@ -629,7 +635,7 @@ struct HeroStage: View {
                 Text(vehicle.isLocked ? "已关机" : "已开机")
                     .scaledFont(11, weight: .semibold)
             }
-            .foregroundStyle(vehicle.isLocked ? primary.opacity(0.92) : AppleProColors.warning)
+            .foregroundStyle(vehicle.isLocked ? primary.opacity(0.92) : onDarkStatus(AppleProColors.warning))
 
             Spacer(minLength: 0)
         }
@@ -654,9 +660,9 @@ struct HeroStage: View {
     private var socRatio: CGFloat { CGFloat(soc) / 100 }
 
     private var socColor: Color {
-        if charging { return AppleProColors.charge }
-        if soc <= 15 { return AppleProColors.danger }
-        if soc <= 30 { return AppleProColors.warning }
+        if charging { return onDark ? AppleProColors.chargeOnDark : AppleProColors.charge }
+        if soc <= 15 { return onDark ? AppleProColors.rgb(AppleProPalette.dangerDark) : AppleProColors.danger }
+        if soc <= 30 { return onDark ? AppleProColors.rgb(AppleProPalette.warningDark) : AppleProColors.warning }
         return onDark ? .white : Theme.brand
     }
 
@@ -674,6 +680,8 @@ struct HeroStage: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(onOpenTire == nil)
@@ -720,9 +728,9 @@ struct HeroStage: View {
 
     private func tireTint(_ bar: Double?) -> Color {
         guard let bar else { return onDark ? Color.white.opacity(0.8) : Theme.tertiary }
-        if bar < 1.8 { return AppleProColors.danger }
-        if bar < 2.1 || bar > 2.9 { return AppleProColors.warning }
-        return AppleProColors.charge
+        if bar < 1.8 { return onDarkStatus(AppleProColors.danger) }
+        if bar < 2.1 || bar > 2.9 { return onDarkStatus(AppleProColors.warning) }
+        return onDarkStatus(AppleProColors.charge)
     }
 
     private var heroDrag: some Gesture {
@@ -765,7 +773,7 @@ struct HeroTopBar: View {
                             .foregroundStyle(secondaryText)
                     }
                 }
-                .frame(minHeight: 36, alignment: .leading)
+                .frame(minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
@@ -841,6 +849,7 @@ struct HeroTopBar: View {
 
 /// 状态行「充电中」小标
 private struct ChargingChip: View {
+    var tint: Color = AppleProColors.charge
     @State private var pulse = false
 
     var body: some View {
@@ -851,7 +860,7 @@ private struct ChargingChip: View {
             Text("充电中")
                 .scaledFont(11, weight: .semibold)
         }
-        .foregroundStyle(AppleProColors.charge)
+        .foregroundStyle(tint)
         .onAppear {
             withAnimation(Motion.gated(.easeInOut(duration: 0.7).repeatForever(autoreverses: true))) {
                 pulse = true

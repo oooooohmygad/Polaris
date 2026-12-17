@@ -45,8 +45,17 @@ struct SigninPanel: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
-            .accessibilityLabel("今日签到，点按查看详情")
+            .accessibilityLabel(accessibilitySummary)
+            .accessibilityHint("查看签到详情")
         }
+    }
+
+    /// VoiceOver 摘要：保留已签/未签、社区任务与连签积分，不能被静态 label 覆盖。
+    private var accessibilitySummary: String {
+        var parts = ["今日签到", store.signedToday ? "已签" : "未签"]
+        parts.append(store.communityDone ? "社区完成" : "社区未完成")
+        parts.append(subtitle)
+        return parts.joined(separator: "，")
     }
 
     /// 一行摘要：状态 + 连签天数 + 今日积分变化；异常/未登录优雅降级
@@ -67,25 +76,27 @@ struct SigninPanel: View {
 
     private var statusBadge: some View {
         let signed = store.signedToday
+        let tint = signed ? AppleProColors.charge : AppleProColors.warning
         return Text(signed ? "已签" : "未签")
             .scaledFont(11, weight: .bold)
-            .foregroundStyle(signed ? Theme.green : Theme.orange)
+            .foregroundStyle(tint)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(
-                Capsule().fill((signed ? Theme.green : Theme.orange).opacity(0.14))
+                Capsule().fill(tint.opacity(0.12))
             )
     }
 
     private var communityBadge: some View {
         let done = store.communityDone
+        let tint = done ? AppleProColors.charge : AppleProColors.warning
         return Text(done ? "社区完成" : "社区未完成")
             .scaledFont(11, weight: .bold)
-            .foregroundStyle(done ? Theme.green : Theme.orange)
+            .foregroundStyle(tint)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(
-                Capsule().fill((done ? Theme.green : Theme.orange).opacity(0.14))
+                Capsule().fill(tint.opacity(0.12))
             )
     }
 }
@@ -123,6 +134,8 @@ struct SigninDetailSheet: View {
                         .foregroundStyle(Theme.secondary)
                         .frame(width: 32, height: 32)
                         .background(Circle().fill(Theme.surfaceAlt))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                 .accessibilityLabel("签到设置")
@@ -131,7 +144,7 @@ struct SigninDetailSheet: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
                     if let error = store.error, !error.isEmpty {
-                        SoftBanner(text: error, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                        SoftBanner(text: error, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                     }
                     heroCard
                     actionRow
@@ -167,7 +180,7 @@ struct SigninDetailSheet: View {
                     ZStack {
                         RingProgress(
                             progress: cycleProgress,
-                            color: untilBox == 0 ? Theme.orange : Theme.brand,
+                            color: untilBox == 0 ? AppleProColors.warning : AppleProColors.action,
                             track: Theme.surfaceAlt,
                             lineWidth: 8,
                             size: 86
@@ -175,7 +188,7 @@ struct SigninDetailSheet: View {
                         VStack(spacing: 0) {
                             Text("\(untilBox)")
                                 .scaledFont(26, weight: .bold, design: .rounded)
-                                .foregroundStyle(untilBox == 0 ? Theme.orange : Theme.label)
+                                .foregroundStyle(untilBox == 0 ? AppleProColors.warning : Theme.label)
                                 .monospacedDigit()
                             Text(untilBox == 0 ? "可抽" : "天")
                                 .scaledFont(11, weight: .semibold)
@@ -192,9 +205,9 @@ struct SigninDetailSheet: View {
                             .foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if store.signedToday {
-                            StatusPill(text: "今日已签到", color: Theme.green)
+                            StatusPill(text: "今日已签到", color: AppleProColors.charge)
                         } else {
-                            StatusPill(text: "今日未签到", color: Theme.orange)
+                            StatusPill(text: "今日未签到", color: AppleProColors.warning)
                         }
                     }
                     Spacer(minLength: 0)
@@ -204,7 +217,7 @@ struct SigninDetailSheet: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(Theme.surfaceAlt)
                         Capsule()
-                            .fill(untilBox == 0 ? Theme.orange : Theme.brand)
+                            .fill(untilBox == 0 ? AppleProColors.warning : AppleProColors.action)
                             .frame(width: cycleProgress <= 0 ? 0 : max(8, geo.size.width * cycleProgress))
                     }
                 }
@@ -266,12 +279,12 @@ struct SigninDetailSheet: View {
                          : (store.signingIn ? "签到中…" : "立即签到 +\(info?.todayRuleScore ?? 0)"))
                         .scaledFont(14, weight: .bold)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(AppleProColors.onAction)
                 .frame(maxWidth: .infinity)
                 .frame(height: 46)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(store.signedToday ? Theme.green : Theme.brand)
+                        .fill(store.signedToday ? AppleProColors.charge : AppleProColors.action)
                 )
             }
             .buttonStyle(PressableStyle(scale: 0.98, brightness: 0))
@@ -281,11 +294,11 @@ struct SigninDetailSheet: View {
                 Task { await store.runCommunity() }
             } label: {
                 HStack(spacing: 6) {
-                    if store.communityRunning { ProgressView().tint(Theme.brand) }
+                    if store.communityRunning { ProgressView().tint(AppleProColors.action) }
                     Text(store.communityDone ? "社区已完成" : (store.communityRunning ? "执行中…" : "社区 +3"))
                         .scaledFont(14, weight: .bold)
                 }
-                .foregroundStyle(store.communityDone ? Theme.tertiary : Theme.brand)
+                .foregroundStyle(store.communityDone ? AppleProColors.secondary : AppleProColors.action)
                 .frame(maxWidth: .infinity)
                 .frame(height: 46)
                 .background(
@@ -293,7 +306,7 @@ struct SigninDetailSheet: View {
                         .fill(Theme.surface)
                         .overlay(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(Theme.brand.opacity(store.communityDone ? 0.15 : 0.35), lineWidth: 1)
+                                .strokeBorder(AppleProColors.action.opacity(store.communityDone ? 0.15 : 0.35), lineWidth: 1)
                         )
                 )
             }
@@ -328,16 +341,16 @@ struct SigninDetailSheet: View {
                                 if current && store.signedToday {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 13, weight: .bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(AppleProColors.onAction)
                                 } else {
                                     Text("+\(rule.score)")
                                         .scaledFont(12, weight: .bold)
-                                        .foregroundStyle(current ? Color.white : Theme.label)
+                                        .foregroundStyle(current ? AppleProColors.onAction : Theme.label)
                                 }
                             }
                             Text("D\(rule.days)")
                                 .scaledFont(10, weight: .semibold)
-                                .foregroundStyle(current ? Theme.brand : Theme.secondary)
+                                .foregroundStyle(current ? AppleProColors.action : Theme.secondary)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -462,13 +475,14 @@ struct SigninDetailSheet: View {
     }
 
     private func prizeStatusBadge(_ prize: SigninPrize) -> some View {
-        Text(prize.distributed ? "已发放" : "已获取")
+        let tint = prize.distributed ? AppleProColors.charge : AppleProColors.warning
+        return Text(prize.distributed ? "已发放" : "已获取")
             .scaledFont(9, weight: .bold)
-            .foregroundStyle(prize.distributed ? Theme.green : Theme.orange)
+            .foregroundStyle(tint)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .background(
-                Capsule().fill((prize.distributed ? Theme.green : Theme.orange).opacity(0.16))
+                Capsule().fill(tint.opacity(0.12))
             )
     }
 }
@@ -562,7 +576,7 @@ struct SigninSettingsSheet: View {
 
                 Spacer(minLength: 6)
 
-                Toggle("", isOn: autoBinding)
+                Toggle("自动签到与社区任务", isOn: autoBinding)
                     .labelsHidden()
                     .tint(Theme.brand)
             }
@@ -603,9 +617,9 @@ struct SigninSettingsSheet: View {
                     } label: {
                         Text("保存")
                             .scaledFont(15, weight: .semibold)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppleProColors.onAction)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 42)
+                            .frame(height: 44)
                             .background(
                                 Theme.brand,
                                 in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
@@ -622,7 +636,7 @@ struct SigninSettingsSheet: View {
                             .scaledFont(15, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 42)
+                            .frame(height: 44)
                             .background(
                                 Theme.surfaceAlt,
                                 in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)

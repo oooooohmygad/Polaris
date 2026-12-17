@@ -52,10 +52,10 @@ struct PolarisControllerOverview: View {
                             infoRow("连接状态", session.controllerStatus)
                             if session.controllerActive {
                                 Button("断开连接", role: .destructive) { session.disconnectController() }
-                                    .font(Theme.headline).frame(maxWidth: .infinity)
+                                    .font(Theme.headline).frame(maxWidth: .infinity, minHeight: 44)
                             } else {
                                 Button("连接设置") { openSettings(scan: false) }
-                                    .font(Theme.headline).frame(maxWidth: .infinity)
+                                    .font(Theme.headline).frame(maxWidth: .infinity, minHeight: 44)
                             }
                         }
                     }

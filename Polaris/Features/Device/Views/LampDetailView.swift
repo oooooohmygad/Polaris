@@ -59,17 +59,17 @@ struct LampDetailView: View {
         return String(format: "%02X%02X%02X", c.r, c.g, c.b)
     }
 
-    /// 预设色板（hue, sat），HSV 色轮用
-    private let presets: [(color: Color, hue: Double, sat: Double)] = [
-        (Color(red: 1, green: 0, blue: 0), 0, 1),
-        (Color(red: 1, green: 0.28, blue: 0), 16, 1),
-        (Color(red: 1, green: 0.77, blue: 0), 46, 1),
-        (Color(red: 0, green: 1, blue: 0.38), 140, 1),
-        (Color(red: 0, green: 0.88, blue: 1), 187, 1),
-        (Color(red: 0, green: 0.38, blue: 1), 217, 1),
-        (Color(red: 0.66, green: 0.25, blue: 1), 276, 1),
-        (Color(red: 1, green: 0.25, blue: 0.63), 324, 1),
-        (Color(red: 1, green: 1, blue: 1), 0, 0),
+    /// 预设色板（name, color, hue, sat），HSV 色轮用
+    private let presets: [(name: String, color: Color, hue: Double, sat: Double)] = [
+        ("红色", Color(red: 1, green: 0, blue: 0), 0, 1),
+        ("橙色", Color(red: 1, green: 0.28, blue: 0), 16, 1),
+        ("黄色", Color(red: 1, green: 0.77, blue: 0), 46, 1),
+        ("绿色", Color(red: 0, green: 1, blue: 0.38), 140, 1),
+        ("青色", Color(red: 0, green: 0.88, blue: 1), 187, 1),
+        ("蓝色", Color(red: 0, green: 0.38, blue: 1), 217, 1),
+        ("紫色", Color(red: 0.66, green: 0.25, blue: 1), 276, 1),
+        ("粉色", Color(red: 1, green: 0.25, blue: 0.63), 324, 1),
+        ("白色", Color(red: 1, green: 1, blue: 1), 0, 0),
     ]
 
     var body: some View {
@@ -270,7 +270,7 @@ struct LampDetailView: View {
                         Label("继续添加", systemImage: "plus.circle.fill")
                             .scaledFont(13, weight: .semibold)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 38)
+                            .frame(minHeight: 44)
                             .foregroundStyle(Theme.brand)
                             .background(Theme.brand.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                     }
@@ -322,6 +322,8 @@ struct LampDetailView: View {
                 Image(systemName: "minus.circle.fill")
                     .font(.system(size: 19))
                     .foregroundStyle(AppleProColors.danger.opacity(0.55))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.88, brightness: 0))
             .accessibilityLabel("移除 \(lamp.name)")
@@ -482,22 +484,29 @@ struct LampDetailView: View {
                     .frame(maxWidth: .infinity)
                 }
 
-                // 预设色板
-                HStack(spacing: 0) {
+                // 预设色板：每个色点都是带名称/色值/选中态的按钮
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 0) {
                     ForEach(presets.indices, id: \.self) { index in
                         let preset = presets[index]
                         let selected = abs(hue - preset.hue) < 2 && abs(saturation - preset.sat) < 0.03
-                        Circle()
-                            .fill(preset.color)
-                            .frame(width: 30, height: 30)
-                            .overlay(Circle().strokeBorder(selected ? Theme.label : .white, lineWidth: selected ? 3 : 2))
-                            .shadow(color: preset.color.opacity(selected ? 0.55 : 0.25), radius: selected ? 9 : 4)
-                            .frame(maxWidth: .infinity)
-                            .onTapGesture {
-                                hue = preset.hue
-                                saturation = preset.sat
-                                scheduleColorSend()
-                            }
+                        Button {
+                            hue = preset.hue
+                            saturation = preset.sat
+                            scheduleColorSend()
+                        } label: {
+                            Circle()
+                                .fill(preset.color)
+                                .frame(width: 30, height: 30)
+                                .overlay(Circle().strokeBorder(selected ? Theme.label : .white, lineWidth: selected ? 3 : 2))
+                                .shadow(color: preset.color.opacity(selected ? 0.55 : 0.25), radius: selected ? 9 : 4)
+                                .frame(maxWidth: .infinity)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+                        .accessibilityLabel(preset.name)
+                        .accessibilityValue(hexString(preset.color))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
             }
@@ -564,6 +573,38 @@ struct LampDetailView: View {
                     .onEnded { _ in colorDragging = false }
             )
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("色相与饱和度色轮")
+        .accessibilityValue("色相 \(Int(hue.rounded()))°，饱和度 \(Int((saturation * 100).rounded()))%")
+        .accessibilityHint("上下轻扫调整色相，更多操作可调整饱和度")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: adjustHue(by: 15)
+            case .decrement: adjustHue(by: -15)
+            @unknown default: break
+            }
+        }
+        .accessibilityAction(named: Text("提高饱和度")) { adjustSaturation(by: 0.1) }
+        .accessibilityAction(named: Text("降低饱和度")) { adjustSaturation(by: -0.1) }
+    }
+
+    /// VoiceOver 可调色轮：轻扫调色相，自定义操作调饱和度
+    private func adjustHue(by delta: Double) {
+        hue = (hue + delta + 360).truncatingRemainder(dividingBy: 360)
+        scheduleColorSend()
+    }
+
+    private func adjustSaturation(by delta: Double) {
+        saturation = min(1, max(0, saturation + delta))
+        scheduleColorSend()
+    }
+
+    private func hexString(_ color: Color) -> String {
+        let ui = UIColor(color)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "#%02X%02X%02X",
+                      Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
     }
 
     // MARK: - 亮度 / 速度（单卡双滑条）
@@ -686,12 +727,14 @@ struct LampDetailView: View {
                                             .opacity(0.75)
                                     }
                                     .scaledFont(12.5, weight: .bold)
-                                    .foregroundStyle(selected ? Color.white : Theme.label)
+                                    .foregroundStyle(selected ? AppleProColors.onAction : Theme.label)
                                     .padding(.horizontal, 13)
                                     .padding(.vertical, 7)
                                     .background(
                                         selected ? AnyShapeStyle(Theme.brand) : AnyShapeStyle(Theme.surfaceAlt),
                                         in: Capsule())
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.94, brightness: 0))
                             }
@@ -865,7 +908,7 @@ struct LampDetailView: View {
                         Label("复制通信日志", systemImage: "doc.on.doc")
                             .scaledFont(14, weight: .semibold)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 42)
+                            .frame(minHeight: 44)
                             .foregroundStyle(Theme.brand)
                             .background(Theme.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
                     }

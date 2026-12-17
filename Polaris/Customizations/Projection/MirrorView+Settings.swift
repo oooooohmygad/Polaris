@@ -225,7 +225,7 @@ extension MirrorView {
                         }
                         .foregroundStyle(selected ? AppleProColors.selectionInk : Theme.label)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 44)
+                        .frame(minHeight: 44)
                         .background(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(selected ? AppleProColors.selectionFill : Theme.surfaceAlt)
@@ -293,7 +293,7 @@ extension MirrorView {
                                 }
                                 .foregroundStyle(selected ? AppleProColors.selectionInk : Theme.label)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 46)
+                                .frame(minHeight: 46)
                                 .background(
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                                         .fill(selected ? AppleProColors.selectionFill : Theme.surfaceAlt)
@@ -316,7 +316,7 @@ extension MirrorView {
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.secondary)
                         }
-                        Slider(value: $bmsOverlayOpacity, in: 0.70...0.95) { editing in
+                        Slider(value: $bmsOverlayOpacity, in: BMSOverlayConfig.opacityRange) { editing in
                             guard !editing else { return }
                             BMSOverlayConfig.overlayOpacity = bmsOverlayOpacity
                             refreshBMSOverlayBurnIn()
@@ -407,6 +407,8 @@ extension MirrorView {
                         Text("位置 · 尺寸 · 字段")
                             .scaledFont(13, weight: .semibold)
                             .foregroundStyle(Theme.secondary)
+                            .frame(minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                     .tint(Theme.secondary)
                     .padding(.top, 2)
@@ -484,6 +486,7 @@ extension MirrorView {
                             .keyboardType(.decimalPad)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
+                            .accessibilityLabel("仪表 IP 地址")
                             .onChange(of: store.dashboardIP) { _, _ in store.commitDashboardIP() }
                         Menu {
                             Picker("裁剪", selection: $store.cropMode) {
@@ -597,12 +600,14 @@ extension MirrorView {
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
+                    .accessibilityLabel("Wi-Fi 名称（SSID）")
                     .onChange(of: store.wifiSSID) { _, _ in scheduleWifiSave() }
 
                 SecureField("Wi-Fi 密码（开放网络留空，否则 8–63 位）", text: $store.wifiPassword)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
+                    .accessibilityLabel("Wi-Fi 密码")
                     .onChange(of: store.wifiPassword) { _, _ in scheduleWifiSave() }
 
                 // 记忆状态行 + 显式保存按钮：
@@ -726,6 +731,7 @@ private struct CarPlayVehicleModelPickerSheet: View {
                                     }
                                     .buttonStyle(.plain)
                                     .listRowBackground(selected ? AppleProColors.selectionFill.opacity(0.65) : Theme.surface)
+                                    .accessibilityAddTraits(selected ? .isSelected : [])
                                 }
                             } header: {
                                 Text(bucket.group)

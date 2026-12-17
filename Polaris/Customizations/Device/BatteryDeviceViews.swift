@@ -24,6 +24,8 @@ enum PolarisBatteryDeviceViews {
             Image(systemName: "xmark.circle")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
         .accessibilityLabel("断开\(title)")
@@ -103,6 +105,8 @@ struct PolarisBatterySettingsLink: View {
                     Image(systemName: "chevron.right").font(.caption2)
                 }
                 .foregroundStyle(Theme.secondary)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .padding(.vertical, 6)

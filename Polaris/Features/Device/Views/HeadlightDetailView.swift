@@ -209,6 +209,8 @@ struct HeadlightDetailView: View {
             Button("复位视角") { withAnimation(Motion.gated(Motion.quick)) { resetToken += 1 } }
                 .font(Theme.caption)
                 .foregroundStyle(stageDark ? .white : Theme.brand)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .padding(.horizontal, 14)
         .padding(.bottom, 10)
@@ -329,6 +331,8 @@ struct HeadlightDetailView: View {
                     .foregroundStyle(accent)
                     .frame(width: 30, height: 30)
                     .background(Theme.surfaceAlt, in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
             .disabled(!store.paramsLoaded)
@@ -429,7 +433,7 @@ struct HeadlightDetailView: View {
                 } label: {
                     Text(editingItem == nil ? "保存记忆" : "保存修改")
                         .scaledFont(15, weight: .semibold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppleProColors.onAction)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
                         .background(Theme.brand, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
@@ -521,7 +525,7 @@ struct HeadlightDetailView: View {
                         Label("复制全部日志", systemImage: "doc.on.doc")
                             .scaledFont(14, weight: .semibold)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 42)
+                            .frame(minHeight: 44)
                             .foregroundStyle(Theme.brand)
                             .background(Theme.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
                     }
@@ -643,6 +647,8 @@ struct HeadlightDetailView: View {
                                     Text("软归零")
                                         .font(Theme.footnote)
                                         .frame(maxWidth: .infinity)
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                                 Button {
@@ -651,6 +657,8 @@ struct HeadlightDetailView: View {
                                     Text("硬归零")
                                         .font(Theme.footnote)
                                         .frame(maxWidth: .infinity)
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                             }

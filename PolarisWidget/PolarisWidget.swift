@@ -373,7 +373,7 @@ struct PolarisWidgetEntryView: View {
     private func headerRow(titleSize: CGFloat, compact: Bool = false) -> some View {
         HStack(spacing: compact ? 4 : 5) {
             Text("POLARIS")
-                .font(.system(size: titleSize, weight: .semibold))
+                .scaledFont(titleSize, weight: .semibold)
                 .foregroundStyle(AppleProColors.label)
             if !compact, !snap.name.isEmpty {
                 Text(snap.name)
@@ -493,7 +493,8 @@ struct PolarisWidgetEntryView: View {
                 intent: WidgetLockIntent(),
                 symbol: snap.locked ? "lock.fill" : "lock.open.fill",
                 tint: snap.locked ? AppleProColors.label : AppleProColors.warning,
-                label: snap.locked ? "已锁车" : "已开锁"
+                label: snap.locked ? "解锁" : "关锁",
+                value: snap.locked ? "已锁车" : "已开锁"
             )
             controlButton(
                 intent: WidgetCushionIntent(),
@@ -518,9 +519,10 @@ struct PolarisWidgetEntryView: View {
         symbol: String,
         tint: Color,
         label: String,
-        badge: Color? = nil
+        badge: Color? = nil,
+        value: String? = nil
     ) -> some View {
-        controlButton(intent: intent, tint: tint, label: label, badge: badge) {
+        controlButton(intent: intent, tint: tint, label: label, badge: badge, value: value) {
             Image(systemName: symbol)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(tint)
@@ -532,6 +534,7 @@ struct PolarisWidgetEntryView: View {
         tint: Color,
         label: String,
         badge: Color? = nil,
+        value: String? = nil,
         @ViewBuilder icon: () -> some View
     ) -> some View {
         Button(intent: intent) {
@@ -546,8 +549,14 @@ struct PolarisWidgetEntryView: View {
                             .offset(x: 1, y: 1)
                     }
                 }
+                // 视觉保持 36pt；命中区扩到 44pt。负 padding 让布局占位不变，
+                // 三个按钮的可点区域刚好相邻、不重叠，也不会把小组件挤爆。
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
+                .padding(.horizontal, -4)
+                .padding(.vertical, -4)
                 .accessibilityLabel(label)
+                .accessibilityValue(value ?? "")
         }
         .buttonStyle(.plain)
     }

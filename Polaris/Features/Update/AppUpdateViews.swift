@@ -39,7 +39,7 @@ struct UpdateEntryCard: View {
             HStack(spacing: 12) {
                 Image(systemName: hasNew ? "arrow.down.circle.fill" : "arrow.triangle.2.circlepath.circle")
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(hasNew ? Theme.green : Theme.brand)
+                    .foregroundStyle(hasNew ? AppleProColors.charge : AppleProColors.action)
                     .frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("版本更新")
@@ -47,16 +47,16 @@ struct UpdateEntryCard: View {
                         .foregroundStyle(Theme.label)
                     Text(subtitle)
                         .scaledFont(12)
-                        .foregroundStyle(hasNew ? Theme.green : Theme.secondary)
+                        .foregroundStyle(hasNew ? AppleProColors.charge : Theme.secondary)
                 }
                 Spacer(minLength: 4)
                 if hasNew {
                     Text("NEW")
-                        .scaledFont(10, weight: .bold, design: .rounded)
-                        .foregroundStyle(.white)
+                        .scaledFont(11, weight: .bold, design: .rounded)
+                        .foregroundStyle(AppleProColors.charge)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
-                        .background(Capsule().fill(Theme.green))
+                        .background(Capsule().fill(AppleProColors.charge.opacity(0.12)))
                 } else {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 13, weight: .semibold))
@@ -136,7 +136,7 @@ struct UpdateNotesView: View {
             }
             if truncated {
                 Text("更多见更新页")
-                    .font(.system(size: max(fontSize - 2, 10)))
+                    .scaledFont(max(fontSize - 2, 11))
                     .foregroundStyle(Theme.tertiary)
                     .padding(.top, 1)
             }
@@ -149,7 +149,7 @@ struct UpdateNotesView: View {
         switch block {
         case .title(let text):
             Text(text)
-                .font(.system(size: fontSize + 0.5, weight: .semibold))
+                .scaledFont(fontSize + 0.5, weight: .semibold)
                 .foregroundStyle(Theme.label)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, isFirst ? 0 : 4)
@@ -160,7 +160,7 @@ struct UpdateNotesView: View {
                     .frame(width: 4.5, height: 4.5)
                     .offset(y: -fontSize * 0.28)
                 Text(text)
-                    .font(.system(size: fontSize))
+                    .scaledFont(fontSize)
                     .foregroundStyle(Theme.label)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -169,10 +169,10 @@ struct UpdateNotesView: View {
             HStack(alignment: .top, spacing: 7) {
                 Image(systemName: "info.circle.fill")
                     .font(.system(size: fontSize - 1.5))
-                    .foregroundStyle(Theme.orange)
+                    .foregroundStyle(AppleProColors.warning)
                     .offset(y: 1)
                 Text(text)
-                    .font(.system(size: fontSize - 0.5))
+                    .scaledFont(fontSize - 0.5)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -181,12 +181,12 @@ struct UpdateNotesView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Theme.orange.opacity(0.09))
+                    .fill(AppleProColors.warning.opacity(0.09))
             )
             .padding(.top, 2)
         case .body(let text):
             Text(text)
-                .font(.system(size: fontSize))
+                .scaledFont(fontSize)
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -242,7 +242,7 @@ struct UpdateSheet: View {
             if let manifest {
                 Text("最新版本 v\(manifest.version)（构建号 \(manifest.build)）· \(ByteCountFormatter.string(fromByteCount: manifest.size, countStyle: .file))")
                     .scaledFont(13, weight: .semibold)
-                    .foregroundStyle(hasNew ? Theme.green : Theme.secondary)
+                    .foregroundStyle(hasNew ? AppleProColors.charge : Theme.secondary)
             }
             if let date = manifest?.publishedAt, !date.isEmpty {
                 Text("发布时间：\(prettyReleaseDate(date))")
@@ -280,7 +280,7 @@ struct UpdateSheet: View {
             }
         }
         .scaledFont(15, weight: .semibold)
-        .foregroundStyle(updater.phase.isFailure ? Theme.orange : Theme.brand)
+        .foregroundStyle(updater.phase.isFailure ? AppleProColors.warning : AppleProColors.action)
     }
 
     @ViewBuilder
@@ -371,7 +371,7 @@ struct UpdateSheet: View {
                     // 下载件落在 tmp/，系统随时可能清理；没了就别弹空白 sheet，明说原因
                     Text("下载文件已被系统清理，点「重新检测」重新下载即可。")
                         .scaledFont(12)
-                        .foregroundStyle(Theme.red)
+                        .foregroundStyle(AppleProColors.danger)
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
                 // 已下载状态下服务器又发了新版：重新检测后按新构建号重新下载
@@ -386,7 +386,7 @@ struct UpdateSheet: View {
             case .failed(let reason):
                 Text(reason)
                     .scaledFont(13)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AppleProColors.danger)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button { Task { await updater.manualCheck() } } label: {
                     Label("重试", systemImage: "arrow.clockwise")
@@ -452,7 +452,7 @@ struct UpdateSheet: View {
                     .foregroundStyle(Theme.secondary)
                 if entry.build == AppUpdateService.installedBuild {
                     Text("当前")
-                        .scaledFont(10, weight: .bold)
+                        .scaledFont(11, weight: .bold)
                         .foregroundStyle(Theme.brand)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -460,11 +460,11 @@ struct UpdateSheet: View {
                 }
                 if entry.build == manifest?.build {
                     Text("最新")
-                        .scaledFont(10, weight: .bold)
-                        .foregroundStyle(.white)
+                        .scaledFont(11, weight: .bold)
+                        .foregroundStyle(AppleProColors.charge)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Capsule().fill(Theme.green))
+                        .background(Capsule().fill(AppleProColors.charge.opacity(0.12)))
                 }
                 Spacer(minLength: 0)
                 if let date = entry.publishedAt, !date.isEmpty {
@@ -488,6 +488,8 @@ struct UpdateSheet: View {
             Link("GitHub · Polaris Releases", destination: URL(string: "https://github.com/oooooohmygad/Polaris/releases")!)
                 .scaledFont(13, weight: .semibold)
                 .foregroundStyle(Theme.brand)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
         }
         .padding(.top, 6)
     }
@@ -510,7 +512,7 @@ struct UpdatePrimaryStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaledFont(15, weight: .bold)
-            .foregroundStyle(.white)
+            .foregroundStyle(AppleProColors.onAction)
             .frame(maxWidth: .infinity)
             .frame(height: 48)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous)

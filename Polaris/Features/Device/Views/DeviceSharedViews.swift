@@ -538,8 +538,11 @@ struct DeviceScanSheet: View {
             .padding(.horizontal, 13)
             .padding(.vertical, 7)
             .background(selected ? tint : Theme.surface, in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: 设备卡
@@ -605,8 +608,11 @@ struct DeviceScanSheet: View {
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 18))
                     .foregroundStyle(Theme.secondary)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("按类型打开")
+            .accessibilityValue("当前类型：\(device.kind.title)")
             .opacity(isConnecting ? 0.35 : 1)
 
             Button {
@@ -632,7 +638,7 @@ struct DeviceScanSheet: View {
             } label: {
                 if isConnecting {
                     ProgressView()
-                        .frame(width: 44)
+                        .frame(width: 44, height: 44)
                 } else {
                     Text("连接")
                         .scaledFont(13, weight: .semibold)
@@ -647,6 +653,8 @@ struct DeviceScanSheet: View {
                                 )
                             )
                         )
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
             .buttonStyle(PressableStyle(scale: 0.94, brightness: 0))
@@ -738,8 +746,11 @@ struct DeviceScanSheet: View {
                                     .padding(.horizontal, 11)
                                     .padding(.vertical, 6)
                                     .background(selected ? PolarisDeviceStyle.chargerTint : Theme.surfaceAlt, in: Capsule())
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
                 }
@@ -819,7 +830,7 @@ struct DeviceScanSheet: View {
                                     }
                                 } label: {
                                     if isConnecting {
-                                        ProgressView().frame(width: 44)
+                                        ProgressView().frame(width: 44, height: 44)
                                     } else {
                                         Text("连接")
                                             .scaledFont(12.5, weight: .semibold)
@@ -829,6 +840,8 @@ struct DeviceScanSheet: View {
                                             .background(
                                                 Capsule().fill(canConnectAsWaterCooler ? PolarisDeviceStyle.waterCoolerTint : PolarisDeviceStyle.chargerTint)
                                             )
+                                            .frame(minHeight: 44)
+                                            .contentShape(Rectangle())
                                     }
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.94, brightness: 0))

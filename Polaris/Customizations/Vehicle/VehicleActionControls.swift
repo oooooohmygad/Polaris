@@ -43,6 +43,8 @@ struct PolarisVehiclePowerButton: View {
     var body: some View {
         let accent = locked ? AppleProColors.action : BentoAccent.amber.fill
         let foreground = locked ? AppleProColors.onAction : BentoTokens.coloredInk
+        let actionTitle = loading ? "请求中…" : (locked ? "开机" : "关机")
+        let stateText = online ? (locked ? "车辆已关机" : "车辆已开机") : "离线 · 指令将排队"
 
         return Button {
             action()
@@ -69,11 +71,11 @@ struct PolarisVehiclePowerButton: View {
                 }
 
                 VStack(spacing: 2) {
-                    Text(loading ? "请求中…" : (locked ? "开机" : "关机"))
+                    Text(actionTitle)
                         .font(.headline)
                         .foregroundStyle(foreground)
                         .lineLimit(1)
-                    Text(online ? (locked ? "车辆已关机" : "车辆已开机") : "离线 · 指令将排队")
+                    Text(stateText)
                         .scaledFont(10, weight: .semibold)
                         .foregroundStyle(foreground.opacity(0.85))
                         .multilineTextAlignment(.center)
@@ -95,6 +97,7 @@ struct PolarisVehiclePowerButton: View {
         .disabled(disabled)
         .animation(Motion.gated(Motion.spring), value: locked)
         .animation(Motion.gated(Motion.quick), value: online)
-        .accessibilityLabel(locked ? "开机" : "关机")
+        .accessibilityLabel(actionTitle)
+        .accessibilityValue(stateText)
     }
 }

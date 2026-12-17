@@ -560,7 +560,7 @@ struct VehicleView: View {
             ridingCard(vehicle)
 
             if let error = model.errorMessage {
-                SoftBanner(text: error, icon: "wifi.exclamationmark", tone: Theme.orange)
+                SoftBanner(text: error, icon: "wifi.exclamationmark", tone: AppleProColors.warning)
             }
             updatedAtFooter
         }
@@ -715,9 +715,10 @@ struct VehicleView: View {
                     Text("重新加载")
                         .scaledFont(14, weight: .semibold)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(AppleProColors.onAction)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
+                .frame(minHeight: 44)
                 .background(Capsule().fill(Theme.brand))
             }
             .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))

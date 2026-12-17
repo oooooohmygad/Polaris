@@ -73,6 +73,8 @@ struct LoginView: View {
                 Text("《免责声明》")
                     .scaledFont(12, weight: .semibold)
                     .foregroundStyle(Theme.brand)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
         }
@@ -114,7 +116,7 @@ struct LoginView: View {
             if let message {
                 Text(message)
                     .scaledFont(12, weight: .medium)
-                    .foregroundStyle(Theme.red)
+                    .foregroundStyle(AppleProColors.danger)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 10)
             }
@@ -198,7 +200,7 @@ struct LoginView: View {
                     .foregroundStyle(Theme.tertiary)
                     .frame(width: 20)
                 LoginKitField(text: $phone, placeholder: "手机号", keyboard: .numberPad)
-                    .frame(height: 22)
+                    .frame(height: 44)
             }
             .padding(.horizontal, 4)
             .frame(height: 48)
@@ -211,7 +213,7 @@ struct LoginView: View {
                     .foregroundStyle(Theme.tertiary)
                     .frame(width: 20)
                 LoginKitField(text: $code, placeholder: "短信验证码", keyboard: .numberPad)
-                    .frame(height: 22)
+                    .frame(height: 44)
                 Button(action: sendCode) {
                     Text(countdown > 0 ? "\(countdown)s" : (sending ? "发送中" : "获取验证码"))
                         .scaledFont(12.5, weight: .bold)
@@ -222,6 +224,8 @@ struct LoginView: View {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(canSendCode ? Theme.brand.opacity(0.10) : Theme.surfaceAlt)
                         )
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.93))
                 .disabled(!canSendCode)
@@ -311,7 +315,8 @@ private struct LoginKitField: UIViewRepresentable {
         let field = UITextField()
         field.placeholder = placeholder
         field.keyboardType = keyboard
-        field.font = .systemFont(ofSize: 17)
+        field.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 17))
+        field.adjustsFontForContentSizeCategory = true
         field.textColor = .label
         field.tintColor = .systemBlue
         field.borderStyle = .none
@@ -358,7 +363,9 @@ private struct LoginKitArea: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
-        view.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
+        view.font = UIFontMetrics(forTextStyle: .body)
+            .scaledFont(for: .monospacedSystemFont(ofSize: 14, weight: .regular))
+        view.adjustsFontForContentSizeCategory = true
         view.textColor = .label
         view.tintColor = .systemBlue
         view.backgroundColor = .clear
@@ -394,7 +401,9 @@ private struct LoginKitArea: UIViewRepresentable {
         init(text: Binding<String>) {
             self.text = text
             super.init()
-            placeholder.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
+            placeholder.font = UIFontMetrics(forTextStyle: .body)
+                .scaledFont(for: .monospacedSystemFont(ofSize: 14, weight: .regular))
+            placeholder.adjustsFontForContentSizeCategory = true
             placeholder.textColor = .placeholderText
         }
 

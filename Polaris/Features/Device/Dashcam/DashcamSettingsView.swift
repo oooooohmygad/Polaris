@@ -428,6 +428,8 @@ struct DashcamSettingsView: View {
                             .scaledFont(13, weight: .semibold)
                             .foregroundStyle(accent)
                     }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .disabled(busy || !store.isConnected)
             }
@@ -491,6 +493,7 @@ struct DashcamSettingsView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
+                .frame(minHeight: 44)
             }
         }
     }
@@ -528,7 +531,7 @@ struct DashcamSettingsView: View {
         } label: {
             Text("SD 卡格式化")
                 .scaledFont(15, weight: .bold)
-                .foregroundStyle(.white)
+                .foregroundStyle(AppleProColors.onAction)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 13)
                 .background(Theme.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -630,9 +633,9 @@ struct DashcamSettingsView: View {
                 } label: {
                     Text(busy ? "保存中…" : "保存")
                         .scaledFont(15, weight: .bold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppleProColors.onAction)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
+                        .frame(minHeight: 44)
                         .background(accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .disabled(busy)

@@ -28,7 +28,7 @@ struct OfficialThemeSheet: View {
                     headerBar
 
                     if let errorText, snapshot == nil {
-                        SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                        SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                     } else if let snapshot {
                         currentThemeHeroCard(snapshot)
                         themeDetailsCard(snapshot)
@@ -65,13 +65,9 @@ struct OfficialThemeSheet: View {
         }
         .overlay(alignment: .bottom) {
             if copiedToast {
-                Text("已复制主题字段诊断")
-                    .scaledFont(13, weight: .semibold)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .background(Theme.label.opacity(0.85), in: Capsule())
+                ToastView(text: "已复制主题字段诊断")
                     .padding(.bottom, 24)
+                    .transition(Motion.gatedTransition(.opacity))
             }
         }
         .animation(Motion.gated(.easeOut(duration: 0.2)), value: copiedToast)
@@ -96,6 +92,8 @@ struct OfficialThemeSheet: View {
                         .foregroundStyle(Theme.secondary)
                         .frame(width: 28, height: 28)
                         .background(Circle().fill(Theme.surface))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
                 .accessibilityLabel("刷新官方主题")
@@ -107,7 +105,7 @@ struct OfficialThemeSheet: View {
     // MARK: - 当前官方主题主卡
 
     private func currentThemeHeroCard(_ info: OfficialThemeSnapshot) -> some View {
-        let accentColor = info.accentColor ?? Theme.brand
+        let accentColor = info.accentColor ?? AppleProColors.action
         return VStack(alignment: .leading, spacing: 12) {
             Button {
                 if let url = info.appThemeImageURL {
@@ -145,11 +143,11 @@ struct OfficialThemeSheet: View {
                 )
                 .overlay(alignment: .topLeading) {
                     if info.themeShopHasNew {
-                        badge("有新主题", tint: Theme.orange)
+                        badge("有新主题", tint: AppleProColors.warning)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    badge("使用中", tint: Theme.green)
+                    badge("使用中", tint: AppleProColors.charge)
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if info.appThemeImageURL != nil {
@@ -198,10 +196,10 @@ struct OfficialThemeSheet: View {
     private func badge(_ text: String, tint: Color) -> some View {
         Text(text)
             .scaledFont(10.5, weight: .bold)
-            .foregroundStyle(.white)
+            .foregroundStyle(AppleProColors.onAction)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Capsule().fill(tint.opacity(0.92)))
+            .background(Capsule().fill(tint))
             .padding(8)
     }
 
@@ -230,7 +228,7 @@ struct OfficialThemeSheet: View {
             detailRow(
                 title: "官方主题商店",
                 value: info.themeShopSupported ? (info.themeShopHasNew ? "支持（有上新）" : "本车支持") : "暂未开启",
-                valueColor: info.themeShopSupported ? Theme.green : Theme.secondary
+                valueColor: info.themeShopSupported ? AppleProColors.charge : Theme.secondary
             )
         }
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -342,7 +340,9 @@ struct OfficialThemeSheet: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedToast = false }
                 }
                 .scaledFont(12, weight: .semibold)
-                .foregroundStyle(Theme.brand)
+                .foregroundStyle(AppleProColors.action)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
             Text(raw.prefix(700))
                 .scaledFont(10.5, design: .monospaced)

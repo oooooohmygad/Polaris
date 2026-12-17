@@ -62,6 +62,7 @@ struct ReplayVehiclePickerSheet: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(asset.id == selectedPhotoID ? .isSelected : [])
                     }
                 }
                 Section {
@@ -109,6 +110,7 @@ struct ReplayVehiclePickerSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selection == model.id ? .isSelected : [])
         .disabled(pendingID != nil)
     }
 

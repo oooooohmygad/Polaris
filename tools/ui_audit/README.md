@@ -6,11 +6,16 @@ change adds a finding. It complements — and never replaces — the visual/manu
 in [`docs/ui/audit/AUDIT_BRIEF.md`](../../docs/ui/audit/AUDIT_BRIEF.md) and the binding rulebook
 [`docs/ui/IMPECCABLE_RULES.md`](../../docs/ui/IMPECCABLE_RULES.md).
 
+> **Note (2026-12-17 P1 fix pass):** the checked-in `baseline.json` is now **339** findings
+> (P1 0, P2 221, P3 118). The calibration figures quoted later in this README (1,337 findings,
+> 894 fixed fonts, …) describe the original audit baseline at `626fc7b` and are kept as the
+> record of that pass. See [`docs/ui/IMPECCABLE_P1_FIXES_2026-12-17.md`](../../docs/ui/IMPECCABLE_P1_FIXES_2026-12-17.md).
+
 | File | Purpose |
 |---|---|
 | `impeccable_ui_check.py` | The checker (single file, stdlib only, no network). |
-| `baseline.json` | Current debt at commit `626fc7b` (2026-12-17). Count-based ratchet. |
-| `tests/test_impeccable_ui_check.py` | 59 `unittest` tests (fixtures, CLI, baseline, `--changed`). |
+| `baseline.json` | Current debt after the 2026-12-17 P1 fix pass: **339** findings / 49 files (P1 0; original audit baseline at `626fc7b` was 1,337). Count-based ratchet. |
+| `tests/test_impeccable_ui_check.py` | 60 `unittest` tests (fixtures, CLI, baseline, `--changed`). |
 | `README.md` | This document: usage, rules, baseline policy, limits. |
 
 ## Quick start

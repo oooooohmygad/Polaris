@@ -132,6 +132,8 @@ struct DianjingDetailView: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(Theme.surfaceAlt)
                     )
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .disabled(!connected)
             }

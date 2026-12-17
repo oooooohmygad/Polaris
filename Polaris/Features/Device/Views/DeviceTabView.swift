@@ -469,6 +469,8 @@ struct DeviceTabView: View {
                             Image(systemName: "xmark.circle")
                                 .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(Theme.secondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                         .accessibilityLabel("断开\(kind.title)")
@@ -776,6 +778,8 @@ struct DeviceTabView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(AppleProColors.danger.opacity(0.10), in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.93, brightness: 0))
             .accessibilityLabel("忘记" + title)
@@ -903,6 +907,8 @@ struct DeviceTabView: View {
                         } label: {
                             Label("复制全部日志", systemImage: "doc.on.doc")
                                 .scaledFont(13, weight: .semibold)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .padding(.bottom, 4)
 

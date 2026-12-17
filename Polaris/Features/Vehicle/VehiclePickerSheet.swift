@@ -45,11 +45,11 @@ struct VehiclePickerSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                         if vehicle.isShared {
                             Text("共享")
-                                .scaledFont(10, weight: .bold)
-                                .foregroundStyle(Theme.orange)
+                                .scaledFont(11, weight: .bold)
+                                .foregroundStyle(AppleProColors.warning)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Capsule().fill(Theme.orange.opacity(0.14)))
+                                .background(Capsule().fill(AppleProColors.warning.opacity(0.12)))
                         }
                     }
 

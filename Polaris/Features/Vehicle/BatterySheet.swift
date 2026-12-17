@@ -45,7 +45,7 @@ struct BatterySheet: View {
                         if hasUsage { usageCard }
                         if model.batteries.count > 1 { listCard }
                         if let error = model.batteryError, hasData {
-                            SoftBanner(text: error, icon: "exclamationmark.triangle", tone: Theme.orange)
+                            SoftBanner(text: error, icon: "exclamationmark.triangle", tone: AppleProColors.warning)
                         }
                         footer
                     }
@@ -433,25 +433,25 @@ struct BatterySheet: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(hex: 0x4ADE80), Color(hex: 0x30D158)], startPoint: .top, endPoint: .bottom))
+                    .fill(AppleProColors.charge)
                     .frame(width: 30, height: 30)
                     .overlay {
                         Image(systemName: "bolt.fill")
                             .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppleProColors.onAction)
                     }
                 Text("充电信息")
                     .scaledFont(15, weight: .bold)
                 Spacer()
                 HStack(spacing: 4) {
-                    Circle().fill(Theme.green).frame(width: 6, height: 6)
+                    Circle().fill(AppleProColors.charge).frame(width: 6, height: 6)
                     Text("充电中")
                         .scaledFont(11, weight: .semibold)
-                        .foregroundStyle(Theme.green)
+                        .foregroundStyle(AppleProColors.charge)
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
-                .background(Theme.green.opacity(0.12), in: Capsule())
+                .background(AppleProColors.charge.opacity(0.12), in: Capsule())
             }
             HStack(spacing: 0) {
                 chargeStat(battery?.chargeTimeString.flatMap { $0.isEmpty ? nil : $0 } ?? "—", "已充电时长")
@@ -484,7 +484,7 @@ struct BatterySheet: View {
                         .foregroundStyle(Theme.tertiary)
                 }
             }
-            .tint(Theme.green)
+            .tint(AppleProColors.charge)
             .padding(.top, 10)
         }
         .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
@@ -542,19 +542,19 @@ struct BatterySheet: View {
     private var healthChips: [(title: String, value: String, unit: String?, icon: String, color: Color)] {
         var rows: [(String, String, String?, String, Color)] = []
         if let soh = battery?.soh, soh > 0 {
-            rows.append(("健康度", String(format: "%.0f", soh), "%", "heart.fill", Theme.green))
+            rows.append(("健康度", String(format: "%.0f", soh), "%", "heart.fill", AppleProColors.charge))
         }
         if let score = battery?.score {
             let trimmed = score.trimmingCharacters(in: .whitespaces)
             if !trimmed.isEmpty, trimmed != "0", Int(trimmed) == nil {
-                rows.append(("状态评分", trimmed, nil, "star.fill", Theme.orange))
+                rows.append(("状态评分", trimmed, nil, "star.fill", AppleProColors.warning))
             }
         }
         if let cycles = battery?.cycleCount ?? vehicle.cycleCount, cycles > 0 {
-            rows.append(("循环次数", "\(cycles)", "次", "arrow.triangle.2.circlepath", Theme.indigo))
+            rows.append(("循环次数", "\(cycles)", "次", "arrow.triangle.2.circlepath", AppleProColors.action))
         }
         if let cap = battery?.capacity, cap > 0 {
-            rows.append(("额定容量", String(format: "%.1f", cap), "Ah", "battery.100percent", Theme.teal))
+            rows.append(("额定容量", String(format: "%.1f", cap), "Ah", "battery.100percent", AppleProColors.action))
         }
         return rows
     }
@@ -659,7 +659,7 @@ struct BatterySheet: View {
     private var skeleton: some View {
         VStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(LinearGradient(colors: [Color(hex: 0x0F3D74), Color(hex: 0x0B6BCB)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .fill(Theme.surfaceAlt)
                 .frame(height: 170)
             SkeletonBar(height: 96, radius: 4)
         }
@@ -684,11 +684,11 @@ struct BatterySheet: View {
             } label: {
                 Text(refreshing ? "读取中…" : "重新加载")
                     .scaledFont(14, weight: .bold)
-                    .foregroundStyle(.white)
-                    .frame(width: 124, height: 40)
+                    .foregroundStyle(AppleProColors.onAction)
+                    .frame(width: 124, height: 44)
                     .background(
                         RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Theme.brand)
+                            .fill(AppleProColors.action)
                     )
             }
             .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))

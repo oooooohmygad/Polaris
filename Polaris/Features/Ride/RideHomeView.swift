@@ -61,7 +61,7 @@ struct RideHomeView: View {
                             RideListSkeleton()
                                 .padding(.top, 4)
                         } else if let errorText, groups.isEmpty {
-                            SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                            SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                                 .padding(.top, 12)
                         } else if groups.isEmpty {
                             Text("本月暂无骑行记录")
@@ -143,7 +143,7 @@ struct RideHomeView: View {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Theme.label)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 44, height: 44)
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                 .accessibilityLabel("返回")
@@ -151,7 +151,7 @@ struct RideHomeView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text("全部行程")
-                    .font(.system(size: showsClose ? 18 : 28, weight: .semibold))
+                    .scaledFont(showsClose ? 18 : 28, weight: .semibold)
                     .foregroundStyle(Theme.label)
                 if !groups.isEmpty {
                     Text("本月 \(monthRideCount) 次骑行记录")
@@ -173,6 +173,9 @@ struct RideHomeView: View {
                     Text(selecting ? "取消" : "多选")
                         .scaledFont(14, weight: .semibold)
                         .foregroundStyle(Theme.brand)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
             }
@@ -186,6 +189,8 @@ struct RideHomeView: View {
                         .foregroundStyle(Theme.secondary)
                         .frame(width: 34, height: 34)
                         .background(Circle().fill(Theme.surfaceAlt))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
                 .accessibilityLabel("关闭")
@@ -229,7 +234,7 @@ struct RideHomeView: View {
                 if let pickHint {
                     Text(pickHint)
                         .scaledFont(11, weight: .medium)
-                        .foregroundStyle(Theme.orange)
+                        .foregroundStyle(AppleProColors.warning)
                 }
             }
             Spacer(minLength: 0)
@@ -240,10 +245,12 @@ struct RideHomeView: View {
             } label: {
                 Text(picked.count > 1 ? "合并回放" : "回放")
                     .scaledFont(15, weight: .semibold)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppleProColors.onAction)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                     .background(Capsule().fill(picked.isEmpty ? Theme.tertiary : Theme.brand))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
             .disabled(picked.isEmpty)
@@ -263,7 +270,7 @@ struct RideHomeView: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Theme.secondary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
             .accessibilityLabel("上个月")
@@ -284,6 +291,8 @@ struct RideHomeView: View {
                 .padding(.vertical, 8)
                 .background(Capsule().fill(Theme.surface))
                 .shadow(color: Theme.cardShadow, radius: 8, y: 2)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
 
@@ -293,7 +302,7 @@ struct RideHomeView: View {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(canGoNextMonth ? Theme.secondary : Theme.tertiary.opacity(0.35))
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
             .accessibilityLabel("下个月")
@@ -405,7 +414,7 @@ struct RideHomeView: View {
                             .foregroundStyle(Theme.tertiary)
                     }
                 }
-                .scaledFont(10, weight: .medium)
+                .scaledFont(11, weight: .medium)
                 .monospacedDigit()
             }
         }
@@ -562,7 +571,7 @@ struct RideHomeView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(label)
-                .scaledFont(10)
+                .scaledFont(11)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -937,6 +946,9 @@ private struct MonthPickerSheet: View {
                     Text("回到本月")
                         .scaledFont(13, weight: .semibold)
                         .foregroundStyle(Theme.brand)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
             }
@@ -973,7 +985,7 @@ private struct MonthPickerSheet: View {
             } label: {
                 Text("确定")
                     .scaledFont(16, weight: .semibold)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppleProColors.onAction)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.brand))

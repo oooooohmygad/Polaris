@@ -699,6 +699,8 @@ struct BMSDetailView: View {
                                     Text("复制日志")
                                         .scaledFont(15, weight: .semibold)
                                         .foregroundStyle(Theme.brand)
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                             }

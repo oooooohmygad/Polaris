@@ -22,6 +22,8 @@ struct DashboardNavigationSheet: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(route.destinationName).font(.subheadline.weight(.medium))
                                 Button("结束导航预览", role: .destructive) { selectedRoute.clear() }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(BentoTokens.cardInset)
                         }
                     }
@@ -29,7 +31,10 @@ struct DashboardNavigationSheet: View {
                         VStack(alignment: .leading, spacing: 10) {
                             TextField("搜索目的地", text: $query).textFieldStyle(.roundedBorder)
                                 .submitLabel(.search).onSubmit { model.search(query) }
-                            Button("搜索") { model.search(query) }.disabled(!model.keyConfigured || model.busy || model.locating)
+                            Button("搜索") { model.search(query) }
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                                .disabled(!model.keyConfigured || model.busy || model.locating)
                             Text(model.status).font(.caption).foregroundStyle(BentoTokens.secondary)
                             if model.busy || model.locating { ProgressView() }
                             ForEach(model.results) { poi in
@@ -37,18 +42,25 @@ struct DashboardNavigationSheet: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(poi.name).font(.subheadline.weight(.medium))
                                         Text(poi.subtitle).font(.caption).foregroundStyle(BentoTokens.secondary)
-                                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 5)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .padding(.vertical, 5)
+                                    .contentShape(Rectangle())
                                 }.buttonStyle(.plain).disabled(model.busy || model.locating)
                             }
                             if let dest = model.destination {
                                 Divider()
                                 Text("目的地：\(dest.name)").font(.subheadline.weight(.semibold))
                                 Button(model.originReady ? "重新获取起点" : "获取当前位置作为起点") { model.requestOrigin() }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                                     .disabled(model.busy || model.locating)
                                 Text("仅在主动获取后使用定位；规划时起点会发送给高德。").font(.caption)
                                 Button("规划路线") { selected = 0; model.plan() }
                                     .buttonStyle(.borderedProminent).tint(BentoTokens.accentFill)
                                     .foregroundStyle(BentoTokens.coloredInk)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                                     .disabled(!model.originReady || model.busy || model.locating || !model.keyConfigured)
                             }
                         }.padding(BentoTokens.cardInset)
@@ -68,7 +80,9 @@ struct DashboardNavigationSheet: View {
                                             }
                                             Spacer()
                                         }.foregroundStyle(BentoTokens.text).padding(6)
-                                    }.buttonStyle(.plain)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityAddTraits(selected == i ? .isSelected : [])
                                 }
                                 let route = model.routes[min(selected, model.routes.count - 1)]
                                 Text("路线预览").font(.subheadline.weight(.semibold))
@@ -80,6 +94,8 @@ struct DashboardNavigationSheet: View {
                                     dismiss()
                                 }.buttonStyle(.borderedProminent).tint(BentoTokens.accentFill)
                                     .foregroundStyle(BentoTokens.coloredInk)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                                 Text("在主题页选择高德导航查看实时定位匹配。仅开发验证，不作为正式骑行导航；偏航需重新规划，不支持车机导航投屏。").font(.caption)
                                     .foregroundStyle(BentoTokens.secondary)
                             }.padding(BentoTokens.cardInset)
@@ -104,9 +120,13 @@ struct DashboardNavigationSheet: View {
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .textFieldStyle(.roundedBorder)
                             Button("验证并保存") { model.validateAndSave(key); key = "" }
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                                 .disabled(key.isEmpty || model.busy || model.locating)
                             if model.keyConfigured {
                                 Button("清除 Key", role: .destructive) { model.clearKey() }.disabled(model.busy || model.locating)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             Text("验证会调用高德地点搜索和测试路线服务。Key 仅存本机 Keychain，不写入日志或仓库。")
                                 .font(.caption).foregroundStyle(BentoTokens.secondary)

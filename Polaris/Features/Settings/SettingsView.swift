@@ -194,7 +194,7 @@ struct SettingsView: View {
 
                     Spacer(minLength: 0)
 
-                    StatusPill(text: "已登录", color: Theme.green)
+                    StatusPill(text: "已登录", color: AppleProColors.charge)
                 }
 
                 HairLine()
@@ -275,7 +275,7 @@ struct SettingsView: View {
         } label: {
             Text("退出登录")
                 .scaledFont(17, weight: .semibold)
-                .foregroundStyle(Theme.red)
+                .foregroundStyle(AppleProColors.danger)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
                 .background(

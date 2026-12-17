@@ -59,16 +59,16 @@ struct VehicleDetailView: View {
 
                     HStack(spacing: 4) {
                         Circle()
-                            .fill(vehicle.isOnline ? Theme.green : Theme.tertiary)
+                            .fill(vehicle.isOnline ? AppleProColors.charge : Theme.tertiary)
                             .frame(width: 6, height: 6)
                         Text(vehicle.isOnline ? "在线" : "离线")
                             .scaledFont(11, weight: .medium)
-                            .foregroundStyle(vehicle.isOnline ? Theme.green : Theme.secondary)
+                            .foregroundStyle(vehicle.isOnline ? AppleProColors.charge : Theme.secondary)
                     }
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background {
-                        Capsule().fill((vehicle.isOnline ? Theme.green : Theme.tertiary).opacity(0.12))
+                        Capsule().fill((vehicle.isOnline ? AppleProColors.charge : Theme.tertiary).opacity(0.12))
                     }
 
                     Spacer(minLength: 0)
@@ -82,7 +82,9 @@ struct VehicleDetailView: View {
                             Text("复制 VIN")
                                 .scaledFont(11, weight: .medium)
                         }
-                        .foregroundStyle(Theme.brand)
+                        .foregroundStyle(AppleProColors.action)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle(scale: 0.94, brightness: 0))
                 }
@@ -152,7 +154,7 @@ struct VehicleDetailView: View {
                     CardTitle(
                         text: "电池",
                         icon: "bolt.batteryblock.fill",
-                        tint: (battery?.isCharging ?? vehicle.isCharging) ? Theme.green : Theme.brand,
+                        tint: (battery?.isCharging ?? vehicle.isCharging) ? AppleProColors.charge : AppleProColors.action,
                         trailing: battery?.stateText
                     )
 
@@ -224,9 +226,9 @@ struct VehicleDetailView: View {
                             Text("导航到车辆")
                                 .scaledFont(13, weight: .semibold)
                         }
-                        .foregroundStyle(Theme.brand)
+                        .foregroundStyle(AppleProColors.action)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 40)
+                        .frame(height: 44)
                         .background {
                             RoundedRectangle(cornerRadius: 11, style: .continuous)
                                 .fill(Theme.brand.opacity(0.10))

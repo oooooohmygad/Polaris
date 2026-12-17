@@ -4,6 +4,7 @@ import UIKit
 /// 水冷设备详情页（潘驴科技 FFE0/FFE1 Modbus RTU 实时监控 + 四模式切换 + 日志导出）。
 struct WaterCoolerDetailView: View {
     @EnvironmentObject private var ble: DeviceBLEManager
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: WaterCoolerStore
 
     @State private var showSettings = false
@@ -265,7 +266,7 @@ struct WaterCoolerDetailView: View {
                                     .shadow(color: active ? AppleProColors.warning.opacity(0.32) : .clear, radius: 8, y: 3)
                                 Image(systemName: mode.symbol)
                                     .font(.system(size: 20, weight: .semibold))
-                                    .foregroundStyle(active ? .white : Theme.secondary)
+                                    .foregroundStyle(active ? AppleProColors.readableInk(on: AppleProColors.warning, scheme: colorScheme) : Theme.secondary)
                             }
                             .frame(height: 56)
 
@@ -325,11 +326,13 @@ struct WaterCoolerDetailView: View {
                                 .scaledFont(12, weight: .semibold, design: .rounded)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 32)
-                                .foregroundStyle(selected ? .white : Theme.label)
+                                .foregroundStyle(selected ? AppleProColors.readableInk(on: PolarisDeviceStyle.waterCoolerTint, scheme: colorScheme) : Theme.label)
                                 .background(
                                     selected ? PolarisDeviceStyle.waterCoolerTint : Theme.surfaceAlt,
                                     in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 )
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
                         .disabled(!connected || store.isBusyCommand)
@@ -410,6 +413,8 @@ struct WaterCoolerDetailView: View {
                                 Button("清空") { store.clearLogsOnly() }
                                     .font(Theme.caption)
                                     .foregroundStyle(AppleProColors.danger)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                                     .disabled(store.entries.isEmpty)
                             }
                             HStack(spacing: 10) {
@@ -422,8 +427,8 @@ struct WaterCoolerDetailView: View {
                                     Label("导出 .txt", systemImage: "square.and.arrow.up")
                                         .scaledFont(13, weight: .semibold)
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 38)
-                                        .foregroundStyle(.white)
+                                        .frame(minHeight: 44)
+                                        .foregroundStyle(AppleProColors.readableInk(on: PolarisDeviceStyle.waterCoolerTint, scheme: colorScheme))
                                         .background(PolarisDeviceStyle.waterCoolerTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 }
                                 .disabled(store.entries.isEmpty && store.characteristics.isEmpty)
@@ -436,7 +441,7 @@ struct WaterCoolerDetailView: View {
                                     Label("复制日志", systemImage: "doc.on.doc")
                                         .scaledFont(13, weight: .semibold)
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 38)
+                                        .frame(minHeight: 44)
                                         .foregroundStyle(Theme.label)
                                         .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 }

@@ -236,10 +236,12 @@ struct ChargerDetailView: View {
                         _ = store.verifyFullglowPassword(fullglowPasswordDraft)
                     }
                     .scaledFont(13.5, weight: .bold)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppleProColors.onAction)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 9)
                     .background(Theme.brand, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                     .disabled(fullglowPasswordDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 if let err = store.fullglowPasswordError {
@@ -306,10 +308,12 @@ struct ChargerDetailView: View {
                             Task { await store.setFullglowVoltage(val) }
                         }
                         .scaledFont(13.5, weight: .bold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppleProColors.onAction)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 9)
                         .background(canWrite ? Theme.brand : Theme.secondary.opacity(0.4), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                         .disabled(!canWrite || fullglowVoltageDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     if let fullglowVoltageError {
@@ -330,11 +334,13 @@ struct ChargerDetailView: View {
                                         .scaledFont(12, weight: .semibold, design: .rounded)
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 30)
-                                        .foregroundStyle(active ? .white : Theme.label)
+                                        .foregroundStyle(active ? AppleProColors.onAction : Theme.label)
                                         .background(
                                             active ? Theme.brand : Theme.surfaceAlt,
                                             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         )
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                                 .disabled(!canWrite)
@@ -387,10 +393,12 @@ struct ChargerDetailView: View {
                             Task { await store.setFullglowCurrent(val) }
                         }
                         .scaledFont(13.5, weight: .bold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppleProColors.onAction)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 9)
                         .background(canWrite ? Theme.brand : Theme.secondary.opacity(0.4), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                         .disabled(!canWrite || fullglowCurrentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     if let fullglowCurrentError {
@@ -411,11 +419,13 @@ struct ChargerDetailView: View {
                                         .scaledFont(12, weight: .semibold, design: .rounded)
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 30)
-                                        .foregroundStyle(active ? .white : Theme.label)
+                                        .foregroundStyle(active ? AppleProColors.onAction : Theme.label)
                                         .background(
                                             active ? Theme.brand : Theme.surfaceAlt,
                                             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         )
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                                 .disabled(!canWrite)
@@ -537,10 +547,12 @@ struct ChargerDetailView: View {
                         Task { await store.submitHWCredential(hwPasswordDraft) }
                     }
                     .scaledFont(13, weight: .semibold)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppleProColors.onAction)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .background(Theme.brand, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                     .disabled(!connected || hwPasswordDraft.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 Text("仅用于本机计算 CMD 0x02 鉴权帧以读取电压、电流与温度，不会发送写控制命令。")
@@ -788,7 +800,7 @@ struct ChargerDetailView: View {
                 if hasData && (rt?.soc ?? 0) > 0 {
                     Text("\(rt?.soc ?? 0)%")
                         .scaledFont(11, weight: .bold, design: .rounded)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppleProColors.onAction)
                 }
             }
         }
@@ -834,6 +846,8 @@ struct ChargerDetailView: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background((auth >= 5 ? AppleProColors.charge : Theme.secondary).opacity(0.10), in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                 }
@@ -877,7 +891,7 @@ struct ChargerDetailView: View {
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 40)
+            .frame(minHeight: 44)
             .foregroundStyle(unlocked ? color : Theme.tertiary)
             .background((unlocked ? color : Theme.secondary).opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
@@ -912,7 +926,7 @@ struct ChargerDetailView: View {
                         Label("应用请求电压", systemImage: "arrow.down.circle")
                             .scaledFont(13, weight: .semibold)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 38)
+                            .frame(minHeight: 44)
                     }
                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                     .disabled(!connected || auth < 5)
@@ -923,7 +937,7 @@ struct ChargerDetailView: View {
                         Label("应用请求电流", systemImage: "arrow.down.circle")
                             .scaledFont(13, weight: .semibold)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 38)
+                            .frame(minHeight: 44)
                     }
                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                     .disabled(!connected || auth < 5)
@@ -1214,6 +1228,8 @@ struct ChargerDetailView: View {
                     } label: {
                         Label("读取", systemImage: "arrow.down.circle")
                             .scaledFont(13, weight: .semibold)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                     .disabled(!connected)
@@ -1349,7 +1365,7 @@ struct ChargerDetailView: View {
                     Label("读取电源参数 + 充电参数", systemImage: "arrow.down.circle")
                         .scaledFont(14, weight: .semibold)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 42)
+                        .frame(minHeight: 44)
                         .foregroundStyle(Theme.brand)
                         .background(Theme.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
                 }
@@ -1517,8 +1533,8 @@ struct ChargerDetailView: View {
             } label: {
                 Image(systemName: "paperplane.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
+                    .foregroundStyle(AppleProColors.onAction)
+                    .frame(width: 44, height: 44)
                     .background(parsedValue != nil ? Theme.brand : Theme.secondary.opacity(0.5), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
             .buttonStyle(PressableStyle(scale: 0.92, brightness: 0))
@@ -1574,7 +1590,7 @@ struct ChargerDetailView: View {
                                 .scaledFont(15, weight: .semibold)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 44)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(AppleProColors.onAction)
                                 .background(Theme.brand, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
                         }
                         .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
@@ -1636,7 +1652,7 @@ struct ChargerDetailView: View {
                         Label("复制通信日志", systemImage: "doc.on.doc")
                             .scaledFont(14, weight: .semibold)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 42)
+                            .frame(minHeight: 44)
                             .foregroundStyle(Theme.brand)
                             .background(Theme.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
                     }
@@ -1696,8 +1712,8 @@ struct ChargerDetailView: View {
                     Label("发送", systemImage: "paperplane.fill")
                         .scaledFont(14, weight: .semibold)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 42)
-                        .foregroundStyle(.white)
+                        .frame(minHeight: 44)
+                        .foregroundStyle(AppleProColors.onAction)
                         .background(Theme.brand, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
                 }
                 .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))

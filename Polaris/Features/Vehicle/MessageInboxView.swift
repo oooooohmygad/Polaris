@@ -53,7 +53,7 @@ struct MessageInboxView: View {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let error = store.error, store.items.isEmpty {
-                    SoftBanner(text: error, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                    SoftBanner(text: error, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                         .padding(.horizontal, Theme.page)
                     Spacer()
                 } else if filtered.isEmpty {
@@ -69,6 +69,7 @@ struct MessageInboxView: View {
                                     MessageCard(item: item)
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.995, brightness: 0))
+                                .accessibilityValue(item.unread ? "未读" : "已读")
                             }
                         }
                         .padding(.horizontal, 16)
@@ -166,6 +167,9 @@ struct MessageInboxView: View {
 
 private struct MessageCard: View {
     let item: InboxMessage
+    /// Text + Text 连排必须用 Font（不能用返回 View 的 scaledFont），用 ScaledMetric 保持 Dynamic Type。
+    @ScaledMetric(relativeTo: .body) private var systemBodySize: CGFloat = 15
+    @ScaledMetric(relativeTo: .body) private var highlightedBodySize: CGFloat = 14
 
     var body: some View {
         Group {
@@ -196,11 +200,11 @@ private struct MessageCard: View {
     }
 
     private var systemBody: some View {
-        (Text(item.title).scaledFont(15, weight: .semibold)
+        (Text(item.title).font(.system(size: systemBodySize, weight: .semibold))
          + (item.content.isEmpty || item.content == item.title
             ? Text("")
             : Text(item.title.hasSuffix("】") ? item.content : " \(item.content)")
-                .scaledFont(15, weight: .regular)))
+                .font(.system(size: systemBodySize, weight: .regular))))
         .foregroundStyle(Theme.label)
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -238,7 +242,7 @@ private struct MessageCard: View {
             HStack(alignment: .center, spacing: 6) {
                 if item.unread {
                     Circle()
-                        .fill(Color(hex: 0xFF3B30))
+                        .fill(AppleProColors.danger)
                         .frame(width: 7, height: 7)
                 }
                 Text(item.title)
@@ -391,7 +395,7 @@ private struct MessageCard: View {
            start < end {
             let slice = start..<raw.index(after: end)
             if let attr = Range(slice, in: text) {
-                text[attr].font = .system(size: 14, weight: .semibold)
+                text[attr].font = .system(size: highlightedBodySize, weight: .semibold)
             }
         }
         return text
@@ -478,7 +482,7 @@ struct MessageDetailView: View {
                         Link(destination: url) {
                             Text("查看详情")
                                 .scaledFont(15, weight: .semibold)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(AppleProColors.onAction)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 46)
                                 .background(

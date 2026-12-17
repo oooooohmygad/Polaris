@@ -329,7 +329,7 @@ struct HeaderAction: View {
 struct SoftBanner: View {
     let text: String
     var icon: String = "exclamationmark.triangle.fill"
-    var tone: Color = Theme.orange
+    var tone: Color = AppleProColors.warning
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -523,10 +523,9 @@ struct ChargingBar: View {
             if charging {
                 Image(systemName: "bolt.fill")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Theme.green)
+                    .foregroundStyle(AppleProColors.charge)
                     .scaleEffect(boltPulse ? 1.18 : 0.88)
                     .opacity(boltPulse ? 1 : 0.55)
-                    .shadow(color: Theme.green.opacity(boltPulse ? 0.7 : 0.2), radius: 4)
             }
         }
         .onAppear { startMotion() }

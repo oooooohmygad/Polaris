@@ -75,7 +75,7 @@ struct DashboardWallpaperSheet: View {
                     .padding(.top, 2)
 
                     if let errorText {
-                        SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                        SoftBanner(text: errorText, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                     } else if !loading && items.isEmpty {
                         Text("暂无壁纸")
                             .font(Theme.footnote)
@@ -141,10 +141,10 @@ struct DashboardWallpaperSheet: View {
                     if item.isLive {
                         Text("使用中")
                             .scaledFont(10, weight: .bold)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppleProColors.onAction)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .background(Capsule().fill(Theme.green.opacity(0.92)))
+                            .background(Capsule().fill(AppleProColors.charge))
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                             .padding(8)
                     }
@@ -166,7 +166,7 @@ struct DashboardWallpaperSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(item.isLive ? "仪表使用中" : "云端已保存")
                     .scaledFont(11)
-                    .foregroundStyle(item.isLive ? Theme.green : Theme.tertiary)
+                    .foregroundStyle(item.isLive ? AppleProColors.charge : Theme.tertiary)
             }
             .padding(10)
             .background(
@@ -211,7 +211,7 @@ struct DashboardWallpaperSheet: View {
                             Text(uploading ? "上传中…" : "确认上传")
                                 .scaledFont(16, weight: .semibold)
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppleProColors.onAction)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
                         .background(
@@ -270,14 +270,14 @@ struct DashboardWallpaperSheet: View {
                     } label: {
                         HStack {
                             if deleting {
-                                ProgressView().tint(Theme.red)
+                                ProgressView().tint(AppleProColors.danger)
                             } else {
                                 Image(systemName: "trash")
                             }
                             Text("删除此壁纸")
                                 .scaledFont(16, weight: .semibold)
                         }
-                        .foregroundStyle(Theme.red)
+                        .foregroundStyle(AppleProColors.danger)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
                         .background(
@@ -305,7 +305,7 @@ struct DashboardWallpaperSheet: View {
                     .padding(.vertical, 4)
                     .background(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.black.opacity(0.55))
+                            .fill(Color.black.opacity(0.68))
                     )
                     .padding(8)
             }

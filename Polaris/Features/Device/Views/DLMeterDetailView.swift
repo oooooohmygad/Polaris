@@ -96,6 +96,8 @@ struct DLMeterTokenEditor: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
                             .background(Theme.surfaceAlt, in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                     Button {
@@ -103,10 +105,12 @@ struct DLMeterTokenEditor: View {
                     } label: {
                         Text("保存并重试")
                             .scaledFont(13, weight: .bold)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppleProColors.onAction)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
                             .background(Theme.brand, in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -119,6 +123,8 @@ struct DLMeterTokenEditor: View {
                             Text("清除")
                                 .scaledFont(13, weight: .semibold)
                                 .foregroundStyle(AppleProColors.danger)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                     }

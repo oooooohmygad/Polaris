@@ -44,7 +44,7 @@ struct ThemeSheet: View {
                     }
 
                     if let error = videoStore.errorText {
-                        SoftBanner(text: error, icon: "exclamationmark.triangle.fill", tone: Theme.orange)
+                        SoftBanner(text: error, icon: "exclamationmark.triangle.fill", tone: AppleProColors.warning)
                             .padding(.top, 14)
                     }
                 }
@@ -105,11 +105,11 @@ struct ThemeSheet: View {
                     HStack(spacing: 10) {
                         Image(systemName: "trash")
                             .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Theme.red)
+                            .foregroundStyle(AppleProColors.danger)
                             .frame(width: 22)
                         Text("清除我的素材")
                             .scaledFont(15)
-                            .foregroundStyle(Theme.red)
+                            .foregroundStyle(AppleProColors.danger)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 14)
@@ -191,6 +191,7 @@ struct ThemeSheet: View {
             }
         }
         .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func videoThemeCell(_ theme: VehicleTheme) -> some View {
@@ -208,6 +209,7 @@ struct ThemeSheet: View {
             }
         }
         .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// 封面放在固定比例盒子里再裁切，防止 LazyVGrid 被图片理想尺寸撑歪
@@ -242,7 +244,7 @@ struct ThemeSheet: View {
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 17))
-                            .foregroundStyle(.white, Theme.brand)
+                            .foregroundStyle(AppleProColors.onAction, Theme.brand)
                             .padding(6)
                     }
                 }

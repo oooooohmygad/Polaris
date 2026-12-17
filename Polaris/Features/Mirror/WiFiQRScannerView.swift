@@ -26,7 +26,7 @@ struct WiFiQRScannerView: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
+                            .frame(width: 44, height: 44)
                             .background(Circle().fill(Color.white.opacity(0.18)))
                     }
                     .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
@@ -62,7 +62,8 @@ struct WiFiQRScannerView: View {
                     if let errorMessage {
                         Text(errorMessage)
                             .scaledFont(12, weight: .semibold)
-                            .foregroundStyle(Theme.orange)
+                            // 相机取景始终是黑底，用深色档的 warning 才能保证 ≥4.5:1。
+                            .foregroundStyle(AppleProColors.rgb(AppleProPalette.warningDark))
                             .padding(.top, 4)
                     }
                 }

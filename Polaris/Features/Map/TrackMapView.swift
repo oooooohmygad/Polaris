@@ -121,14 +121,14 @@ struct TrackMapView: View {
 
             HStack(spacing: 5) {
                 Image(systemName: vehicle.isLocked ? "lock.fill" : "lock.open.fill")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                 Text(vehicle.isLocked ? "已上锁" : "未上锁")
                     .scaledFont(11, weight: .bold)
             }
-            .foregroundStyle(vehicle.isLocked ? Theme.brand : Theme.orange)
+            .foregroundStyle(vehicle.isLocked ? AppleProColors.action : AppleProColors.warning)
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
-            .background(Capsule().fill(Color.white.opacity(0.85)))
+            .background(Capsule().fill(AppleProColors.surface))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -172,6 +172,8 @@ struct TrackMapView: View {
                 .background(Circle().fill(.ultraThinMaterial))
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.8))
                 .shadow(color: Theme.ink.opacity(0.10), radius: 12, x: 0, y: 4)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
         .accessibilityLabel(label)
