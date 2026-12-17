@@ -52,7 +52,6 @@ struct HeroStage: View {
     var topInset: CGFloat = 12
     var height: CGFloat = 470
     let onPickVehicle: () -> Void
-    let onPickModel: () -> Void
     /// 极核云端官方主题（位于车辆背景与仪表壁纸之间）
     var onOpenOfficialThemes: (() -> Void)? = nil
     /// 车机仪表壁纸（不是英雄区背景）
@@ -369,7 +368,6 @@ struct HeroStage: View {
                                         if dragging { modelRotated = true }
                                         onInteract?(dragging)
                                     },
-                                    onTap: onPickModel,
                                     onOrbitChanged: { rotated in
                                         modelRotated = rotated
                                     },
@@ -395,7 +393,7 @@ struct HeroStage: View {
                                 .onEnded { tap in
                                     switch tap {
                                     case .first: resetCamera()
-                                    case .second: onPickModel()
+                                    default: break
                                     }
                                 }
                         )
@@ -423,7 +421,7 @@ struct HeroStage: View {
                     .simultaneousGesture(TapGesture(count: 2).exclusively(before: TapGesture()).onEnded { tap in
                         switch tap {
                         case .first: resetCamera()
-                        case .second: onPickModel()
+                        default: break
                         }
                     })
                 } else {
@@ -480,8 +478,6 @@ struct HeroStage: View {
             .padding(.horizontal, 4)
             .padding(.bottom, carBottomPad)
             .contentShape(Rectangle())
-            .onTapGesture(perform: onPickModel)
-            .accessibilityAction(named: Text("更换车辆外观")) { onPickModel() }
     }
 
     private var twoDCar: some View {

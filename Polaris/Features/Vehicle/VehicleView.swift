@@ -42,7 +42,6 @@ struct VehicleView: View {
     @State private var showDashboardWallpaper = false
     @State private var showTire = false
     @State private var showBattery = false
-    @State private var show3D = false
     @State private var showSettings = false
     @State var showReplay = false
     @State private var showMessages = false
@@ -192,9 +191,6 @@ struct VehicleView: View {
                     vehicleImage: mapMarkerImage(vehicle)
                 )
             }
-        }
-        .sheet(isPresented: $show3D) {
-            if let vehicle = model.selectedVehicle { Vehicle3DSheet(vehicle: vehicle) }
         }
         .sheet(isPresented: $showSettings) {
             if let vehicle = model.selectedVehicle { VehicleSettingsView(vehicle: vehicle) }
@@ -376,7 +372,6 @@ struct VehicleView: View {
                     showToast("当前账号只有一台车辆")
                 }
             },
-            onPickModel: {},
             onOpenOfficialThemes: {
                 showOfficialThemes = true
             },
