@@ -68,7 +68,7 @@ struct PolarisDeviceSummaryTile: View {
                 }
             }
             Text(label)
-                .scaledFont(10.5)
+                .scaledFont(11)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity)

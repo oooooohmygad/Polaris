@@ -42,7 +42,7 @@ struct LampDetailView: View {
     /// 灯具回报的颜色（未上报时显示占位灰）
     private var echoColor: Color {
         if let c = store.deviceColor {
-            return Color(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255)
+            return DomainColor.color(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255)
         }
         return Theme.surfaceAlt
     }
@@ -61,15 +61,15 @@ struct LampDetailView: View {
 
     /// 预设色板（name, color, hue, sat），HSV 色轮用
     private let presets: [(name: String, color: Color, hue: Double, sat: Double)] = [
-        ("红色", Color(red: 1, green: 0, blue: 0), 0, 1),
-        ("橙色", Color(red: 1, green: 0.28, blue: 0), 16, 1),
-        ("黄色", Color(red: 1, green: 0.77, blue: 0), 46, 1),
-        ("绿色", Color(red: 0, green: 1, blue: 0.38), 140, 1),
-        ("青色", Color(red: 0, green: 0.88, blue: 1), 187, 1),
-        ("蓝色", Color(red: 0, green: 0.38, blue: 1), 217, 1),
-        ("紫色", Color(red: 0.66, green: 0.25, blue: 1), 276, 1),
-        ("粉色", Color(red: 1, green: 0.25, blue: 0.63), 324, 1),
-        ("白色", Color(red: 1, green: 1, blue: 1), 0, 0),
+        ("红色", DomainColor.color(red: 1, green: 0, blue: 0), 0, 1),
+        ("橙色", DomainColor.color(red: 1, green: 0.28, blue: 0), 16, 1),
+        ("黄色", DomainColor.color(red: 1, green: 0.77, blue: 0), 46, 1),
+        ("绿色", DomainColor.color(red: 0, green: 1, blue: 0.38), 140, 1),
+        ("青色", DomainColor.color(red: 0, green: 0.88, blue: 1), 187, 1),
+        ("蓝色", DomainColor.color(red: 0, green: 0.38, blue: 1), 217, 1),
+        ("紫色", DomainColor.color(red: 0.66, green: 0.25, blue: 1), 276, 1),
+        ("粉色", DomainColor.color(red: 1, green: 0.25, blue: 0.63), 324, 1),
+        ("白色", DomainColor.color(red: 1, green: 1, blue: 1), 0, 0),
     ]
 
     var body: some View {
@@ -168,7 +168,7 @@ struct LampDetailView: View {
     /// 灯具回报 RGB → 同步色轮（拆成独立方法避免 onChange 链类型检查超时）
     private func syncDeviceColorEcho(_ color: LampRGBState?) {
         guard let color, !colorDragging else { return }
-        let ui = UIColor(red: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255,
+        let ui = DomainColor.uiColor(red: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255,
                          blue: CGFloat(color.b) / 255, alpha: 1)
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         ui.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
@@ -247,7 +247,7 @@ struct LampDetailView: View {
                                     .scaledFont(13, weight: .semibold)
                                     .foregroundStyle(Theme.brand)
                                 Text("扫描附近的日行灯加入群控，颜色/亮度/模式与主灯同步下发")
-                                    .scaledFont(10.5)
+                                    .scaledFont(11)
                                     .foregroundStyle(Theme.tertiary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -282,7 +282,7 @@ struct LampDetailView: View {
 
     private func groupLampRow(_ lamp: LampGroupStore.GroupLamp) -> some View {
         let dotColor = lamp.echoColor.map {
-            Color(red: Double($0.r) / 255, green: Double($0.g) / 255, blue: Double($0.b) / 255)
+            DomainColor.color(red: Double($0.r) / 255, green: Double($0.g) / 255, blue: Double($0.b) / 255)
         } ?? Theme.tertiary
         let phaseColor: Color = {
             switch lamp.phase {
@@ -296,14 +296,14 @@ struct LampDetailView: View {
                 .fill(dotColor)
                 .frame(width: 14, height: 14)
                 .overlay(Circle().strokeBorder(Theme.separator.opacity(0.6), lineWidth: 1))
-                .shadow(color: dotColor.opacity(0.4), radius: 4)
+                .shadow(color: Color.black.opacity(0.12), radius: 4)
             VStack(alignment: .leading, spacing: 1) {
                 Text(lamp.name)
                     .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                 Text(lamp.error.isEmpty ? lamp.phase.title : "\(lamp.phase.title) · \(lamp.error)")
-                    .scaledFont(10.5, weight: .medium)
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(phaseColor)
                     .lineLimit(1)
             }
@@ -350,7 +350,7 @@ struct LampDetailView: View {
                                 .scaledFont(12, weight: .semibold)
                                 .foregroundStyle(Theme.secondary)
                             Text("只显示速牛产品目录里的灯")
-                                .scaledFont(10.5)
+                                .scaledFont(11)
                                 .foregroundStyle(Theme.tertiary)
                         }
                         .frame(maxWidth: .infinity, minHeight: 140)
@@ -369,7 +369,7 @@ struct LampDetailView: View {
                                             .foregroundStyle(Theme.label)
                                             .lineLimit(1)
                                         Text("\(candidate.name) · \(candidate.rssi) dBm")
-                                            .scaledFont(10.5, weight: .medium)
+                                            .scaledFont(11, weight: .medium)
                                             .foregroundStyle(Theme.secondary)
                                             .lineLimit(1)
                                     }
@@ -455,9 +455,9 @@ struct LampDetailView: View {
                                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                                             .strokeBorder(.white, lineWidth: 3)
                                     )
-                                    .shadow(color: currentColor.opacity(0.5), radius: 8)
+                                    .shadow(color: Color.black.opacity(0.12), radius: 8)
                                 Text("本机选择")
-                                    .scaledFont(10, weight: .semibold)
+                                    .scaledFont(11, weight: .semibold)
                                     .foregroundStyle(Theme.secondary)
                             }
                             VStack(spacing: 4) {
@@ -469,14 +469,14 @@ struct LampDetailView: View {
                                             .strokeBorder(Theme.separator.opacity(0.6), lineWidth: 2)
                                     )
                                 Text(store.echoSource ?? "设备回显")
-                                    .scaledFont(10, weight: .semibold)
+                                    .scaledFont(11, weight: .semibold)
                                     .foregroundStyle(store.deviceColor == nil ? Theme.tertiary : Theme.secondary)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
                             }
                         }
                         Text(saturation < 0.06 ? "白色" : "R\(rgb.r) G\(rgb.g) B\(rgb.b)")
-                            .scaledFont(10, weight: .semibold, design: .monospaced)
+                            .scaledFont(11, weight: .semibold, design: .monospaced)
                             .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -498,7 +498,7 @@ struct LampDetailView: View {
                                 .fill(preset.color)
                                 .frame(width: 30, height: 30)
                                 .overlay(Circle().strokeBorder(selected ? Theme.label : .white, lineWidth: selected ? 3 : 2))
-                                .shadow(color: preset.color.opacity(selected ? 0.55 : 0.25), radius: selected ? 9 : 4)
+                                .shadow(color: Color.black.opacity(0.12), radius: selected ? 9 : 4)
                                 .frame(maxWidth: .infinity)
                                 .frame(minHeight: 44)
                                 .contentShape(Rectangle())
@@ -723,7 +723,7 @@ struct LampDetailView: View {
                                     HStack(spacing: 5) {
                                         Text(group.title)
                                         Text("\(group.modes.count)")
-                                            .scaledFont(10, weight: .heavy)
+                                            .scaledFont(11, weight: .heavy)
                                             .opacity(0.75)
                                     }
                                     .scaledFont(12.5, weight: .bold)
@@ -780,7 +780,7 @@ struct LampDetailView: View {
                 LampModePreviewChip(visual: mode.visual)
                     .frame(height: 16)
                 Text(mode.displayName)
-                    .scaledFont(10.5, weight: .semibold)
+                    .scaledFont(11, weight: .semibold)
                     .foregroundStyle(selected ? Theme.brand : Theme.label)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -958,7 +958,7 @@ struct LampModePreviewChip: View {
     @State private var flowing = false
 
     private var colors: [Color] {
-        visual.stops.map { Color(red: $0.0, green: $0.1, blue: $0.2) }
+        visual.stops.map { DomainColor.color(red: $0.0, green: $0.1, blue: $0.2) }
     }
 
     private var opacityLevel: Double {

@@ -223,7 +223,7 @@ struct DashcamFilesView: View {
             VStack(alignment: .leading, spacing: 5) {
                 thumbView(item)
                 Text(item.name)
-                    .scaledFont(10.5, weight: .medium, design: .monospaced)
+                    .scaledFont(11, weight: .medium, design: .monospaced)
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -263,7 +263,7 @@ struct DashcamFilesView: View {
             // 角标：紧急左上红标 / 视频右下播放标
             if item.isEmergency {
                 Text("紧急")
-                    .scaledFont(9, weight: .bold)
+                    .scaledFont(11, weight: .bold)
                     .foregroundStyle(AppleProColors.onAction)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)

@@ -532,6 +532,8 @@ struct DeviceTabView: View {
                 ForEach(saved.prefix(4)) { item in
                     summaryTile(value: "\(item.percent)", unit: "%", label: item.name, color: AppleProColors.action)
                         .onTapGesture { triggerHeadlightMemory(item.percent) }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel("使用记忆 \(item.name)：\(item.percent)%")
                 }
             })
         case .charger:
@@ -684,7 +686,7 @@ struct DeviceTabView: View {
                 }
             }
             Text(label)
-                .scaledFont(10.5)
+                .scaledFont(11)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity)

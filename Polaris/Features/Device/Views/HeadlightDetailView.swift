@@ -45,8 +45,8 @@ struct HeadlightDetailView: View {
 
     private var stageColors: [Color] {
         stageDark
-            ? [Color(hex: 0x081018), Color(hex: 0x122236), Color(hex: 0x060B10)]
-            : [Color(hex: 0xE9EDF3), Color(hex: 0xF4F6F9), Color(hex: 0xDCE3EC)]
+            ? [DomainColor.c081018, DomainColor.c122236, DomainColor.c060B10]
+            : [DomainColor.cE9EDF3, DomainColor.cF4F6F9, DomainColor.cDCE3EC]
     }
 
     private var stageFg: Color { stageDark ? .white : Theme.label }
@@ -316,7 +316,7 @@ struct HeadlightDetailView: View {
                 .font(Theme.footnote)
                 .foregroundStyle(Theme.secondary)
             Text("点按直达 · 长按管理")
-                .scaledFont(10.5)
+                .scaledFont(11)
                 .foregroundStyle(Theme.tertiary)
             Spacer()
             // 新增记忆：以当前滑杆角度保存（点图标才弹命名窗口）
@@ -587,7 +587,7 @@ struct HeadlightDetailView: View {
                                                 Text(project.name)
                                                     .scaledFont(12, weight: selected ? .semibold : .regular)
                                                 Text("\(project.min)–\(project.max)%")
-                                                    .scaledFont(10)
+                                                    .scaledFont(11)
                                                     .foregroundStyle(Theme.tertiary)
                                             }
                                             .foregroundStyle(selected ? accent : Theme.label)
@@ -762,17 +762,17 @@ private struct HeadlightBeamView: View {
 
                     Circle()
                         .fill(Theme.yellow)
-                        .shadow(color: Theme.yellow.opacity(0.85), radius: 5)
+                        .shadow(color: Color.black.opacity(0.12), radius: 5)
                         .frame(width: 9, height: 9)
                         .position(x: lampX, y: lampY)
                 }
 
                 Text("高")
-                    .scaledFont(9, design: .monospaced)
+                    .scaledFont(11, design: .monospaced)
                     .foregroundStyle(Theme.tertiary)
                     .position(x: beamEndX - 2, y: beamTop + 2)
                 Text("低")
-                    .scaledFont(9, design: .monospaced)
+                    .scaledFont(11, design: .monospaced)
                     .foregroundStyle(Theme.tertiary)
                     .position(x: beamEndX - 2, y: lampY - 4)
             }

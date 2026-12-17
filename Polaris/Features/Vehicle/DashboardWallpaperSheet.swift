@@ -130,7 +130,7 @@ struct DashboardWallpaperSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color(hex: 0x1C1C1E))
+                        .fill(DomainColor.c1C1C1E)
                     if let url = item.homeURL {
                         CachedRemoteImage(url: url, contentMode: .fill)
                     }
@@ -140,7 +140,7 @@ struct DashboardWallpaperSheet: View {
                     )
                     if item.isLive {
                         Text("使用中")
-                            .scaledFont(10, weight: .bold)
+                            .scaledFont(11, weight: .bold)
                             .foregroundStyle(AppleProColors.onAction)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
@@ -319,7 +319,7 @@ struct DashboardWallpaperSheet: View {
                 contentMode: .fit
             )
             .frame(maxWidth: .infinity)
-            .background(dark ? Color(hex: 0x0A0A0C) : Color(hex: 0xB8B8C0))
+            .background(dark ? DomainColor.c0A0A0C : DomainColor.cB8B8C0)
             .overlay { content() }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(

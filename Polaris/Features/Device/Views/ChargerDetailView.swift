@@ -609,7 +609,7 @@ struct ChargerDetailView: View {
                 if let hex = reading?.rawHex, !hex.isEmpty {
                     Divider().opacity(0.5)
                     Text("最近原始帧：\(hex)")
-                        .scaledFont(10.5, design: .monospaced)
+                        .scaledFont(11, design: .monospaced)
                         .foregroundStyle(Theme.tertiary)
                         .lineLimit(3)
                 }
@@ -865,7 +865,7 @@ struct ChargerDetailView: View {
                     controlButton(.restoreFactorySettings, icon: "arrow.uturn.backward", color: AppleProColors.danger)
                 }
 
-                Text("按钮上的 🔒 表示当前权限不足（打开/关闭输出需 9 级，保存应用/自检需 5 级，重启/恢复出厂需 3 级），点「权限」卡先校验密码。恢复出厂设置会清空全部参数，慎重。")
+                Text("按钮上的锁形图标表示当前权限不足（打开/关闭输出需 9 级，保存应用/自检需 5 级，重启/恢复出厂需 3 级），点「权限」卡先校验密码。恢复出厂设置会清空全部参数，慎重。")
                     .font(Theme.caption)
                     .foregroundStyle(Theme.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -979,7 +979,7 @@ struct ChargerDetailView: View {
                     .minimumScaleFactor(0.7)
                 if !unit.isEmpty {
                     Text(unit)
-                        .scaledFont(10)
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
             }

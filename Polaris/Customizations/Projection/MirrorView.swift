@@ -352,8 +352,8 @@ struct MirrorView: View {
                     .fill(
                         LinearGradient(
                             colors: [
-                                Color(hex: 0x121826),
-                                Color(hex: 0x1C2740)
+                                DomainColor.c121826,
+                                DomainColor.c1C2740
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing

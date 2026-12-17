@@ -484,6 +484,48 @@ class MiscRuleTests(FixtureCase):
         self.assertEqual(rules["line-limit-one"], 1)
         self.assertEqual(rules["animation-without-reduce-motion"], 1)
 
+    def test_gated_repeat_forever_is_not_a_finding(self):
+        self.write(
+            "Polaris/Features/GatedRepeat.swift",
+            '''
+            import SwiftUI
+            struct GatedRepeat: View {
+                @State private var pulse = false
+                var body: some View {
+                    Circle()
+                        .opacity(pulse ? 1 : 0.5)
+                        .onAppear {
+                            withAnimation(Motion.gated(Animation.easeInOut(duration: 1).repeatForever(autoreverses: true))) {
+                                pulse = true
+                            }
+                        }
+                }
+            }
+            ''',
+        )
+        _, payload = self.scan_json()
+        self.assertNotIn("repeat-forever", payload["counts"]["byRule"])
+        self.assertNotIn("animation-without-reduce-motion", payload["counts"]["byRule"])
+
+    def test_accessible_on_tap_gesture_is_not_a_finding(self):
+        self.write(
+            "Polaris/Features/AccessibleTap.swift",
+            '''
+            import SwiftUI
+            struct AccessibleTap: View {
+                var body: some View {
+                    Text("open")
+                        .onTapGesture { print("open") }
+                        .accessibilityAddTraits(.isButton)
+                    Text("dismiss")
+                        .onTapGesture { hideKeyboard() }
+                }
+            }
+            ''',
+        )
+        _, payload = self.scan_json()
+        self.assertNotIn("on-tap-gesture", payload["counts"]["byRule"])
+
     def test_emoji_as_icon(self):
         self.write(
             "Polaris/Features/Emoji.swift",

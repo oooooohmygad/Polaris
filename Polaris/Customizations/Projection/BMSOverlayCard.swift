@@ -38,13 +38,13 @@ struct BMSOverlayCard: View {
         guard let realtime else {
             switch batterySample?.flow {
             case .charging: return AppleProColors.charge
-            case .discharging: return Color(hex: 0x38BDF8)
+            case .discharging: return DomainColor.c38BDF8
             default: return Theme.brand
             }
         }
         switch realtime.flowLabel {
         case "充电中": return AppleProColors.charge
-        case "放电中": return Color(hex: 0x38BDF8)
+        case "放电中": return DomainColor.c38BDF8
         case "均衡中": return AppleProColors.warning
         default: return Theme.brand
         }
@@ -52,9 +52,9 @@ struct BMSOverlayCard: View {
     /// 电量条颜色：电池语义（<20% 红、<45% 橙、其余绿），与充放状态色解耦
     private var socBarColor: Color {
         let soc = connected ? (self.soc ?? 0) : 0
-        if soc <= 20 { return Color(hex: 0xEF4444) }
-        if soc <= 45 { return Color(hex: 0xF59E0B) }
-        return Color(hex: 0x22C55E)
+        if soc <= 20 { return DomainColor.cEF4444 }
+        if soc <= 45 { return DomainColor.cF59E0B }
+        return DomainColor.c22C55E
     }
 
     // MARK: 等比字号（相对卡片宽度）——2026-12-02 整体上调：投到仪表后字太小看不清
@@ -104,7 +104,7 @@ struct BMSOverlayCard: View {
                     Circle()
                         .fill(accent)
                         .frame(width: flowSize * 0.52, height: flowSize * 0.52)
-                        .shadow(color: accent.opacity(0.7), radius: flowSize * 0.28)
+                        .shadow(color: Color.black.opacity(0.12), radius: flowSize * 0.28)
                     Text(statusText)
                         .font(.system(size: flowSize, weight: .semibold, design: .rounded))
                         .foregroundStyle(connected ? Color.white.opacity(0.92) : Color.white.opacity(0.82))
@@ -153,7 +153,7 @@ struct BMSOverlayCard: View {
                 Text(rangeLine(rangeKm))
                     .font(.system(size: metricSize, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(rangeIsLearned ? Color(hex: 0xBAE6FD) : .white.opacity(0.82))
+                    .foregroundStyle(rangeIsLearned ? DomainColor.cBAE6FD : .white.opacity(0.82))
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
             }
@@ -183,14 +183,14 @@ struct BMSOverlayCard: View {
                 // 之前预览路径是固定 0.72 的 ultraThinMaterial，调透明度几乎看不到变化。
                 // （ImageRenderer 对 material 常渲成灰块，实色渐变是烧录的唯一可靠路径）
                 .fill(LinearGradient(
-                    colors: [Color(red: 0.05, green: 0.09, blue: 0.14).opacity(backgroundOpacity),
-                             Color(red: 0.02, green: 0.04, blue: 0.08).opacity(backgroundOpacity * 0.82)],
+                    colors: [DomainColor.color(red: 0.05, green: 0.09, blue: 0.14).opacity(backgroundOpacity),
+                             DomainColor.color(red: 0.02, green: 0.04, blue: 0.08).opacity(backgroundOpacity * 0.82)],
                     startPoint: .top, endPoint: .bottom))
                 .overlay(
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.7)
                 )
-                .shadow(color: accent.opacity(compactChrome ? 0.16 : 0.22),
+                .shadow(color: Color.black.opacity(0.12),
                         radius: compactChrome ? 5 : 8, y: 2)
         }
     }

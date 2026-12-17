@@ -362,7 +362,7 @@ struct BatterySheet: View {
                 Text("0"); Text("25").frame(maxWidth: .infinity); Text("50").frame(maxWidth: .infinity)
                 Text("75").frame(maxWidth: .infinity); Text("100")
             }
-            .scaledFont(10, weight: .medium)
+            .scaledFont(11, weight: .medium)
             .foregroundStyle(Theme.tertiary)
             .padding(.top, 7)
 

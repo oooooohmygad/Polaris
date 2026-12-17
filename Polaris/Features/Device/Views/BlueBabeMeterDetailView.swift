@@ -236,7 +236,7 @@ struct BlueBabeMeterDetailView: View {
 
     private var socGradient: LinearGradient {
         LinearGradient(
-            colors: [Color(hex: 0xFDBA74), Color(hex: 0xF2730C)],
+            colors: [DomainColor.cFDBA74, DomainColor.cF2730C],
             startPoint: .top, endPoint: .bottom
         )
     }
@@ -311,7 +311,7 @@ struct BlueBabeMeterDetailView: View {
                     .minimumScaleFactor(0.7)
                 if let unit, value != nil {
                     Text(unit)
-                        .scaledFont(10)
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
             }
@@ -398,7 +398,7 @@ struct BlueBabeMeterDetailView: View {
                     .minimumScaleFactor(0.8)
                 if let unit, value != nil {
                     Text(unit)
-                        .scaledFont(10)
+                        .scaledFont(11)
                         .foregroundStyle(Theme.tertiary)
                 }
             }

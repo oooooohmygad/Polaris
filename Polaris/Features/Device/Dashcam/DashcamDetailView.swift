@@ -178,7 +178,7 @@ struct DashcamDetailView: View {
                         Spacer()
                         if store.liveActive {
                             Text("实时 \(String(format: "%.0f", store.liveFPS)) fps")
-                                .scaledFont(10, weight: .bold, design: .monospaced)
+                                .scaledFont(11, weight: .bold, design: .monospaced)
                                 .foregroundStyle(.white.opacity(0.9))
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)

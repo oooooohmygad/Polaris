@@ -240,10 +240,10 @@ struct HeroStage: View {
                         }
                         .clipped()
                     } else {
-                        Color(hex: 0x0B1A16)
+                        DomainColor.c0B1A16
                     }
                 case .none:
-                    Color(hex: 0x0B1A16)
+                    DomainColor.c0B1A16
                 }
 
                 CachedLoopingVideo(url: url, fadeBottom: selection.blendsIntoPage, plays: plays)
@@ -305,7 +305,7 @@ struct HeroStage: View {
 
     private var placeholderBackdrop: some View {
         LinearGradient(
-            colors: [Color(hex: 0x102A38), Color(hex: 0x1E4A5A), Color(hex: 0x2C6E63)],
+            colors: [DomainColor.c102A38, DomainColor.c1E4A5A, DomainColor.c2C6E63],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -317,9 +317,9 @@ struct HeroStage: View {
         let textBottom = min(0.82, max(0.40, (topInset + scrimTextSpan) / total))
         return LinearGradient(
             stops: [
-                .init(color: Color(hex: 0x080E18).opacity(0.70), location: 0),
-                .init(color: Color(hex: 0x080E18).opacity(0.66), location: textBottom),
-                .init(color: Color(hex: 0x080E18).opacity(0.30), location: min(1, textBottom + 0.12)),
+                .init(color: DomainColor.c080E18.opacity(0.70), location: 0),
+                .init(color: DomainColor.c080E18.opacity(0.66), location: textBottom),
+                .init(color: DomainColor.c080E18.opacity(0.30), location: min(1, textBottom + 0.12)),
                 .init(color: Color.clear, location: min(1, textBottom + 0.28))
             ],
             startPoint: .top,
@@ -570,7 +570,7 @@ struct HeroStage: View {
                         .foregroundStyle(secondaryText)
                     if learnedRangeKm != nil {
                         Text("实测")
-                            .scaledFont(9.5, weight: .semibold)
+                            .scaledFont(11, weight: .semibold)
                             .foregroundStyle(onDark ? Color.white.opacity(0.92) : AppleProColors.action)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
@@ -692,7 +692,7 @@ struct HeroStage: View {
         let tint = tireTint(bar)
         return VStack(spacing: 1) {
             Text(title)
-                .scaledFont(9, weight: .medium)
+                .scaledFont(11, weight: .medium)
                 .foregroundStyle(tint)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(bar.map { String(format: "%.1f", $0) } ?? "--")
@@ -700,11 +700,11 @@ struct HeroStage: View {
                     .foregroundStyle(tint)
                     .monospacedDigit()
                 Text("bar")
-                    .scaledFont(9, weight: .medium)
+                    .scaledFont(11, weight: .medium)
                     .foregroundStyle(tint)
                 if let temp, temp > -40, temp < 120 {
                     Text(String(format: "%.0f°", temp))
-                        .scaledFont(9, weight: .medium)
+                        .scaledFont(11, weight: .medium)
                         .foregroundStyle(tint)
                 }
             }
@@ -831,7 +831,7 @@ struct HeroTopBar: View {
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {
                         Text(badge > 9 ? "9+" : "\(badge)")
-                            .scaledFont(9, weight: .bold)
+                            .scaledFont(11, weight: .bold)
                             .foregroundStyle(AppleProColors.onAction)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)

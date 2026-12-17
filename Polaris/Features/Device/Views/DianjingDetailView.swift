@@ -272,7 +272,7 @@ struct DianjingDetailView: View {
                     .overlay(alignment: .topLeading) {
                         if inUse {
                             Text("使用中")
-                                .scaledFont(10, weight: .bold)
+                                .scaledFont(11, weight: .bold)
                                 .foregroundStyle(AppleProColors.onAction)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)

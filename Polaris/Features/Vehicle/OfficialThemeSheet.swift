@@ -116,7 +116,7 @@ struct OfficialThemeSheet: View {
                     LinearGradient(
                         colors: [
                             accentColor.opacity(0.82),
-                            Color(hex: 0x0B1220)
+                            DomainColor.c0B1220
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -195,7 +195,7 @@ struct OfficialThemeSheet: View {
 
     private func badge(_ text: String, tint: Color) -> some View {
         Text(text)
-            .scaledFont(10.5, weight: .bold)
+            .scaledFont(11, weight: .bold)
             .foregroundStyle(AppleProColors.onAction)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -345,7 +345,7 @@ struct OfficialThemeSheet: View {
                 .contentShape(Rectangle())
             }
             Text(raw.prefix(700))
-                .scaledFont(10.5, design: .monospaced)
+                .scaledFont(11, design: .monospaced)
                 .foregroundStyle(Theme.tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -471,7 +471,7 @@ struct OfficialThemeSnapshot: Equatable {
         guard let raw = appThemeRgb?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
         let cleaned = raw.hasPrefix("#") ? String(raw.dropFirst()) : raw
         guard cleaned.count == 6, let value = UInt32(cleaned, radix: 16) else { return nil }
-        return Color(hex: value)
+        return DomainColor.dynamicHex(value)
     }
 
     static func parse(home: [String: Any], settings: [String: Any]) -> OfficialThemeSnapshot {

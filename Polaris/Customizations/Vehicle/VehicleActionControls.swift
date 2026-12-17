@@ -76,7 +76,7 @@ struct PolarisVehiclePowerButton: View {
                         .foregroundStyle(foreground)
                         .lineLimit(1)
                     Text(stateText)
-                        .scaledFont(10, weight: .semibold)
+                        .scaledFont(11, weight: .semibold)
                         .foregroundStyle(foreground.opacity(0.85))
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)

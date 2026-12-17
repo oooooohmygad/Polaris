@@ -683,7 +683,7 @@ struct DeviceScanSheet: View {
                 }
             }
             Text("\(rssi)")
-                .scaledFont(10, weight: .semibold, design: .monospaced)
+                .scaledFont(11, weight: .semibold, design: .monospaced)
                 .foregroundStyle(Theme.tertiary)
         }
     }
