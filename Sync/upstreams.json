@@ -325,20 +325,17 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.1.9",
-      "build": 20,
-      "tag": "v1.1.9",
-      "name": "Polaris v1.1.9",
-      "ipa": "Polaris-1.1.9.ipa",
+      "version": "1.2.0",
+      "build": 21,
+      "tag": "v1.2.0",
+      "name": "Polaris v1.2.0",
+      "ipa": "Polaris-1.2.0.ipa",
       "state": "ready",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 20\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 21\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "同步上游 NinebotDash 至 v1.7.2 (Build 35 / 890416a)：新增蓝石（BlueStone / BST）控制器只读蓝牙接入；外部路线一键导入高德骑行导航（高德分享链接 / GPX / KML，最多 16 个途经点）",
-        "上游投屏渲染性能优化与关键帧错峰调度；25 km/h 低速档读数全界面统一封顶；氮气新增仅两侧爆闪模式；修复慢速 BLE 链路下功率/电量轮询偶发饿死",
-        "Impeccable UI 无障碍：Dynamic Type 全局缩放（894 处固定字号改为 @ScaledMetric）、Reduce Motion 动效门控、WCAG AA 对比度、44pt 触控热区、纯图标按钮 VoiceOver 标签、色轮与回放时间轴可调读屏",
-        "清理未挂载的车辆 3D / 详情 / 车模选择界面与空操作入口；Widget 显示「更新于 HH:mm」，超过 15 分钟标注数据可能已过期",
-        "性能：骑行缩略图降采样缓存 + 异步绘制；回放 3D 车模暂停时停止 60fps 连续渲染",
-        "破坏性操作（清除素材 / 删除壁纸 / 退出登录）增加确认；行程加载失败不再显示为「本月暂无骑行记录」；Toast 与登录错误 VoiceOver 播报；登录字段恢复 AutoFill"
+        "充电灵动岛 / 锁屏：充电中每次轮询实时推送直到 100%，staleDate 续期并移除「待刷新」文案；后台充电保活续跑",
+        "修复投屏切前台停流/断投：同网段 IP 变化不再误判断流，前台启动失败不覆盖自动续投；App 回前台强制续投守护",
+        "CarPlay / 仪表投屏：到达车机 Wi-Fi 网段且 10930 就绪后自动续投，未手动停止不进入等待主页终态"
       ]
     }
   },

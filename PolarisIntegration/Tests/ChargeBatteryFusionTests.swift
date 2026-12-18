@@ -34,6 +34,8 @@ struct ChargeBatteryFusionTests {
         precondition(PolarisChargeBatteryFusion.activitySample(stopped)?.isLiveCharging == false)
         let noSOC = parse(["chargeState": 1, "voltage": 72.0]).first
         precondition(PolarisChargeBatteryFusion.activitySample(noSOC) == nil)
+        let chargingWatts = parse(["soc": 40, "chargeState": 1, "power": 120.0]).first
+        precondition(PolarisChargeBatteryFusion.activitySample(chargingWatts)?.level == 40)
         let unknown = parse(["soc": 37, "voltage": 72.0]).first
         precondition(PolarisChargeBatteryFusion.activitySample(unknown) == nil)
         precondition(PolarisChargeBatteryFusion.activitySample(nil) == nil)

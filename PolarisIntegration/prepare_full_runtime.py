@@ -658,7 +658,11 @@ def adapt_controller(text):
             polarisLastStreamSubnet = liveSubnet
         }
 
+        // 同网段内 DHCP 重分配 / 热点重连只换末位 IP，不算断流；只有 /24 网段变化或彻底无 Wi-Fi 才算 ipDropped。
         let ipDroppedOrChanged: Bool = {
+            if !polarisLastStreamSubnet.isEmpty {
+                return polarisSubnetPrefix(wifiIP) != polarisLastStreamSubnet
+            }
             if !polarisLastStreamLocalIP.isEmpty {
                 return wifiIP != polarisLastStreamLocalIP
             }
@@ -915,6 +919,10 @@ def adapt_controller(text):
     /// 随上游同步锁定的内置 NinebotDash 仪表内核版本号（用于主题市场兼容校验）。
     var embeddedNinebotDashVersion: String {{ "{upstream_version}" }}""",
     )
+    # 前台主动启动时的瞬时启动失败不得停掉自动续投，也不得覆盖用户按钮状态。
+    text = replace_once(text,
+        "                guard let self, failedGen == self.activeStreamStartGen, self.isStreamingToNinebot else { return }\n                self.stopNinebotStreaming(sendBLEStop: true, recordManualStop: false)",
+        "                guard let self, failedGen == self.activeStreamStartGen, self.isStreamingToNinebot else { return }\n                guard !self.hostRuntimeClosed else { return }\n                self.stopNinebotStreaming(sendBLEStop: true, recordManualStop: false)")
     a = text.index("    func checkForUpdates(manual: Bool = false) {")
     b = text.index("    func toggleNinebotStreaming()", a)
     return text[:a] + """    func checkForUpdates(manual: Bool = false) {
