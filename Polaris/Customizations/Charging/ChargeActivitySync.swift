@@ -10,8 +10,8 @@ enum PolarisChargeLiveActivityController {
     private static var lastPushAt = Date.distantPast
     private static var lastObservationMarker: String?
 
-    private static let foregroundStaleInterval: TimeInterval = 300
-    private static let backgroundStaleInterval: TimeInterval = 900
+    private static let foregroundStaleInterval: TimeInterval = 30 * 60
+    private static let backgroundStaleInterval: TimeInterval = 45 * 60
 
     static func hasActiveActivity(for vin: String) -> Bool {
         Activity<ChargeActivityAttributes>.activities.contains { $0.attributes.vin == vin }
@@ -25,6 +25,19 @@ enum PolarisChargeLiveActivityController {
             let state = activity.content.state
             guard state.charging, state.soc < 100 else { continue }
             let content = ActivityContent(state: state, staleDate: extended)
+            Task { await activity.update(content) }
+        }
+    }
+
+    /// 每次轮询都续期 staleDate（前台 30 / 后台 45 分钟），灵动岛永远显示「充电中」而非「待刷新」。
+    static func refreshStale(for vin: String? = nil) {
+        for activity in Activity<ChargeActivityAttributes>.activities {
+            if let vin, activity.attributes.vin != vin { continue }
+            let state = activity.content.state
+            guard state.charging, state.soc < 100 else { continue }
+            let isBackground = UIApplication.shared.applicationState != .active
+            let stale = Date().addingTimeInterval(isBackground ? backgroundStaleInterval : foregroundStaleInterval)
+            let content = ActivityContent(state: state, staleDate: stale)
             Task { await activity.update(content) }
         }
     }
@@ -122,9 +135,6 @@ enum PolarisChargeLiveActivityController {
             if let activity = existing.first {
                 // 只要本次收到云端真实充电中响应且距上次推送 ≥45s，即发心跳续期 staleDate；
                 // 不再因为车机 4G refreshTime 暂时未跳而把灵动岛卡死成「待刷新」。
-                let markerChanged = observationMarker != nil && observationMarker != lastObservationMarker
-                let heartbeat = Date().timeIntervalSince(lastPushAt) >= 45
-                guard pushKey != lastPushKey || markerChanged || heartbeat else { return }
                 lastPushKey = pushKey
                 lastPushAt = Date()
                 lastObservationMarker = observationMarker

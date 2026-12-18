@@ -12,10 +12,15 @@ enum PolarisChargeBatteryFusion {
 
     static func activitySample(_ battery: BatteryInfo?) -> BatteryInfo? {
         guard let battery, !battery.id.hasPrefix("vehicle-") else { return nil }
+        // 充电中：必须有 SOC / 实测电流 / 实测功率才上灵动岛（避免无数据误报）；非充电要求状态明确。
+        if battery.isLiveCharging {
+            guard battery.levelKnown || battery.current != nil || battery.power != nil else { return nil }
+            return battery
+        }
         let statusKnown = battery.isPulledOut || battery.chargeState != nil
             || battery.current != nil || battery.power != nil
             || battery.stateText == "未充电" || battery.stateText == "放电中"
-        guard statusKnown, !battery.isLiveCharging || battery.levelKnown else { return nil }
+        guard statusKnown else { return nil }
         return battery
     }
 

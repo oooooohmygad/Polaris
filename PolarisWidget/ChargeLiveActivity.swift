@@ -16,7 +16,7 @@ struct ChargeLiveActivity: Widget {
                     let isFull = !context.state.charging && context.state.soc >= 100
                     VStack(alignment: .leading, spacing: 3) {
                         Label(
-                            isFull ? "已充满" : (context.isStale ? "待刷新" : "充电中"),
+                            isFull ? "已充满" : "充电中",
                             systemImage: isFull ? "checkmark.circle.fill" : (context.isStale ? "clock" : "bolt.fill")
                         )
                             .scaledFont(12, weight: .semibold)
@@ -127,7 +127,7 @@ struct ChargeLiveActivity: Widget {
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Label(
-                    isFull ? "已充满 100%" : (stale ? "充电中 · 待刷新" : (state.charging ? "车辆充电中" : "充电结束")),
+                    isFull ? "已充满 100%" : (state.charging ? "车辆充电中" : "充电结束"),
                     systemImage: isFull ? "checkmark.circle.fill" : (stale ? "clock" : "bolt.car.fill")
                 )
                     .scaledFont(13, weight: .semibold)

@@ -61,6 +61,9 @@ struct PolarisChargeRefreshModifier: ViewModifier {
                         keepBackgroundCharging = needsBackground
                     }
                     PolarisChargeBackgroundKeepAlive.shared.setChargingActive(needsBackground)
+                    if needsBackground || isForeground {
+                        PolarisChargeLiveActivityController.refreshStale()
+                    }
 
                     // 后台/锁屏且不再需要继续充电刷新：立即退出循环，避免空跑
                     if scenePhase != .active && !needsBackground {
