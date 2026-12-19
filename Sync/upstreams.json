@@ -30,7 +30,7 @@
     "ninebot": {
       "source_repo": "zyfzsi/NinebotDash",
       "source_branch": "main",
-      "source_baseline": "890416a520129ca06ebbc927dcc3e220a24cda89",
+      "source_baseline": "58bb7b058b066f921ed41efc9689fbf3aac8d317",
       "release_repo": "zyfzsi/NinebotDash",
       "release_baseline_id": 485794628,
       "sync_enabled": true
@@ -325,17 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.2.0",
-      "build": 21,
-      "tag": "v1.2.0",
-      "name": "Polaris v1.2.0",
-      "ipa": "Polaris-1.2.0.ipa",
-      "state": "ready",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 21\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "version": "1.2.1",
+      "build": 22,
+      "tag": "v1.2.1",
+      "name": "Polaris v1.2.1",
+      "ipa": "Polaris-1.2.1.ipa",
+      "state": "candidate",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 22\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "充电灵动岛 / 锁屏：充电中每次轮询实时推送直到 100%，staleDate 续期并移除「待刷新」文案；后台充电保活续跑",
-        "修复投屏切前台停流/断投：同网段 IP 变化不再误判断流，前台启动失败不覆盖自动续投；App 回前台强制续投守护",
-        "CarPlay / 仪表投屏：到达车机 Wi-Fi 网段且 10930 就绪后自动续投，未手动停止不进入等待主页终态"
+        "同步 NinebotDash LSD 计量模块 + 四项投屏修复"
       ]
     }
   },

@@ -79,6 +79,36 @@ enum ProjectionResumePolicy {
         return "\(parts[0]).\(parts[1]).\(parts[2])."
     }
 
+    /// 自动投屏 / 自动续投是否允许在「当前手机 Wi-Fi」上触发。
+    ///
+    /// 只有「手机正处在车机热点所在的 `/24` 网段」才算触发条件。
+    /// 钥匙串里记过密码的任意网络（包括家里路由器）都不算车机热点——
+    /// 过去把 `isOnSavedWiFi` 也计入，家里 Wi-Fi 若恰好与车机同网段就会误投。
+    static func shouldAutoStartOnCurrentWiFi(localIPv4: String, dashboardIP: String) -> Bool {
+        guard !localIPv4.isEmpty else { return false }
+        let localPrefix = subnetPrefix(localIPv4)
+        guard !localPrefix.isEmpty else { return false }
+        return localPrefix == subnetPrefix(dashboardIP.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// 是否允许把「上次未手动停止的续投意图」升级成本次自动续投。
+    ///
+    /// 续投意图由会话事件写入（仪表出画、离车 90s、换网段），用户从未打开过
+    /// 「连上此 Wi-Fi 自动投屏」时不能据此在 App 重启后自动发起投屏；
+    /// 只有用户显式开启过自动投屏，续投意图才允许自动生效。
+    static func shouldArmPersistedAutoResume(autoStartOnWiFi: Bool, hasPersistedIntent: Bool) -> Bool {
+        autoStartOnWiFi && hasPersistedIntent
+    }
+
+    /// 灵动岛独立存活兜底的连续判定阈值（拍）：
+    /// 探活连续 N 拍判定投屏已死才结束活动，Wi-Fi 短暂抖动不会误杀。
+    static let islandDeadStreakThreshold = 2
+
+    /// 灵动岛独立存活探活失败 N 拍后是否结束活动。
+    static func shouldEndCastIsland(deadStreak: Int) -> Bool {
+        deadStreak >= islandDeadStreakThreshold
+    }
+
     /// 结合当前手机 Wi-Fi 地址与已配置目标地址，推导同网段有效车机 IP。
     /// - 若配置地址本身已在当前 Wi-Fi `/24` 网段内，保留配置地址（兼容非 `.1` 自定义车机 IP）；
     /// - 若配置地址在别的网段（如默认 `192.168.0.1` 而实际极核热点为 `192.168.49.x`），

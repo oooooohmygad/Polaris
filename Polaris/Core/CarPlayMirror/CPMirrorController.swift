@@ -303,6 +303,20 @@ final class CPMirrorController: ObservableObject {
         projectionLease = lease
         let token = UUID()
         startToken = token
+        // 灵动岛独立存活探针：投屏真死（车机断电/离网/离开车机网段）时，
+        // 进程级续期循环 30s 内结束活动，即使后台 @MainActor 看门狗被节流（问题 4）。
+        CastLiveActivityController.setLivenessProbe { [weak self] in
+            guard let self, self.phase.isRunning else { return false }
+            guard CPMirrorDiagnostics.localIPv4() != nil else { return false }
+            if !self.hasVideo && !self.localVideoReceived && !self.hadLocalVideoInSession {
+                return false
+            }
+            let dashExpected = self.castToZeeho && (self.dashboardActive || self.phase == .streaming)
+            if dashExpected && !self.dashboardNetworkAlive() {
+                return false
+            }
+            return true
+        }
         // 息屏开关：关掉后投屏中允许自动锁屏（锁屏存活靠 CPKeepAlive + 画中画）
         UIApplication.shared.isIdleTimerDisabled = Self.keepScreenOn
         // 黑屏修复关键：音频会话必须在前台、虚拟 CarPlay 路由被选中之前激活并全程持有。
@@ -492,7 +506,12 @@ final class CPMirrorController: ObservableObject {
             DispatchQueue.main.async { [weak self] in self?.stop(reason: reason, failed: failed) }
             return
         }
-        guard !projectionStopping, let lease = projectionLease else { return }
+        guard !projectionStopping, let lease = projectionLease else {
+            // 幂等收尾：即使已处于停止流程或租赁已释放，也确保灵动岛
+            // 不再残留「投屏中」（问题 4）。重复调用不报错、不重复弹。
+            CastLiveActivityController.sync(hasVideo: false, running: false, dashboard: false, sizeText: "")
+            return
+        }
         projectionStopping = true
         startToken = UUID()
         let closingReceiver = receiver

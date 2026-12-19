@@ -67,6 +67,14 @@ final class MirrorStore: NSObject, ObservableObject, CLLocationManagerDelegate {
         autoStartBlockedUntil = nil
     }
 
+    /// 用户是否在当前网络上手动停过投屏。
+    /// 手动停止优先于任何自动发起（含车机重启后的自动续投）——问题 1/2 边界：
+    /// 用户明确停止后，车机开机重启也不应自动重新投屏，直到离开这张网或重开开关。
+    var isUserStoppedOnCurrentNetwork: Bool {
+        guard let live = currentSSID, !live.isEmpty, let stopped = userStoppedSSID else { return false }
+        return stopped.caseInsensitiveCompare(live) == .orderedSame
+    }
+
     /// 已经出画：清掉失败计数，方便下次掉线后还能再自动拉起。
     func noteAutoStartSucceeded() {
         autoStartAttempts = 0

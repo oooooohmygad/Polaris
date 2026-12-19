@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "upstream": "zyfzsi/NinebotDash",
-  "commit": "890416a520129ca06ebbc927dcc3e220a24cda89",
+  "commit": "58bb7b058b066f921ed41efc9689fbf3aac8d317",
   "upstream_version": "1.7.2",
   "files": {
     "AudioSessionCoordinator.swift": "cf7c56c6cda8eb281b96bdab6aa55256e1c999bf",
     "BLESettingsView.swift": "51f59d7906841bcbe2a1804e9fe4662b8dd8e759",
     "BackgroundKeepAlive.swift": "ffc10fe529b1b5ae8a052bc3a28c03d192a166eb",
-    "BatterySettingsView.swift": "c4c79bbf1f78bd3df47fccad93eeff943820aade",
+    "BatterySettingsView.swift": "62db9e242e3e3ead1e6b99fc49bbc9569ac2f857",
     "ContentView.swift": "8d46f347cb82df705b7005dd9e8d454861af328e",
     "CoreBluetoothTransport.swift": "e76d22add690450d062d398cf0dc308892fe3753",
     "CustomWallpaperEditorView.swift": "7b7861d08758f4bf74e8aac8d761ee67f11aa0b9",
