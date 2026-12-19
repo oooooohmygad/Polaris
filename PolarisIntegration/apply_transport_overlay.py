@@ -7,7 +7,7 @@ import hashlib
 import subprocess
 from pathlib import Path
 
-PIN = "890416a520129ca06ebbc927dcc3e220a24cda89"
+PIN = "58bb7b058b066f921ed41efc9689fbf3aac8d317"
 CORE = "Sources/NinebotDashCore/"
 BLOBS = {"NinebotStreamer.swift": "69757ff5d2aa723a9836040d31fd6d2a07e044c9",
          "ZeehoPXCStreamer.swift": "cea6731962ca46584b22b724c9998c1a3551c601",
