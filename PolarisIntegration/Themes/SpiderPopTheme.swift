@@ -299,6 +299,13 @@ public func resolveSpiderPopModeTheme(
 
 // MARK: - 2. Theme Entry Point
 
+/// 全局天气预警横幅的下缘（Spec §3.4）：`topInset + max(6, h*0.18) + h`，
+/// 与上游 `WeatherAlertBanner.swift` 的版式完全一致，供主题让位计算复用。
+private func spiderPopWeatherBannerBottom(_ sp: DashScreenProfile) -> Double {
+    let h = dClamp(sp.height * 0.096, 30.0, 52.0)
+    return sp.topInset + dMax(6.0, h * 0.18) + h
+}
+
 public func drawSpiderPopTheme(
     canvas: DashCanvas,
     powerFX: PowerFXState,
@@ -347,10 +354,17 @@ public func drawSpiderPopTheme(
     drawSpiderPopGraffitiStickers(canvas: canvas, stage: stageRect, theme: modeTheme, ctx: ctx)
 
     // 4. Top-Center Ripped-Paper Status Badge (PARK / READY / MAX POWER / BOOST / REGEN)
+    // Polaris（Spec §3.4）：全局天气预警横幅由渲染器在主题之后统一绘制，
+    // 占据工作区顶部 topInset 下方约 9.6% 屏高的带内。横幅出现期间把顶中撕纸徽标与
+    // 导航卡片顶部让出这条带（与其他主题一致：顶部带归系统级提醒，主题内容让位），
+    // 避免徽标被横幅盖住、导航箭头/距离被横幅左上角压住。
+    let bannerBandBottom = spiderPopWeatherBannerBottom(sp)
+    let bannerShowing = weatherAlertBannerAlpha(s: s) > 0.01
+
     drawSpiderPopRippedBadge(
         canvas: canvas,
         cx: stageRect.minX + stageRect.width * 0.495,
-        cy: stageRect.minY + stageRect.height * 0.068,
+        cy: stageRect.minY + stageRect.height * (bannerShowing ? 0.155 : 0.068),
         label: modeTheme.badgeLabel,
         fill: modeTheme.badgeFill,
         ink: modeTheme.badgeInk,
@@ -361,9 +375,12 @@ public func drawSpiderPopTheme(
     let navMix = stage.navMixEase
     if navMix > 0.02 {
         let navPal = makeSpiderPopNavPalette(theme: modeTheme)
+        let navTop = bannerShowing
+            ? dMax(stageRect.minY + stageRect.height * 0.08, bannerBandBottom + 6.0)
+            : stageRect.minY + stageRect.height * 0.08
         let navRect = DashRect(
             x: stageRect.minX + stageRect.width * 0.024,
-            y: stageRect.minY + stageRect.height * 0.08,
+            y: navTop,
             width: stageRect.width * 0.305,
             height: stageRect.height * 0.67
         )

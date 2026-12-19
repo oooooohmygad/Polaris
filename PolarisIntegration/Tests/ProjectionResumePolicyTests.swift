@@ -8,7 +8,34 @@ struct ProjectionResumePolicyTests {
         testPersistedResumeIntentLifecycle()
         testSubnetPrefixParsing()
         testResolveDashboardIP()
+        testAutoStartSubnetAndArmingGates()
+        testCastIslandDeadStreak()
         print("POLARIS 3-scenario projection resume policy contracts passed")
+    }
+
+    private static func testAutoStartSubnetAndArmingGates() {
+        // 车机热点同 /24：允许自动续投
+        precondition(ProjectionResumePolicy.shouldAutoStartOnCurrentWiFi(localIPv4: "192.168.49.12", dashboardIP: "192.168.49.1"))
+        precondition(ProjectionResumePolicy.shouldAutoStartOnCurrentWiFi(localIPv4: "192.168.0.77", dashboardIP: "192.168.0.1"))
+        // 不同网段（家里路由器）或空 IP：禁止
+        precondition(!ProjectionResumePolicy.shouldAutoStartOnCurrentWiFi(localIPv4: "192.168.1.5", dashboardIP: "192.168.49.1"))
+        precondition(!ProjectionResumePolicy.shouldAutoStartOnCurrentWiFi(localIPv4: "10.0.0.2", dashboardIP: "192.168.49.1"))
+        precondition(!ProjectionResumePolicy.shouldAutoStartOnCurrentWiFi(localIPv4: "", dashboardIP: "192.168.49.1"))
+        precondition(!ProjectionResumePolicy.shouldAutoStartOnCurrentWiFi(localIPv4: "not-an-ip", dashboardIP: "192.168.49.1"))
+        // 用户未开启自动投屏：即使有持久化续投意图也不自动升级（问题 1）
+        precondition(!ProjectionResumePolicy.shouldArmPersistedAutoResume(autoStartOnWiFi: false, hasPersistedIntent: true))
+        precondition(!ProjectionResumePolicy.shouldArmPersistedAutoResume(autoStartOnWiFi: false, hasPersistedIntent: false))
+        precondition(ProjectionResumePolicy.shouldArmPersistedAutoResume(autoStartOnWiFi: true, hasPersistedIntent: true))
+        precondition(!ProjectionResumePolicy.shouldArmPersistedAutoResume(autoStartOnWiFi: true, hasPersistedIntent: false))
+    }
+
+    private static func testCastIslandDeadStreak() {
+        // 灵动岛存活兜底：连续 2 拍（30s）判定投屏已死才结束，短抖动不误杀（问题 4）
+        precondition(!ProjectionResumePolicy.shouldEndCastIsland(deadStreak: 0))
+        precondition(!ProjectionResumePolicy.shouldEndCastIsland(deadStreak: 1))
+        precondition(ProjectionResumePolicy.shouldEndCastIsland(deadStreak: 2))
+        precondition(ProjectionResumePolicy.shouldEndCastIsland(deadStreak: 3))
+        precondition(ProjectionResumePolicy.islandDeadStreakThreshold == 2)
     }
 
     private static func testProbeAndBackoffSchedules() {

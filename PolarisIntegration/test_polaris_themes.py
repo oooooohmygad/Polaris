@@ -33,6 +33,27 @@ class PolarisThemeOverlayTests(unittest.TestCase):
         self.assertIn('up == "P" || up == "N"', src)
         self.assertIn("case x\n", src)
 
+    def test_top_chrome_yields_to_global_weather_banner(self):
+        """SpiderPop 顶中徽标与导航卡片顶部必须在天气预警横幅出现时让出顶部带（Spec §3.4）。
+
+        横幅由渲染器在主题之后统一绘制，占 topInset 下方 clamp(H*0.096, 30, 52) 高的带；
+        主题内容若留在该带内会被横幅盖住（用户反馈：提醒把主题内容盖住、只显示几秒）。
+        """
+        src = (THEMES_DIR / "SpiderPopTheme.swift").read_text(encoding="utf-8")
+        # 1) 必须按上游同一版式公式算出横幅下缘，不能写死比例
+        self.assertIn("private func spiderPopWeatherBannerBottom(_ sp: DashScreenProfile)", src)
+        self.assertIn("let h = dClamp(sp.height * 0.096, 30.0, 52.0)", src)
+        self.assertIn("return sp.topInset + dMax(6.0, h * 0.18) + h", src)
+        # 2) 横幅可见期由上游统一 alpha 判定，主题不得自行再画第二条下雨提示
+        self.assertIn("weatherAlertBannerAlpha(s: s) > 0.01", src)
+        self.assertNotIn("drawWeatherAlertBanner(", src)
+        # 3) 徽标与导航卡片顶部都要被推开到横幅带之外
+        self.assertIn("stageRect.height * (bannerShowing ? 0.155 : 0.068)", src)
+        self.assertIn(
+            "dMax(stageRect.minY + stageRect.height * 0.08, bannerBandBottom + 6.0)",
+            src,
+        )
+
     def test_overlay_applies_cleanly_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
