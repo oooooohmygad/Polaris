@@ -3,6 +3,15 @@ import Foundation
 import UIKit
 
 #if !WIDGET_EXTENSION
+private final class ChargeAudioPlayingBox: @unchecked Sendable {
+    static let shared = ChargeAudioPlayingBox()
+    private let lock = NSLock()
+    private var playing = false
+
+    func get() -> Bool { lock.withLock { playing } }
+    func set(_ value: Bool) { lock.withLock { playing = value } }
+}
+
 /// 充电灵动岛后台保活：仅在「车辆充电中（未满 100%）」期间激活极低幅无声音频（mixWithOthers）
 /// + 系统后台任务双保险，防止锁屏/切后台后被 iOS 挂起，使锁屏与灵动岛持续实时刷新至 100%。
 ///
@@ -29,16 +38,13 @@ final class PolarisChargeBackgroundKeepAlive {
         }
     }
 
-    private static let playingLock = NSLock()
-    private static var _playingAudioFlag = false
-
     /// 线程安全只读快照（供跨模块 AudioSessionCoordinator 查询，绝不阻塞主线程）
     nonisolated static var isAudioKeepAlivePlaying: Bool {
-        playingLock.withLock { _playingAudioFlag }
+        ChargeAudioPlayingBox.shared.get()
     }
 
     private static func setPlayingAudioFlag(_ value: Bool) {
-        playingLock.withLock { _playingAudioFlag = value }
+        ChargeAudioPlayingBox.shared.set(value)
     }
 
     private(set) var isActive = false
