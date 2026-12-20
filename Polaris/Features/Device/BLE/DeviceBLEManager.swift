@@ -286,7 +286,11 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     }
 
     func connectedDevice(for kind: DeviceKind) -> BLEDevice? {
-        connectedDevices[kind]
+        if let published = connectedDevices[kind] { return published }
+        if let session = sessionByKind[kind], session.connectionState == .connected {
+            return session.device
+        }
+        return nil
     }
 
     func connectionState(for kind: DeviceKind) -> ConnectionState {
@@ -560,9 +564,27 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         }
     }
 
-    /// App 切回前台时调用：确保所有「连接记忆」设备保持靠近守候，并按需触发一次静默短扫兜底
+    /// App 切回前台时调用：确保所有「连接记忆」设备保持靠近守候（默认依赖系统原生 pending connect，
+    /// 不盲目启动无过滤全信道 BLE 扫描以免干扰蓝牙耳机音频），同时体检已连接的 BMS 会话健康。
     func handleAppBecameActive() {
-        syncProximityAutoReconnect(triggerForegroundFallbackScan: true)
+        syncProximityAutoReconnect(triggerForegroundFallbackScan: false)
+        verifyBMSHealthOnForeground()
+    }
+
+    /// 回到前台时检查已连接 BMS 的底层状态：外设已掉线则立即转入重连；通知被系统静默关掉则自动重订。
+    private func verifyBMSHealthOnForeground() {
+        guard let session = sessionByKind[.bms], session.connectionState == .connected else { return }
+        if session.peripheral.state != .connected {
+            log("回前台发现保护板底层已断开（state=\(session.peripheral.state.rawValue)），触发自动重连")
+            Task { @MainActor [weak self] in
+                await self?.recoverBMSConnection()
+            }
+            return
+        }
+        if let active = session.activeNotify, !active.isNotifying {
+            log("回前台发现保护板通知订阅已关闭，自动重新订阅 \(Self.shortUUIDKey(active.uuid))")
+            session.peripheral.setNotifyValue(true, for: active)
+        }
     }
 
     /// 已保存的连接记忆（设备设置页用）：kind → (id, name)
@@ -735,7 +757,12 @@ final class DeviceBLEManager: NSObject, ObservableObject {
 
         if desired.isEmpty {
             stopSilentFallbackScan()
-        } else if triggerForegroundFallbackScan || missingHandle {
+        } else if missingHandle {
+            // 仅在系统清缓存导致 retrievePeripherals 拿不到外设句柄时才补一次短扫兜底；
+            // 已拿到句柄的设备由 CoreBluetooth 原生 pending connect 静默守候，避免抢占蓝牙音频射频。
+            scheduleSilentForegroundFallbackScan()
+        } else if triggerForegroundFallbackScan {
+            // 仅设备页手动打开/显式触发时做低频短扫兜底（120s 节流）
             scheduleSilentForegroundFallbackScan()
         }
     }
@@ -801,11 +828,22 @@ final class DeviceBLEManager: NSObject, ObservableObject {
                 self.log("靠近自动回连\(kind.shortTitle)成功：\(device.displayName)")
             } catch {
                 self.log("靠近自动回连\(kind.shortTitle)握手失败：\(error.localizedDescription)")
+                // 若底层外设已被系统连上但握手失败，必须主动 cancel 掉僵尸连接并释放归属，
+                // 否则 2 秒后 syncProximityAutoReconnect 看到 peripheral.state == .connected 会陷入死循环。
+                if self.sessionByKind[kind]?.connectionState != .connected,
+                   peripheral.state != .disconnected {
+                    self.central?.cancelPeripheralConnection(peripheral)
+                }
+                #if POLARIS_FULL_RUNTIME
+                if self.sessionByKind[kind]?.connectionState != .connected {
+                    InstrumentPeripheralOwnership.shared.release(device.id, owner: InstrumentPeripheralOwnership.hostOwner)
+                }
+                #endif
                 if device.bmsBrand == .huangjin {
                     self.huangjinWatchHalted.insert(device.id)
                     self.log("黄金锂电首读未确认，已暂停本次靠近守候（保留记忆）")
                 } else if Self.autoReconnectEnabled, !self.manuallyPausedKinds.contains(kind) {
-                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
                     guard !Task.isCancelled else { return }
                     self.syncProximityAutoReconnect(triggerForegroundFallbackScan: false)
                 }
@@ -813,14 +851,14 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         }
     }
 
-    /// 回前台 4 秒后若仍有记忆设备未连上，做一次 5 秒静默短扫兜底（防系统清缓存或地址变更）
+    /// 必要时（句柄缺失或进入设备页）做一次 3 秒静默短扫兜底（120 秒节流，避免频繁扫描干扰蓝牙耳机音频）
     private func scheduleSilentForegroundFallbackScan() {
         guard UIApplication.shared.applicationState == .active else { return }
         guard !isScanning, !isSilentReconnectScan else { return }
         #if canImport(NinebotDashCore)
         guard !suniuScanning else { return }
         #endif
-        guard Date().timeIntervalSince(lastSilentFallbackAt) >= 15 else { return }
+        guard Date().timeIntervalSince(lastSilentFallbackAt) >= 120 else { return }
 
         silentScanDelayWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
@@ -837,12 +875,12 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             self.lastSilentFallbackAt = Date()
             self.isSilentReconnectScan = true
             self.central.scanForPeripherals(withServices: nil, options: nil)
-            self.log("前台静默短扫兜底（5s）以匹配连接记忆设备")
+            self.log("前台静默短扫兜底（3s）以匹配连接记忆设备")
             let stopWork = DispatchWorkItem { [weak self] in
                 self?.stopSilentFallbackScan()
             }
             self.silentScanTimeoutWork = stopWork
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: stopWork)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: stopWork)
         }
         silentScanDelayWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
@@ -912,6 +950,7 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         #if canImport(NinebotDashCore)
         stopSuniuScan()
         #endif
+        stopSilentFallbackScan()
         if central?.state == .poweredOn { central?.stopScan() }
         isScanning = false
         scanTimeout?.cancel()
@@ -1036,9 +1075,17 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             // 否则 didDisconnect 会把它送进 scheduleReconnect 的
             // 2 次 × 1 秒重连循环（启动回连失败时表现为后台反复连蓝牙）
             session.autoReconnect = false
+            let wasConnected = session.peripheral.state == .connected
             if session.peripheral.state != .disconnected {
                 self.central.cancelPeripheralConnection(session.peripheral)
             }
+            // CoreBluetooth 对处于 .connecting 的外设调用 cancelPeripheralConnection 不会触发
+            // didDisconnectPeripheral / didFailToConnect，必须在此显式释放归属，否则后续自动回连永久卡死。
+            #if POLARIS_FULL_RUNTIME
+            if !wasConnected {
+                InstrumentPeripheralOwnership.shared.release(session.device.id, owner: InstrumentPeripheralOwnership.hostOwner)
+            }
+            #endif
         }
         session.connectTimeout = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + (device.bmsBrand == .huangjin ? 15 : 10), execute: timer)
@@ -1054,6 +1101,12 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             }
         } catch {
             session.connectionState = .disconnected
+            if session.peripheral.state != .disconnected {
+                central.cancelPeripheralConnection(session.peripheral)
+            }
+            #if POLARIS_FULL_RUNTIME
+            InstrumentPeripheralOwnership.shared.release(device.id, owner: InstrumentPeripheralOwnership.hostOwner)
+            #endif
             publishState()
             throw error
         }
@@ -1119,9 +1172,17 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         if session.device.bmsBrand == .huangjin { clearHuangjinHandshake(session) }
         failPendingWrites(session)
         let kind = session.device.kind
+        let wasConnected = session.peripheral.state == .connected
         if session.peripheral.state != .disconnected {
             central?.cancelPeripheralConnection(session.peripheral)
         }
+        #if POLARIS_FULL_RUNTIME
+        // CoreBluetooth 仅对已 .connected 的外设调用 cancelPeripheralConnection 才会触发 didDisconnectPeripheral；
+        // 对 .disconnected / .connecting / .disconnecting 必须立即释放归属，避免后续自动回连被永久拦死。
+        if !wasConnected {
+            InstrumentPeripheralOwnership.shared.release(session.device.id, owner: InstrumentPeripheralOwnership.hostOwner)
+        }
+        #endif
         sessionsByID.removeValue(forKey: session.device.id)
         if sessionByKind[kind] === session {
             sessionByKind.removeValue(forKey: kind)
@@ -1215,7 +1276,12 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         guard let notify = candidate, canNotify(notify),
               !isHuangjin || activeWriteCharacteristic(session) != nil else {
             if isHuangjin { failHuangjinHandshake(session, DeviceBLEError.characteristicMissing) }
-            else { failConnect(session, DeviceBLEError.characteristicMissing) }
+            else {
+                failConnect(session, DeviceBLEError.characteristicMissing)
+                if session.peripheral.state != .disconnected {
+                    central?.cancelPeripheralConnection(session.peripheral)
+                }
+            }
             log("特征不匹配：需要可通知的特征（优先 \(preferredNotify)）")
             return
         }
@@ -1235,7 +1301,12 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             let cont = session.notifyContinuation
             session.notifyContinuation = nil
             session.notifyTimeout = nil
-            if session.connectContinuation != nil { self.failConnect(session, DeviceBLEError.timeout) }
+            if session.connectContinuation != nil {
+                self.failConnect(session, DeviceBLEError.timeout)
+                if session.peripheral.state != .disconnected {
+                    self.central?.cancelPeripheralConnection(session.peripheral)
+                }
+            }
             cont?.resume(throwing: DeviceBLEError.timeout)
         }
         session.notifyTimeout = timer
@@ -1568,11 +1639,14 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             throw DeviceBLEError.notConnected
         }
         guard session.device.bmsBrand != .huangjin else { throw DeviceBLEError.characteristicMissing }
-        if let old = session.activeNotify, old.uuid.uuidString.uppercased() != channel.notifyID {
-            session.peripheral.setNotifyValue(false, for: old)
-        }
-        guard let notify = session.characteristics[channel.notifyID] else {
+        // 必须先校验目标通道存在且可通知，再去退订旧通道；
+        // 否则尝试不存在的备通道（FFF4/FFF6）时会先把 FFE1 退订掉，导致保护板永久断流。
+        guard let notify = session.characteristics[channel.notifyID],
+              notify.properties.contains(.notify) || notify.properties.contains(.indicate) else {
             throw DeviceBLEError.characteristicMissing
+        }
+        if let old = session.activeNotify, Self.shortUUIDKey(old.uuid) != channel.notifyID {
+            session.peripheral.setNotifyValue(false, for: old)
         }
         bmsChannel = channel
         session.activeNotify = notify
@@ -1589,6 +1663,42 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             session.peripheral.setNotifyValue(true, for: notify)
         }
         log("切换到 \(channel.title)")
+    }
+
+    /// 保护板软恢复：不拆蓝牙连接，重新打开当前特征的 CCCD 通知订阅（应对保护板 MCU 复位/通知静默失效）。
+    @MainActor
+    func resubscribeBMSNotify() {
+        guard let session = sessionByKind[.bms],
+              session.connectionState == .connected,
+              session.peripheral.state == .connected,
+              let notify = session.activeNotify else { return }
+        log("保护板静默自愈：重新订阅通知 \(Self.shortUUIDKey(notify.uuid))")
+        session.peripheral.setNotifyValue(true, for: notify)
+    }
+
+    /// 保护板硬恢复：保留连接记忆且不置手动暂停，优雅断开当前僵死链路并在 1.2 秒后自动重建连接；
+    /// 若保护板此时已离车/休眠，自动转入 CoreBluetooth 原生靠近守候。
+    @MainActor
+    func recoverBMSConnection() async {
+        guard let device = sessionByKind[.bms]?.device ?? connectedDevices[.bms] ?? savedAutoReconnectDevices()[.bms] else {
+            return
+        }
+        guard !manuallyPausedKinds.contains(.bms) else { return }
+        log("保护板读取中断自愈：断开僵死连接并自动重连 \(device.displayName)")
+        if let existing = sessionByKind[.bms] {
+            disconnectSession(existing, keepArchive: true, announce: false)
+        }
+        huangjinWatchHalted.remove(device.id)
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        guard !Task.isCancelled, !manuallyPausedKinds.contains(.bms) else { return }
+        guard connectionState(for: .bms) != .connected else { return }
+        do {
+            try await connectCore(device, enableReconnect: true)
+            log("保护板自愈重连成功：\(device.displayName)")
+        } catch {
+            log("保护板自愈重连未命中（\(error.localizedDescription)），已转入靠近守候")
+            syncProximityAutoReconnect(triggerForegroundFallbackScan: false)
+        }
     }
 
     // MARK: - 写入
@@ -1641,6 +1751,12 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     }
 
     private func writeNextChunk(_ session: Session, _ item: PendingWrite) {
+        if item.type == .withoutResponse, !session.peripheral.canSendWriteWithoutResponse {
+            // CoreBluetooth 发送缓冲已满或链路拥塞：显式返回超时错误给上层看门狗计数，
+            // 避免静默吞掉写入失败导致保护板看起来「已连接但永远无回包」。
+            finishWrite(session, item, DeviceBLEError.timeout)
+            return
+        }
         var maxLength = max(20, min(512, session.peripheral.maximumWriteValueLength(for: item.type) - 3))
         if let cap = item.maxChunkBytes, cap > 0 { maxLength = min(maxLength, cap) }
         let end = min(item.offset + maxLength, item.data.count)
@@ -1988,9 +2104,9 @@ extension DeviceBLEManager: CBCentralManagerDelegate {
         #endif
         guard let session = session(for: peripheral) else { return }
         let wasConnected = session.connectionState == .connected
+        failPendingWrites(session)
         if session.device.bmsBrand == .huangjin {
             clearHuangjinHandshake(session)
-            failPendingWrites(session)
             if !wasConnected { session.autoReconnect = false }
         }
         session.connectionState = .disconnected
@@ -2115,19 +2231,39 @@ extension DeviceBLEManager: CBPeripheralDelegate {
             return
         }
         guard let active = session.activeNotify, characteristic.uuid == active.uuid else { return }
-        session.notifyTimeout?.cancel()
-        session.notifyTimeout = nil
-        let continuation = session.notifyContinuation
-        session.notifyContinuation = nil
         if let error {
+            session.notifyTimeout?.cancel()
+            session.notifyTimeout = nil
+            let continuation = session.notifyContinuation
+            session.notifyContinuation = nil
             setLastError(error.localizedDescription)
-            if session.connectContinuation != nil { failConnect(session, error) }
+            if session.connectContinuation != nil {
+                failConnect(session, error)
+                if session.peripheral.state != .disconnected {
+                    central?.cancelPeripheralConnection(session.peripheral)
+                }
+            }
             continuation?.resume(throwing: error)
             return
         }
         // 订阅结果显式落日志：ACK 写入但收不到通知时，先看这行
         log("\(session.device.kind.shortTitle) 订阅\(characteristic.isNotifying ? "成功" : "已关闭") \(Self.shortUUIDKey(characteristic.uuid))")
-        if characteristic.isNotifying, session.connectContinuation != nil {
+        // 忽略退订旧通道遗留的 isNotifying == false 回调，避免提前唤醒等待新订阅的 continuation
+        if !characteristic.isNotifying {
+            if session.connectionState == .connected,
+               session.device.kind == .bms,
+               session.peripheral.state == .connected,
+               session.notifyContinuation == nil {
+                log("保护板运行中通知意外关闭，自动重新订阅 \(Self.shortUUIDKey(characteristic.uuid))")
+                session.peripheral.setNotifyValue(true, for: active)
+            }
+            return
+        }
+        session.notifyTimeout?.cancel()
+        session.notifyTimeout = nil
+        let continuation = session.notifyContinuation
+        session.notifyContinuation = nil
+        if session.connectContinuation != nil {
             session.connectionState = .connected
             let cont = session.connectContinuation
             session.connectContinuation = nil

@@ -63,20 +63,21 @@ final class JikongProtocol {
 
     /// 喂入通知分片；解析出完整一帧时返回 `BMSRealtime`。
     func onNotify(_ chunk: Data) -> BMSRealtime? {
+        guard !chunk.isEmpty else { return nil }
+        buffer.append(contentsOf: chunk)
+        if buffer.count > capacity { buffer.removeFirst(buffer.count - capacity) }
+
         var latest: BMSRealtime?
-        for byte in chunk {
-            buffer.append(UInt8(byte))
-            if buffer.count > capacity { buffer.removeFirst(buffer.count - capacity) }
-            guard buffer.count >= 4 else { continue }
+        while buffer.count >= 4 {
             let isResponse = buffer[0] == 0x55 && buffer[1] == 0xAA && buffer[2] == 0xEB && buffer[3] == 0x90
             let isCommand = buffer[0] == 0xAA && buffer[1] == 0x55 && buffer[2] == 0x90 && buffer[3] == 0xEB
             guard isResponse || isCommand else {
                 buffer.removeFirst()
                 continue
             }
-            guard buffer.count >= 5 else { continue }
+            guard buffer.count >= 5 else { break }
             let length = isCommand ? 20 : 300
-            guard buffer.count >= length else { continue }
+            guard buffer.count >= length else { break }
             let sum = buffer.prefix(length - 1).reduce(0) { $0 + Int($1) } & 0xFF
             guard sum == Int(buffer[length - 1]) else {
                 buffer.removeFirst()

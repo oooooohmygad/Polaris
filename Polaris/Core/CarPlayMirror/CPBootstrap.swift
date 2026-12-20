@@ -263,8 +263,8 @@ final class CPBootstrap {
         guard !target.isEmpty else {
             throw CPError.malformed("本机地址为空，暂不发 CarPlay 会话（等 Wi-Fi 地址恢复）")
         }
-        guard let preset = CPWiFiDefaults.validated(), !preset.password.isEmpty else {
-            throw CPError.malformed(CPWiFiDefaults.validationError() ?? "未保存当前 Wi-Fi 密码")
+        guard let preset = CPWiFiDefaults.validated() else {
+            throw CPError.malformed(CPWiFiDefaults.validationError() ?? "未保存当前 Wi-Fi 预设")
         }
         let channel: UInt8 = (1...196).contains(Int(preset.channel)) ? preset.channel : 36
         let wifi = CPIAP2.WiFiInfo(ssid: preset.ssid, password: preset.password, channel: channel)

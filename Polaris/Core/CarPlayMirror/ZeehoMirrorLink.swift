@@ -481,7 +481,12 @@ final class ZeehoMirrorLink {
             }
             semaphore.signal()
         }
-        semaphore.wait()
+        // 半开 TCP 套接字发送缓冲满时必须限时退出，防止喂帧线程永久卡死
+        if semaphore.wait(timeout: .now() + 5.0) == .timedOut {
+            let err = CPError.timeout("视频通道写入超时")
+            fail(err)
+            throw err
+        }
         switch box.value! {
         case .success: break
         case .failure(let error): throw error

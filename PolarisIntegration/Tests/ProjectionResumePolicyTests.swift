@@ -105,11 +105,17 @@ struct ProjectionResumePolicyTests {
         precondition(!ProjectionResumePolicy.shouldProbeAfterSilence(secondsSinceLastFrame: 20.0, sentAnyFrame: false))
         precondition(ProjectionResumePolicy.shouldProbeAfterSilence(secondsSinceLastFrame: 25.0, sentAnyFrame: false))
 
-        // 本机 CarPlay 静默：出过画面且 10s 无帧才判定失效
+        // 本机 CarPlay 静默：出过画面且 10s 无帧先发关键帧探测，探测后再静默 6s 仍无帧才判定失效（防静态画面误杀）
         precondition(!ProjectionResumePolicy.shouldRestartCarPlay(secondsSinceLastFrame: nil, hasVideo: true))
         precondition(!ProjectionResumePolicy.shouldRestartCarPlay(secondsSinceLastFrame: 30.0, hasVideo: false))
         precondition(!ProjectionResumePolicy.shouldRestartCarPlay(secondsSinceLastFrame: 9.9, hasVideo: true))
         precondition(ProjectionResumePolicy.shouldRestartCarPlay(secondsSinceLastFrame: 10.0, hasVideo: true))
+        precondition(!ProjectionResumePolicy.shouldProbeCarPlayKeyFrame(secondsSinceLastFrame: 9.9, hasVideo: true, alreadyProbed: false))
+        precondition(ProjectionResumePolicy.shouldProbeCarPlayKeyFrame(secondsSinceLastFrame: 10.0, hasVideo: true, alreadyProbed: false))
+        precondition(!ProjectionResumePolicy.shouldProbeCarPlayKeyFrame(secondsSinceLastFrame: 12.0, hasVideo: true, alreadyProbed: true))
+        precondition(!ProjectionResumePolicy.shouldRestartCarPlayAfterProbe(secondsSinceLastFrame: 15.0, secondsSinceProbe: 5.9, hasVideo: true))
+        precondition(ProjectionResumePolicy.shouldRestartCarPlayAfterProbe(secondsSinceLastFrame: 16.0, secondsSinceProbe: 6.0, hasVideo: true))
+        precondition(!ProjectionResumePolicy.shouldRestartCarPlayAfterProbe(secondsSinceLastFrame: 20.0, secondsSinceProbe: 8.0, hasVideo: false))
     }
 
     private static func testPersistedResumeIntentLifecycle() {
@@ -139,10 +145,18 @@ struct ProjectionResumePolicyTests {
         // 超过 24 小时自动过期，防隔很久在别处同网段误触发
         precondition(ProjectionResumePolicy.loadIntent(for: .nativeDashboard, now: t0 + 24 * 3600 + 1, defaults: ud) == nil)
 
-        // 手动停止立即清除
-        ProjectionResumePolicy.saveIntent(mode: .carPlay, subnet: "", dashboardIP: "192.168.43.1", now: t0, defaults: ud)
+        // 手动停止立即清除；同时验证 castToZeeho 与车机热点 SSID 持久化往返
+        ProjectionResumePolicy.saveIntent(
+            mode: .carPlay,
+            subnet: "",
+            dashboardIP: "192.168.43.1",
+            castToZeeho: true,
+            ssid: "ZEEHO-DASH",
+            now: t0,
+            defaults: ud
+        )
         let cp = ProjectionResumePolicy.loadIntent(for: .carPlay, now: t0 + 10, defaults: ud)
-        precondition(cp?.subnet == "192.168.43.")
+        precondition(cp?.subnet == "192.168.43." && cp?.castToZeeho == true && cp?.ssid == "ZEEHO-DASH")
         ProjectionResumePolicy.clearIntent(onlyIfMode: .carPlay, defaults: ud)
         precondition(ProjectionResumePolicy.loadIntent(for: .carPlay, now: t0 + 10, defaults: ud) == nil)
     }

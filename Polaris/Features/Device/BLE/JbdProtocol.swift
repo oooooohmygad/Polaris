@@ -18,6 +18,9 @@ final class JbdProtocol {
     private var cellsRequested = false
     private var modelRequested = false
     private var nextCommand: UInt8 = 0x03
+    /// 缓存最近一帧 0x03 总览与 0x04 单体，避免 0x03/0x04 交替回包时互相冲成 0V / 0%
+    private var lastBasic: BMSRealtime?
+    private var lastCells: [Double] = []
 
     private var buffer: [UInt8] = []
     private let capacity = 1024
@@ -32,6 +35,8 @@ final class JbdProtocol {
         cellsRequested = false
         modelRequested = false
         nextCommand = 0x03
+        lastBasic = nil
+        lastCells = []
         model = ""
         buffer.removeAll(keepingCapacity: true)
     }
@@ -196,17 +201,27 @@ final class JbdProtocol {
         rt.protectNames = protectNames
         let firmware = "\(Int(data[18]) >> 4).\(Int(data[18]) & 0x0F)"
         rt.batteryTypeLabel = "固件 \(firmware)"
+        applyCells(lastCells, to: &rt)
+        lastBasic = rt
         return rt
     }
 
     private func decodeCells(_ data: [UInt8]) -> BMSRealtime? {
         guard !data.isEmpty, data.count <= 64, data.count % 2 == 0 else { return nil }
-        var rt = BMSRealtime()
-        rt.brand = .jbd
         let cells = (0..<data.count / 2).map { index -> Double in
             let raw = Int(u16(data, index * 2))
             return (raw != 0 && raw != 0xFFFF) ? Double(raw) / 1000.0 : 0
         }
+        lastCells = cells
+        // 将单体电压合并进最近一次 0x03 总览（若尚无 0x03 总览则暂不发出 0V/0% 空壳帧）
+        guard var rt = lastBasic else { return nil }
+        applyCells(cells, to: &rt)
+        lastBasic = rt
+        return rt
+    }
+
+    private func applyCells(_ cells: [Double], to rt: inout BMSRealtime) {
+        guard !cells.isEmpty else { return }
         rt.cellVoltages = cells
         let valid = cells.filter { $0 > 0 }
         if let hi = valid.max(), let lo = valid.min(), !valid.isEmpty {
@@ -215,7 +230,6 @@ final class JbdProtocol {
             rt.voltageDiff = hi - lo
             rt.averageCell = valid.reduce(0, +) / Double(valid.count)
         }
-        return rt
     }
 
     private func u16(_ data: [UInt8], _ index: Int) -> UInt16 {
