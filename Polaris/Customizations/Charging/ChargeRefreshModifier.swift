@@ -61,7 +61,11 @@ struct PolarisChargeRefreshModifier: ViewModifier {
                         keepBackgroundCharging = needsBackground
                     }
                     PolarisChargeBackgroundKeepAlive.shared.setChargingActive(needsBackground)
-                    if needsBackground || isForeground {
+                    // 只有本轮确实提交了新的云端电池读数才续 staleDate；
+                    // 否则让 sync 写入的 3/5 分钟宽限自然过期翻「待刷新」。
+                    // 过去这里无条件续命（30/45 分钟），把「没在更新」冻成「充电中 64%」。
+                    if (needsBackground || isForeground),
+                       Date().timeIntervalSince(model.lastChargeCommittedAt ?? .distantPast) < 45 {
                         PolarisChargeLiveActivityController.refreshStale()
                     }
 

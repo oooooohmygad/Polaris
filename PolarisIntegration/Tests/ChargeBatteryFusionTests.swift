@@ -32,8 +32,11 @@ struct ChargeBatteryFusionTests {
         precondition(zero.level == 0 && zero.levelKnown)
         let stopped = PolarisChargeBatteryFusion.observed(live: parse(["soc": 37, "chargeState": 0]), skeleton: old)!
         precondition(PolarisChargeBatteryFusion.activitySample(stopped)?.isLiveCharging == false)
+        // 充电中缺 soc/current/power 也**必须**返回样本（sync 内部回退到上一次 soc）：
+        // 过去这里返回 nil，把 sync 门控永久挡死，灵动岛冻结在最后一次成功值（真机 64% 冻结）。
         let noSOC = parse(["chargeState": 1, "voltage": 72.0]).first
-        precondition(PolarisChargeBatteryFusion.activitySample(noSOC) == nil)
+        precondition(PolarisChargeBatteryFusion.activitySample(noSOC)?.isLiveCharging == true)
+        precondition(PolarisChargeBatteryFusion.activitySample(noSOC)?.levelKnown == false)
         let chargingWatts = parse(["soc": 40, "chargeState": 1, "power": 120.0]).first
         precondition(PolarisChargeBatteryFusion.activitySample(chargingWatts)?.level == 40)
         let unknown = parse(["soc": 37, "voltage": 72.0]).first
