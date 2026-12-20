@@ -29,8 +29,22 @@ enum ProjectionResumePolicy {
     static let oldSessionCooldownSec: TimeInterval = 11.0
     /// 离车短保活宽限期（秒）：90s 内走回来不掏手机直接自动续投；超过 90s 停保活省电并靠持久化续投
     static let awayKeepAliveGraceSec: TimeInterval = 90.0
+    /// 处于投屏状态（有新鲜续投意图）且手机已离开车机网段时的放宽窗口（秒）。
+    /// 「车机关机 → 手机掉出热点 → 车机再开机」是用户的核心场景，间隔常超过 90s；
+    /// 若 90s 就停保活，进程被 iOS 挂起，车机开机时没有任何代码在跑 → 不重连。
+    /// 这里放宽到 15 分钟（约 0.3% 电量）覆盖该场景，超过窗口再按省电规则释放。
+    static let awayKeepAliveWithIntentSec: TimeInterval = 15.0 * 60.0
     /// 收到对端断开（peerExited / dashboardExit）后等待 3s 再轻探 10930，精准区分「车机关机」与「按 Back 退主页」
     static let peerExitVerifyDelaySec: TimeInterval = 3.0
+    /// 车机输出静默判定（秒）：车机是「纯拉帧」端，正常投屏时持续请求帧。
+    /// 断电后 TCP 常是半开状态（不发 FIN），此时唯一的跨协议死信号就是「不再拉帧」；
+    /// 静默超过该值即去轻探 10930 复核，端口也不通才判定车机已关机/失联。
+    static let dashboardSilenceSec: TimeInterval = 12.0
+    /// 车机链路刚拉起、首帧尚未送达前的宽限（秒）：解码/协商慢时不误判车机关机。
+    static let dashboardFirstFrameGraceSec: TimeInterval = 25.0
+    /// 本机 CarPlay 出帧静默判定（秒）：同机 CarPlay 正常时持续出帧，
+    /// 长时间无帧说明本地会话已失效（回连地址失效/会话被系统收回），需要重新拉起。
+    static let carPlaySilenceSec: TimeInterval = 10.0
     /// 持久化投屏意图有效期（24 小时）：意图由「手动开始投屏」锚定、「手动停止」清除，
     /// 覆盖「今天投过、明早靠近车机还要接着投」的常用场景；超过 24h 视为放弃，避免隔久误触发
     static let intentMaxAgeSec: TimeInterval = 24.0 * 3600.0
@@ -62,15 +76,44 @@ enum ProjectionResumePolicy {
     static func shouldReleaseKeepAlive(
         awayElapsedSec: TimeInterval?,
         portDownElapsedSec: TimeInterval?,
-        isAppActive: Bool
+        isAppActive: Bool,
+        onDashboardSubnet: Bool = false,
+        hasResumeIntent: Bool = false
     ) -> Bool {
-        if let away = awayElapsedSec, away >= awayKeepAliveGraceSec {
+        // 手机仍在车机 /24 网段 = 人还在车旁，只是车机关机了：必须继续守候、保持保活。
+        // 过去这里在后台 90s 就释放保活，进程随即被 iOS 挂起，车机再开机时没有任何代码在跑，
+        // 于是「关机→开机」永远不重连（真机反馈的核心现象）。
+        if onDashboardSubnet {
+            return false
+        }
+        let grace = hasResumeIntent
+            ? max(awayKeepAliveGraceSec, awayKeepAliveWithIntentSec)
+            : awayKeepAliveGraceSec
+        if let away = awayElapsedSec, away >= grace {
             return true
         }
-        if !isAppActive, let down = portDownElapsedSec, down >= awayKeepAliveGraceSec {
+        if !isAppActive, let down = portDownElapsedSec, down >= grace {
             return true
         }
         return false
+    }
+
+    /// 车机输出是否已静默到需要复核（帧时间戳为 nil 表示本次链路还没送过帧，交给首帧宽限判断）。
+    static func shouldProbeAfterSilence(
+        secondsSinceLastFrame: TimeInterval?,
+        sentAnyFrame: Bool
+    ) -> Bool {
+        guard let silence = secondsSinceLastFrame else { return false }
+        return silence >= (sentAnyFrame ? dashboardSilenceSec : dashboardFirstFrameGraceSec)
+    }
+
+    /// 本机 CarPlay 是否已静默到需要重新拉起会话。
+    static func shouldRestartCarPlay(
+        secondsSinceLastFrame: TimeInterval?,
+        hasVideo: Bool
+    ) -> Bool {
+        guard hasVideo, let silence = secondsSinceLastFrame else { return false }
+        return silence >= carPlaySilenceSec
     }
 
     /// 提取 IPv4 的 /24 网段前缀（如 `"192.168.0."`），非合法点分 IPv4 返回空串

@@ -5,6 +5,7 @@ struct ProjectionResumePolicyTests {
     static func main() {
         testProbeAndBackoffSchedules()
         testKeepAliveGraceWindowRules()
+        testSilenceDetectionRules()
         testPersistedResumeIntentLifecycle()
         testSubnetPrefixParsing()
         testResolveDashboardIP()
@@ -69,10 +70,46 @@ struct ProjectionResumePolicyTests {
         precondition(ProjectionResumePolicy.shouldReleaseKeepAlive(awayElapsedSec: 90.0, portDownElapsedSec: nil, isAppActive: false))
         precondition(ProjectionResumePolicy.shouldReleaseKeepAlive(awayElapsedSec: 120.0, portDownElapsedSec: nil, isAppActive: true))
 
-        // 场景 1（人未离车、车机关机）：前台持续守候不释放保活；后台车机关机超过 90s 才释放省电
+        // 场景 1（人未离车、车机关机）：手机仍在车机 /24 网段 → 无论前后台都不释放保活，
+        // 保持守候车机开机。过去后台 90s 就释放，进程被挂起后车机再开机没有任何代码在跑 → 永不重连。
         precondition(!ProjectionResumePolicy.shouldReleaseKeepAlive(awayElapsedSec: nil, portDownElapsedSec: 300.0, isAppActive: true))
         precondition(!ProjectionResumePolicy.shouldReleaseKeepAlive(awayElapsedSec: nil, portDownElapsedSec: 89.0, isAppActive: false))
-        precondition(ProjectionResumePolicy.shouldReleaseKeepAlive(awayElapsedSec: nil, portDownElapsedSec: 90.0, isAppActive: false))
+        precondition(!ProjectionResumePolicy.shouldReleaseKeepAlive(
+            awayElapsedSec: nil, portDownElapsedSec: 600.0, isAppActive: false, onDashboardSubnet: true))
+        precondition(!ProjectionResumePolicy.shouldReleaseKeepAlive(
+            awayElapsedSec: 900.0, portDownElapsedSec: nil, isAppActive: false, onDashboardSubnet: true))
+        // 人已离开车机网段（onDashboardSubnet=false）才允许按原规则释放省电
+        precondition(ProjectionResumePolicy.shouldReleaseKeepAlive(
+            awayElapsedSec: nil, portDownElapsedSec: 90.0, isAppActive: false, onDashboardSubnet: false))
+        // 处于投屏状态（有新鲜续投意图）且手机离开车机网段：宽限放宽到 15 分钟，
+        // 覆盖「车机关机 → 掉出热点 → 再开机」的常见间隔，进程存活才能自动重连
+        precondition(!ProjectionResumePolicy.shouldReleaseKeepAlive(
+            awayElapsedSec: 300.0, portDownElapsedSec: nil, isAppActive: false,
+            onDashboardSubnet: false, hasResumeIntent: true))
+        precondition(ProjectionResumePolicy.shouldReleaseKeepAlive(
+            awayElapsedSec: ProjectionResumePolicy.awayKeepAliveWithIntentSec + 1, portDownElapsedSec: nil,
+            isAppActive: false, onDashboardSubnet: false, hasResumeIntent: true))
+        // 没有投屏意图：仍按 90s 快速省电
+        precondition(ProjectionResumePolicy.shouldReleaseKeepAlive(
+            awayElapsedSec: 120.0, portDownElapsedSec: nil, isAppActive: true,
+            onDashboardSubnet: false, hasResumeIntent: false))
+    }
+
+    /// 车机关机识别：车机是纯拉帧端，断电后不再请求帧 = 唯一跨协议死信号；
+    /// 本机 CarPlay 静默则说明本地会话失效，需要重新拉起。
+    private static func testSilenceDetectionRules() {
+        // 车机输出静默：投过帧后 12s 判静默；从未送过帧时给 25s 首帧宽限
+        precondition(!ProjectionResumePolicy.shouldProbeAfterSilence(secondsSinceLastFrame: nil, sentAnyFrame: false))
+        precondition(!ProjectionResumePolicy.shouldProbeAfterSilence(secondsSinceLastFrame: 11.9, sentAnyFrame: true))
+        precondition(ProjectionResumePolicy.shouldProbeAfterSilence(secondsSinceLastFrame: 12.0, sentAnyFrame: true))
+        precondition(!ProjectionResumePolicy.shouldProbeAfterSilence(secondsSinceLastFrame: 20.0, sentAnyFrame: false))
+        precondition(ProjectionResumePolicy.shouldProbeAfterSilence(secondsSinceLastFrame: 25.0, sentAnyFrame: false))
+
+        // 本机 CarPlay 静默：出过画面且 10s 无帧才判定失效
+        precondition(!ProjectionResumePolicy.shouldRestartCarPlay(secondsSinceLastFrame: nil, hasVideo: true))
+        precondition(!ProjectionResumePolicy.shouldRestartCarPlay(secondsSinceLastFrame: 30.0, hasVideo: false))
+        precondition(!ProjectionResumePolicy.shouldRestartCarPlay(secondsSinceLastFrame: 9.9, hasVideo: true))
+        precondition(ProjectionResumePolicy.shouldRestartCarPlay(secondsSinceLastFrame: 10.0, hasVideo: true))
     }
 
     private static func testPersistedResumeIntentLifecycle() {

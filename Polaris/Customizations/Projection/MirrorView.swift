@@ -8,7 +8,9 @@ struct MirrorView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @StateObject var store = MirrorStore()
-    @StateObject var controller = CPMirrorController()
+    /// 进程级共享控制器：投屏会话与自动续投守候不随视图创建/销毁（切标签页也不中断），
+    /// App 启动后由 RootView 统一武装续投，不要求用户先进入仪表页。
+    @ObservedObject var controller = CPMirrorController.shared
     /// 叠画数据源（保护板优先，未连保护板时用计量模块）；1Hz 去重发布，避免整页高频重算
     @ObservedObject var overlaySource = BMSOverlayBurnIn.shared
     @ObservedObject private var ble = DeviceBLEManager.shared
