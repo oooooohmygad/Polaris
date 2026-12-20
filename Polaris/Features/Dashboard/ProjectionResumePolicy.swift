@@ -66,6 +66,9 @@ enum ProjectionResumePolicy {
     /// 探测后再静默 6s 仍无帧才判定本地会话失效并重启，避免红灯/静止地图/锁屏静态画面被误杀。
     static let carPlaySilenceSec: TimeInterval = 10.0
     static let carPlayKeyFrameProbeGraceSec: TimeInterval = 6.0
+    /// 云端锁车/关机确认窗口（秒）：推流期间即使车机处于浅休眠（热点/10930/拉帧尚未彻底断电），
+    /// 连续确认关机达到该时长即实锤车机已关机，立即停推流、收起灵动岛并转入跨会话保活守候。
+    static let poweredOffConfirmSec: TimeInterval = 4.0
     /// 持久化投屏意图有效期（24 小时）：意图由「手动开始投屏」锚定、「手动停止」清除，
     /// 覆盖「今天投过、明早靠近车机还要接着投」的常用场景；超过 24h 视为放弃，避免隔久误触发
     static let intentMaxAgeSec: TimeInterval = 24.0 * 3600.0
@@ -156,6 +159,27 @@ enum ProjectionResumePolicy {
     ) -> Bool {
         guard hasVideo, let silence = secondsSinceLastFrame, let probeElapsed = secondsSinceProbe else { return false }
         return silence >= carPlaySilenceSec && probeElapsed >= carPlayKeyFrameProbeGraceSec
+    }
+
+    /// 推流期间是否已通过云端开关机状态实锤「车机已关机」：
+    /// 仅当云端明确返回 poweredOff 且持续达到 `poweredOffConfirmSec`（防单次脏数据），
+    /// 或云端 poweredOff 且仪表已停帧 ≥ 3 秒时返回 true。地库无网（unknown）恒为 false，绝不误杀。
+    static func shouldStopForVehiclePowerOff(
+        isPoweredOff: Bool,
+        poweredOffElapsedSec: TimeInterval?,
+        dashboardSilentSec: TimeInterval? = nil
+    ) -> Bool {
+        guard isPoweredOff else { return false }
+        if let silent = dashboardSilentSec, silent >= 3.0 { return true }
+        guard let elapsed = poweredOffElapsedSec else { return false }
+        return elapsed >= poweredOffConfirmSec
+    }
+
+    /// 车机重启自动续投前是否因「车辆明确仍处于关机/锁车态」而暂缓发握手：
+    /// - 0（poweredOff）：车机可能处于刚关机浅休眠（热点/10930 还没断电），暂缓握手避免假连接继续发帧；
+    /// - 1（poweredOn）或 -1（unknown，地库无网兜底）：放行，由 10930 轻探活驱动重连。
+    static func shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: Int) -> Bool {
+        vehiclePowerStateRaw == 0
     }
 
     /// 提取 IPv4 的 /24 网段前缀（如 `"192.168.0."`），非合法点分 IPv4 返回空串

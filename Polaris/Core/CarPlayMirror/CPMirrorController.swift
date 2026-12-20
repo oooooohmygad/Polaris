@@ -261,6 +261,8 @@ final class CPMirrorController: ObservableObject {
     private var healthLastArmAt: TimeInterval = 0
     /// 本机 CarPlay 静默后发起关键帧探测的时刻（0 表示未探测；两段式判定避免静态画面被误杀）
     private var carPlayKeyFrameProbeUptime: TimeInterval = 0
+    /// 云端连续确认「车辆已关机/锁车」的起始时刻（应对车机关机浅休眠期热点/10930/拉帧未瞬间断电）
+    private var poweredOffSinceUptime: TimeInterval?
     /// 本次仪表链路是否已送出过帧（用于区分「刚拉起还没首帧」与「投过帧后突然静默」）
     private var dashboardSentAnyFrame = false
     private var localVideoReceived = false
@@ -380,6 +382,16 @@ final class CPMirrorController: ObservableObject {
         }
         // 手机已回到车机 /24 网段（人还在车旁）：不释放跨会话保活，持续守候 10930 就绪
         resumeAwaySinceUptime = nil
+        // 同步刷新车辆开关机状态：车机关机浅休眠期间热点与 10930 可能尚未断电，
+        // 若云端明确确认仍处于锁车/关机态（0），绝不提前假重连发帧；地库无网（-1）不受阻断。
+        VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 4.0)
+        if ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(
+            vehiclePowerStateRaw: VehiclePowerMonitor.shared.freshState().rawValue
+        ) {
+            resumeSawPortDown = true
+            resumeSubnetSince = nil
+            return
+        }
         guard now >= resumeNextRetryAt, !resumeProbing else { return }
         let dropAt = lastAutoResumeDropUptime
         let oldSessionReadyAt = dropAt > 0 ? dropAt + ProjectionResumePolicy.oldSessionCooldownSec : now
@@ -566,6 +578,7 @@ final class CPMirrorController: ObservableObject {
         self.resetDashboardFrameClock()
         self.markCarPlayFrame()
         self.carPlayKeyFrameProbeUptime = 0
+        self.poweredOffSinceUptime = nil
         self.healthLastArmAt = 0
         self.healthLastSilenceLogAt = 0
         self.healthProbing = false
@@ -643,8 +656,10 @@ final class CPMirrorController: ObservableObject {
             if !self.localVideoReceived {
                 self.markVideoSessionReady(token: token)
             }
-            // H.264 / H.265 都进转码器：极核只要 H.264，HEVC 会在转码器里解码再重编码
-            if self.castToZeeho || self.pip.isActive || self.pipWanted
+            // H.264 / H.265 都进转码器：极核只要 H.264，HEVC 会在转码器里解码再重编码。
+            // 仅在仪表链路真正活跃（dashboardActive）或本地画中画/预览观看时才喂转码器，
+            // 车机关机等重连期间不再 30fps 空转解码浪费电量。
+            if (self.castToZeeho && self.dashboardActive) || self.pip.isActive || self.pipWanted
                 || CPDisplayConfig.autoPiPOnBackground
                 || self.previewServer.hasActiveViewers() {
                 self.transcoder.appendAnnexB(data, codec: codec)
@@ -799,6 +814,7 @@ final class CPMirrorController: ObservableObject {
         healthWatchTask = nil
         healthProbing = false
         carPlayKeyFrameProbeUptime = 0
+        poweredOffSinceUptime = nil
         firstFrameWatchTask?.cancel()
         firstFrameWatchTask = nil
         networkRestartCount = 0
@@ -1058,6 +1074,37 @@ final class CPMirrorController: ObservableObject {
         guard startToken == token, phase.isRunning else { return }
         let now = ProcessInfo.processInfo.systemUptime
 
+        // 0) 车辆开关机主动核验（针对「车机关机浅休眠期间热点/10930/拉帧未立即断电」场景）：
+        //    推流期间每 4 秒节流查询一次云端锁车/关机状态；连续 4 秒确认关机（或关机且停帧 >=3s）
+        //    立即停掉极核与 CarPlay 会话（不再发帧、界面退出「投屏中」、收起灵动岛），
+        //    同时保留后台保活并交给进程级主管守候下次开机自动重连。地库无网（.unknown）绝不误杀。
+        if castToZeeho {
+            VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 4.0)
+            let powerState = VehiclePowerMonitor.shared.freshState()
+            if powerState == .poweredOff {
+                if poweredOffSinceUptime == nil { poweredOffSinceUptime = now }
+                let offElapsed = now - (poweredOffSinceUptime ?? now)
+                let dashSilence = dashboardActive ? dashboardFrameSilence(now: now).silence : 3.0
+                if ProjectionResumePolicy.shouldStopForVehiclePowerOff(
+                    isPoweredOff: true,
+                    poweredOffElapsedSec: offElapsed,
+                    dashboardSilentSec: dashSilence
+                ) {
+                    appendLog("检测到车辆已关机（云端确认锁车 \(Int(offElapsed))s），停止推流与 CarPlay 并保持后台守候等待开机自动重连")
+                    shouldAutoResumeAfterReconnect = true
+                    lastAutoResumeDropUptime = now
+                    stop(
+                        reason: "车机已关机，投屏已暂停（开机后自动重连）",
+                        failed: true,
+                        keepAliveForAutoResume: true
+                    )
+                    return
+                }
+            } else {
+                poweredOffSinceUptime = nil
+            }
+        }
+
         // A) 车机输出静默：车机是「纯拉帧」端，正常投屏时持续请求帧；断电后 TCP 常是半开
         //    （不发 FIN），此时「不再拉帧」是唯一跨协议死信号。静默超阈值再去轻探 10930 复核，
         //    端口也不通才判定车机已关机——避免车机屏幕休眠等正常静默被误杀。
@@ -1080,9 +1127,14 @@ final class CPMirrorController: ObservableObject {
                     self.healthProbing = false
                     guard self.phase.isRunning, self.castToZeeho, self.dashboardActive else { return }
                     if !portReady || !self.dashboardNetworkAlive() {
-                        self.appendLog("车机已静默 \(silenceSec) 秒且 \(targetIP):10930 无响应，判定车机已关机/重启，进入自动续投守候")
-                        self.dashboardDroppedAtUptime = ProcessInfo.processInfo.systemUptime
-                        self.dashboardLinkDropped()
+                        self.appendLog("车机已静默 \(silenceSec) 秒且 \(targetIP):10930 无响应，判定车机已关机/重启，停止投屏并保持后台守候等待开机自动重连")
+                        self.shouldAutoResumeAfterReconnect = true
+                        self.lastAutoResumeDropUptime = ProcessInfo.processInfo.systemUptime
+                        self.stop(
+                            reason: "车机已关机，投屏已暂停（开机后自动重连）",
+                            failed: true,
+                            keepAliveForAutoResume: true
+                        )
                     } else if now - self.healthLastSilenceLogAt > 30 {
                         self.healthLastSilenceLogAt = now
                         self.appendLog("车机 \(targetIP):10930 在线但已 \(silenceSec) 秒未拉帧（可能屏幕休眠），保持连接")
@@ -1830,34 +1882,25 @@ final class CPMirrorController: ObservableObject {
                     )
                     guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
                     if !portReady {
+                        // 10930 实测无响应 = 车机确已关机/重启：不再把本机 CarPlay 留在「运行中 / 投屏中」假象，
+                        // 立即优雅停掉 CarPlay 会话与转码器、收起灵动岛，但保留 CPKeepAlive 与进程级续投主管守候开机。
+                        self.appendLog("10930 探活无响应（目标 \(targetIP):10930），确认车机已关机，暂停投屏并由后台主管守候开机自动重连")
+                        self.shouldAutoResumeAfterReconnect = true
+                        self.lastAutoResumeDropUptime = baseDrop
+                        self.stop(
+                            reason: "车机已关机，投屏已暂停（开机后自动重连）",
+                            failed: true,
+                            keepAliveForAutoResume: true
+                        )
+                        return
+                    }
+                    // 若云端明确确认车机仍处于锁车关机态（浅休眠 10930 尚未断电），暂缓拉起仪表投屏
+                    VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 4.0)
+                    if ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(
+                        vehiclePowerStateRaw: VehiclePowerMonitor.shared.freshState().rawValue
+                    ) {
                         sawPortDown = true
                         portOnlineSince = nil
-                        if portDownSinceUptime == nil { portDownSinceUptime = now }
-                        if self.dashboardReconnects > 0 { self.dashboardReconnects = 0 }
-                        if lastLoggedUnreachableTarget != targetIP {
-                            lastLoggedUnreachableTarget = targetIP
-                            self.appendLog("10930 轻探活等待中（目标 \(targetIP):10930 暂未就绪）")
-                        }
-                        if self.zeehoStatus != "车机未就绪 · 等待开机自动续投" {
-                            self.zeehoStatus = "车机未就绪 · 等待开机自动续投"
-                        }
-                        if (self.localVideoReceived || self.hadLocalVideoInSession),
-                           ProjectionResumePolicy.shouldReleaseKeepAlive(
-                               awayElapsedSec: nil,
-                               portDownElapsedSec: now - (portDownSinceUptime ?? now),
-                               isAppActive: isAppActive,
-                               onDashboardSubnet: true
-                           ) {
-                            ProjectionResumePolicy.saveIntent(
-                                mode: .carPlay,
-                                subnet: ProjectionResumePolicy.subnetPrefix(targetIP),
-                                dashboardIP: targetIP
-                            )
-                            self.shouldAutoResumeAfterReconnect = true
-                            self.lastAutoResumeDropUptime = baseDrop
-                            self.stop(reason: "车机已关机超过 90 秒，投屏已自动暂停（开机打开 App 自动恢复）", failed: true)
-                            return
-                        }
                         continue
                     }
                     portDownSinceUptime = nil
@@ -2255,10 +2298,12 @@ final class CPMirrorController: ObservableObject {
 
     private func syncCastIsland() {
         let dash = castToZeeho && (dashboardActive || phase == .streaming)
+        // 开启了极核仪表投屏但仪表链路已断开（例如车机关机守候中）时，灵动岛不再谎报「CarPlay 投屏中」
+        let islandRunning = phase.isRunning && (!castToZeeho || dash)
         let size = "\(CPDisplayConfig.width)×\(CPDisplayConfig.height)"
         CastLiveActivityController.sync(
             hasVideo: hasVideo,
-            running: phase.isRunning,
+            running: islandRunning,
             dashboard: dash,
             sizeText: size
         )

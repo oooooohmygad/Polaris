@@ -116,6 +116,16 @@ struct ProjectionResumePolicyTests {
         precondition(!ProjectionResumePolicy.shouldRestartCarPlayAfterProbe(secondsSinceLastFrame: 15.0, secondsSinceProbe: 5.9, hasVideo: true))
         precondition(ProjectionResumePolicy.shouldRestartCarPlayAfterProbe(secondsSinceLastFrame: 16.0, secondsSinceProbe: 6.0, hasVideo: true))
         precondition(!ProjectionResumePolicy.shouldRestartCarPlayAfterProbe(secondsSinceLastFrame: 20.0, secondsSinceProbe: 8.0, hasVideo: false))
+
+        // 车辆关机浅休眠兜底：即使热点/10930/拉帧尚未断电，云端连续确认关机 >= 4s（或关机且停帧 >= 3s）立即停流；
+        // 且关机确认态（0）暂缓续投避免假重连发帧，地库无网（-1）与开机（1）均放行。
+        precondition(!ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: false, poweredOffElapsedSec: 10.0))
+        precondition(!ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 3.9))
+        precondition(ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 4.0))
+        precondition(ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 0.5, dashboardSilentSec: 3.0))
+        precondition(ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: 0))
+        precondition(!ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: 1))
+        precondition(!ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: -1))
     }
 
     private static func testPersistedResumeIntentLifecycle() {

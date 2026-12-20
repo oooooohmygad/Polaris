@@ -321,6 +321,8 @@ def adapt_controller(text):
     private var polarisGraceKeepAliveHeld = false
     private var polarisAutoResumeAttempts = 0
     private var polarisLastLoggedProbeTarget: String = ""
+    private var polarisPoweredOffSinceUptime: TimeInterval? = nil
+    private var polarisDisconnectedSinceUptime: TimeInterval? = nil
 """)
     text = replace_once(text, "    deinit {\n        wifiMonitor.cancel()\n        wifiPollTimer?.invalidate()",
         "    deinit {\n        wifiMonitor.cancel()\n        wifiPollTimer?.invalidate()\n        polarisWatchdogTimer?.invalidate()\n        polarisExitVerifyTask?.cancel()")
@@ -600,6 +602,14 @@ def adapt_controller(text):
 
             // 已在车机热点网段内
             polarisAwaySinceUptime = nil
+            // 车机关机浅休眠期间热点与 10930 可能尚未断电：云端明确确认仍锁车关机（0）时暂缓重投，
+            // 避免把已关机的车机重新连成「投屏中 / 发送帧」；地库无网（-1）不阻断。
+            hostProjection.refreshVehiclePowerState()
+            if hostProjection.vehiclePowerState() == 0 {
+                polarisSawPortOffline = true
+                polarisPortOnlineSinceUptime = nil
+                return
+            }
             guard now >= polarisReconnectReadyAt else { return }
 
             let probeIP = polarisEffectiveTargetIP(wifiIP: wifiIP)
@@ -680,6 +690,31 @@ def adapt_controller(text):
         let frames = streamer.stats.framesSent
         var stalled = false
         var poweredOffWhileStalled = false
+        // 推流期间持续核验车辆开关机状态（应对车机关机浅休眠期热点/10930/拉帧未立即断开，或九号 UDP 无报错继续发帧）
+        hostProjection.refreshVehiclePowerState()
+        let livePowerState = hostProjection.vehiclePowerState()
+        if livePowerState == 0 {
+            if polarisPoweredOffSinceUptime == nil { polarisPoweredOffSinceUptime = now }
+            if now - (polarisPoweredOffSinceUptime ?? now) >= 4.0 {
+                poweredOffWhileStalled = true
+            }
+        } else {
+            polarisPoweredOffSinceUptime = nil
+        }
+        // 非 PXC（九号 UDP）模式补充心跳失联判定：关闭省电时 UDP 发包不报错会导致 framesSent 持续涨，
+        // 必须看 streamer.stats.isConnected，连续失联 >= 8 秒即判定车机已关机停流。
+        if !polarisUsesPXC10930 && polarisSessionHadFrames {
+            if !streamer.stats.isConnected {
+                if polarisDisconnectedSinceUptime == nil { polarisDisconnectedSinceUptime = now }
+                if now - (polarisDisconnectedSinceUptime ?? now) >= 8.0 {
+                    stalled = true
+                }
+            } else {
+                polarisDisconnectedSinceUptime = nil
+            }
+        } else {
+            polarisDisconnectedSinceUptime = nil
+        }
         if frames < polarisLastFramesSent {
             // 新会话刚把统计清零：仅同步基线，不误判为已出帧
             polarisLastFramesSent = frames
@@ -712,16 +747,14 @@ def adapt_controller(text):
             let stallLimit: TimeInterval = polarisSessionHadFrames ? 6.0 : 14.0
             if silentSec >= stallLimit {
                 stalled = true
-            } else if polarisSessionHadFrames && silentSec >= 3.0 {
-                // 仅在会话已稳定出帧后才结合云端关机态快停；刚启动握手阶段绝不被滞后的云端关机缓存误杀
-                hostProjection.refreshVehiclePowerState()
-                if hostProjection.vehiclePowerState() == 0 {
-                    poweredOffWhileStalled = true
-                }
+            } else if polarisSessionHadFrames && silentSec >= 3.0 && livePowerState == 0 {
+                poweredOffWhileStalled = true
             }
         }
 
         guard ipDroppedOrChanged || stalled || poweredOffWhileStalled else { return }
+        polarisPoweredOffSinceUptime = nil
+        polarisDisconnectedSinceUptime = nil
         let cooldown: TimeInterval = polarisAutoResumeAttempts == 0 ? Self.polarisOldSessionCooldownSec : Self.polarisRetryCooldownSec(attempt: polarisAutoResumeAttempts)
         polarisLastFrameProgressAt = now
         polarisStreamWatchdogArmed = false
@@ -819,6 +852,8 @@ def adapt_controller(text):
         polarisSessionHadFrames = false
         polarisStreamWatchdogArmed = false
         polarisLastLoggedProbeTarget = ""
+        polarisPoweredOffSinceUptime = nil
+        polarisDisconnectedSinceUptime = nil
 """)
     text = replace_once(text, "        userManuallyStoppedForWiFiKey = nil\n        stoppedByDashboardExitForWiFiKey = nil\n        confirmedPowerOffSinceDashboardExit = false", """        guard let release = hostProjection.acquire() else {
             appendLog("其他投屏会话尚未释放，请先停止 CarPlay 或诊断连接", category: "NINEBOT")
