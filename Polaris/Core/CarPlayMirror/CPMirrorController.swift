@@ -769,6 +769,9 @@ final class CPMirrorController: ObservableObject {
         startToken = UUID()
         UIApplication.shared.isIdleTimerDisabled = false
         CPKeepAlive.shared.stop()
+        healthWatchTask?.cancel()
+        healthWatchTask = nil
+        healthProbing = false
         firstFrameWatchTask?.cancel()
         firstFrameWatchTask = nil
         memoryWatchTask?.cancel()
