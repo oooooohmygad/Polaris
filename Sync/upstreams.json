@@ -325,15 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.2.2",
-      "build": 23,
-      "tag": "v1.2.2",
-      "name": "Polaris v1.2.2",
-      "ipa": "Polaris-1.2.2.ipa",
+      "version": "1.2.3",
+      "build": 24,
+      "tag": "v1.2.3",
+      "name": "Polaris v1.2.3",
+      "ipa": "Polaris-1.2.3.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 23\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 24\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "车机关机再开机自动续投 + 充电灵动岛实时跟踪到 100%"
+        "车机关机识别：进程级投屏健康监护 + 保活策略修正 + 控制器进程级单例"
       ]
     }
   },
