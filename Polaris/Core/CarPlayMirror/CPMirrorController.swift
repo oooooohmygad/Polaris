@@ -445,8 +445,18 @@ final class CPMirrorController: ObservableObject {
         self.castToZeeho = castToZeeho
         self.initiatedByAutoResume = isAutoResume
         if !isAutoResume {
-            self.shouldAutoResumeAfterReconnect = false
+            // 用户手动开始投屏：锚定「投屏意图」（24h 有效），并在本次会话内直接武装自动续投。
+            // 车机随后断电/重启、会话被拆掉时，进程级续投主管据此在车机回来时自动重连，
+            // App 被杀重启后也由持久化意图恢复（使用方案 2/3：处于投屏状态就接着投）。
+            // 用户手动停止时由 stop(failed:false) 清除意图、清标记并取消主管。
+            ProjectionResumePolicy.saveIntent(
+                mode: .carPlay,
+                subnet: ProjectionResumePolicy.subnetPrefix(dashboardIP),
+                dashboardIP: dashboardIP
+            )
+            self.shouldAutoResumeAfterReconnect = true
         }
+        // 手动/自动恢复都要重置上次续投的冷却与退避进度
         resetAutoResumeProgress()
         startAutoResumeSupervisor()
         self.dashboardDroppedAtUptime = 0
@@ -647,6 +657,11 @@ final class CPMirrorController: ObservableObject {
             resetAutoResumeProgress()
             autoResumeSupervisorTask?.cancel()
             autoResumeSupervisorTask = nil
+        } else if ProjectionResumePolicy.loadIntent(for: .carPlay) != nil {
+            // 用户仍处于投屏状态（意图新鲜存在，由手动开始投屏锚定、未被手动停止清除）：
+            // 车机断电/重启导致的 failed 停止不放弃自动续投，主管继续守候车机回来。
+            shouldAutoResumeAfterReconnect = true
+            initiatedByAutoResume = false
         } else if initiatedByAutoResume && castToZeeho {
             // 自动恢复尝试在出画前失败（如车机刚启动尚未就绪）：保留自动续投标记继续退避重试
             shouldAutoResumeAfterReconnect = true
