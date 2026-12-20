@@ -172,6 +172,11 @@ final class BMSFrameDecoder {
         crcRejects = 0
     }
 
+    func reset() {
+        buffer.removeAll(keepingCapacity: true)
+        resetStats()
+    }
+
     func feed(_ chunk: Data) -> [BMSFrame] {
         buffer.append(contentsOf: chunk)
         if buffer.count > capacity { buffer.removeFirst(buffer.count - capacity) }

@@ -329,13 +329,17 @@ final class CPPictureInPicture: NSObject, AVPictureInPictureSampleBufferPlayback
     }
 
     /// 无声也要有播放类音频会话，画中画才能在离开 App 后保持。
-    /// 类别已是 playback 时不重设（避免打断 CPKeepAlive 已建立的会话配置）。
+    /// 类别已是 playback 时不重设、也不重复 setActive（避免切换 .moviePlayback 触发 AirPods 空间音频与路由抖动）。
     private func prepareAudioSession() {
         let session = AVAudioSession.sharedInstance()
-        if session.category != .playback {
-            try? session.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
+        let alreadyPlayback = (session.category == .playback || session.category == .playAndRecord)
+            && session.categoryOptions.contains(.mixWithOthers)
+        if !alreadyPlayback {
+            try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         }
-        try? session.setActive(true)
+        if !CPKeepAlive.shared.isPlaying {
+            try? session.setActive(true)
+        }
     }
 
     // MARK: - AVPictureInPictureSampleBufferPlaybackDelegate

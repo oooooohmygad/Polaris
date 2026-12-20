@@ -16,9 +16,14 @@ final class CPKeepAlive {
     private var watchdog: Timer?
     private var observing = false
     private var running = false
+    private let audioStateLock = NSLock()
+    private var _holdsSession = false
     /// 是否已成功持有过音频会话：粘性标志，中断/路由抖动期间不会瞬间翻假。
     /// 后台资格判定用它（isRunning），避免一次抖动就把会话判死。
-    private(set) var holdsSession = false
+    private(set) var holdsSession: Bool {
+        get { audioStateLock.withLock { _holdsSession } }
+        set { audioStateLock.withLock { _holdsSession = newValue } }
+    }
     /// Siri / 通话正在占用音频。此期间禁止 setActive / 重开静音播放，
     /// 否则会和系统抢会话，CarPlay 控制连接会被拆掉。
     private(set) var isInterrupted = false
@@ -81,13 +86,30 @@ final class CPKeepAlive {
             self.watchdog = nil
             self.player?.stop()
             self.player = nil
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            // 若充电后台保活正在用同一音频会话，绝不关掉它；无其他保活时才释放给其他蓝牙/音乐应用
+            #if !WIDGET_EXTENSION
+            let chargePlaying = MainActor.assumeIsolated {
+                PolarisChargeBackgroundKeepAlive.shared.isPlayingAudio
+            }
+            #else
+            let chargePlaying = false
+            #endif
+            if !chargePlaying {
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            }
         }
     }
 
     /// 重新激活（切前台/中断结束/路由变化/类别被改时调用）。
     private func revive(_ reason: String) {
         guard running, !isInterrupted else { return }
+        let session = AVAudioSession.sharedInstance()
+        if player?.isPlaying == true,
+           (session.category == .playback || session.category == .playAndRecord),
+           session.categoryOptions.contains(.mixWithOthers) {
+            holdsSession = true
+            return
+        }
         restarts += 1
         let ok = play()
         if restarts <= 3 || restarts % 10 == 0 {
@@ -97,23 +119,31 @@ final class CPKeepAlive {
     }
 
     /// 激活会话并确保保活播放器在跑。
-    /// 类别已是 playback 时不再整体重设，只补 mixWithOthers。
+    /// 已经在播且类别/选项正确时直接短路，避免重复 setActive(true) 惊扰蓝牙 A2DP 音频设备。
     private func play() -> Bool {
         let session = AVAudioSession.sharedInstance()
+        let categoryOK = (session.category == .playback || session.category == .playAndRecord)
+            && session.categoryOptions.contains(.mixWithOthers)
+        if player?.isPlaying == true, categoryOK {
+            holdsSession = true
+            return true
+        }
         do {
-            if session.category != .playback, session.category != .playAndRecord {
+            if session.category != .playback && session.category != .playAndRecord {
                 try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             } else if !session.categoryOptions.contains(.mixWithOthers) {
-                try session.setCategory(.playback, mode: session.mode,
+                try session.setCategory(session.category, mode: session.mode,
                                         options: session.categoryOptions.union(.mixWithOthers))
             }
             try session.setActive(true)
             let player = try self.player ?? Self.makePlayer()
             player.numberOfLoops = -1
             player.volume = 0.005
-            player.prepareToPlay()
+            if !player.isPlaying {
+                player.prepareToPlay()
+            }
             self.player = player
-            guard player.play() else {
+            guard player.isPlaying || player.play() else {
                 self.player = nil
                 return false
             }
@@ -125,10 +155,11 @@ final class CPKeepAlive {
         }
     }
 
-    /// 8 kHz / 20 Hz 极低振幅正弦，人耳听不见。全零波形会被系统当假后台音频挂起。
+    /// 48 kHz（iOS 与蓝牙 A2DP 硬件原生采样率）/ 20 Hz 极低振幅正弦，人耳听不见。
+    /// 使用 48 kHz 避免系统音频管线做 8 kHz→48 kHz 连续重采样干扰蓝牙音频；非零波形防止被当假静音挂起。
     private static func makePlayer() throws -> AVAudioPlayer {
-        let sampleRate: UInt32 = 8000
-        let samples = 8000
+        let sampleRate: UInt32 = 48000
+        let samples = 48000
         var wav = Data()
         wav.reserveCapacity(44 + samples * 2)
         func ascii(_ s: String) { wav.append(contentsOf: s.utf8) }

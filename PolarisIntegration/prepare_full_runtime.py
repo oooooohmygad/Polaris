@@ -321,6 +321,8 @@ def adapt_controller(text):
     private var polarisGraceKeepAliveHeld = false
     private var polarisAutoResumeAttempts = 0
     private var polarisLastLoggedProbeTarget: String = ""
+    private var polarisPoweredOffSinceUptime: TimeInterval? = nil
+    private var polarisDisconnectedSinceUptime: TimeInterval? = nil
 """)
     text = replace_once(text, "    deinit {\n        wifiMonitor.cancel()\n        wifiPollTimer?.invalidate()",
         "    deinit {\n        wifiMonitor.cancel()\n        wifiPollTimer?.invalidate()\n        polarisWatchdogTimer?.invalidate()\n        polarisExitVerifyTask?.cancel()")
@@ -360,7 +362,7 @@ def adapt_controller(text):
         raise ValueError("Original battery source label changed")
     text = text.replace(before, "                if let hostSample { return hostSample.source }\n" + before)
     text = replace_once(text, "    private let bleTransport = CoreBluetoothTransport()", "    private let bleTransport: CoreBluetoothTransport\n    private var hostRuntimeClosed = false")
-    text = replace_once(text, "        self.hostProjection = hostProjection\n        UIDevice", "        self.hostProjection = hostProjection\n        self.bleTransport = CoreBluetoothTransport(hostBLE: hostBLE)\n        UIDevice")
+    text = replace_once(text, "        self.hostProjection = hostProjection\n        UIDevice", "        self.hostProjection = hostProjection\n        self.bleTransport = CoreBluetoothTransport(hostBLE: hostBLE)\n        let hostAudioActive = hostProjection.isHostAudioActive\n        AudioSessionCoordinator.shared.setHostAudioActiveProvider(hostAudioActive)\n        UIDevice")
     text = replace_once(text, "    func evaluateDashboardWiFiAutoTrigger(reason: String) {", "    func evaluateDashboardWiFiAutoTrigger(reason: String) {\n        guard !hostRuntimeClosed else { return }")
     text = replace_once(text, "    func evaluateDashboardWiFiAutoTrigger(reason: String) {\n        guard !hostRuntimeClosed else { return }", """    /// Polaris：提取有效 IPv4 的 /24 网段前缀（如 192.168.0.），非有效 IPv4 返回空串。
     private func polarisSubnetPrefix(_ ip: String) -> String {
@@ -441,14 +443,22 @@ def adapt_controller(text):
         syncPolarisWatchdogTimer()
     }
 
-    /// Polaris：超过 90 秒离车（或后台车机关机超 90 秒）时释放后台保活省电，并落盘续投意图等待下次进 App 自动恢复。
+    /// Polaris：与 CarPlay 侧 ProjectionResumePolicy 对齐的跨会话保活宽限策略：
+    /// - 手机仍在车机 /24 网段（人还在车旁，只是车机关机）→ 永不释放保活，持续守候车机开机自动重连；
+    /// - 手机已离开车机网段 → 存在续投意图时放宽到 15 分钟（覆盖「关机→掉出热点→再开机」），超期后释放省电并落盘续投意图。
     private func polarisReleaseGraceKeepAliveIfNeeded(now: TimeInterval, wifiIP: String) {
         guard polarisGraceKeepAliveHeld else { return }
+        let liveSubnet = polarisSubnetPrefix(wifiIP)
+        if !liveSubnet.isEmpty && !polarisLastStreamSubnet.isEmpty && liveSubnet == polarisLastStreamSubnet {
+            return
+        }
         let isActive = UIApplication.shared.applicationState == .active
         let awayElapsed = polarisAwaySinceUptime.map { now - $0 }
         let downElapsed = polarisPortDownSinceUptime.map { now - $0 }
-        let shouldStop = (awayElapsed ?? 0) >= Self.polarisAwayKeepAliveGraceSec
-            || (!isActive && (downElapsed ?? 0) >= Self.polarisAwayKeepAliveGraceSec)
+        let hasIntent = polarisResumeAfterReconnect || hostProjection.loadNativeResumeIntent() != nil
+        let grace: TimeInterval = hasIntent ? max(Self.polarisAwayKeepAliveGraceSec, 15.0 * 60.0) : Self.polarisAwayKeepAliveGraceSec
+        let shouldStop = (awayElapsed ?? 0) >= grace
+            || (!isActive && (downElapsed ?? 0) >= grace)
         guard shouldStop else { return }
         polarisGraceKeepAliveHeld = false
         keepAlive.stop()
@@ -456,7 +466,7 @@ def adapt_controller(text):
         if !polarisLastStreamSubnet.isEmpty || !target.isEmpty {
             hostProjection.saveNativeResumeIntent(polarisLastStreamSubnet, target)
         }
-        appendLog("离开车机或车机关机已超 90 秒，已释放后台保活省电（回来连网打开 App 自动续投）", category: "NINEBOT")
+        appendLog("离开车机已超保活宽限，已释放后台保活省电（回来连网打开 App 自动续投）", category: "NINEBOT")
     }
 
     /// Polaris：收到车机退屏信号后延迟 3 秒与 7 秒轻探 10930（并结合云端锁车态），精准区分「车机关机重启（热点常驻）」与「用户按 Back 退回主页」。
@@ -592,6 +602,14 @@ def adapt_controller(text):
 
             // 已在车机热点网段内
             polarisAwaySinceUptime = nil
+            // 车机关机浅休眠期间热点与 10930 可能尚未断电：云端明确确认仍锁车关机（0）时暂缓重投，
+            // 避免把已关机的车机重新连成「投屏中 / 发送帧」；地库无网（-1）不阻断。
+            hostProjection.refreshVehiclePowerState()
+            if hostProjection.vehiclePowerState() == 0 {
+                polarisSawPortOffline = true
+                polarisPortOnlineSinceUptime = nil
+                return
+            }
             guard now >= polarisReconnectReadyAt else { return }
 
             let probeIP = polarisEffectiveTargetIP(wifiIP: wifiIP)
@@ -672,6 +690,31 @@ def adapt_controller(text):
         let frames = streamer.stats.framesSent
         var stalled = false
         var poweredOffWhileStalled = false
+        // 推流期间持续核验车辆开关机状态（应对车机关机浅休眠期热点/10930/拉帧未立即断开，或九号 UDP 无报错继续发帧）
+        hostProjection.refreshVehiclePowerState()
+        let livePowerState = hostProjection.vehiclePowerState()
+        if livePowerState == 0 {
+            if polarisPoweredOffSinceUptime == nil { polarisPoweredOffSinceUptime = now }
+            if now - (polarisPoweredOffSinceUptime ?? now) >= 4.0 {
+                poweredOffWhileStalled = true
+            }
+        } else {
+            polarisPoweredOffSinceUptime = nil
+        }
+        // 非 PXC（九号 UDP）模式补充心跳失联判定：关闭省电时 UDP 发包不报错会导致 framesSent 持续涨，
+        // 必须看 streamer.stats.isConnected，连续失联 >= 8 秒即判定车机已关机停流。
+        if !polarisUsesPXC10930 && polarisSessionHadFrames {
+            if !streamer.stats.isConnected {
+                if polarisDisconnectedSinceUptime == nil { polarisDisconnectedSinceUptime = now }
+                if now - (polarisDisconnectedSinceUptime ?? now) >= 8.0 {
+                    stalled = true
+                }
+            } else {
+                polarisDisconnectedSinceUptime = nil
+            }
+        } else {
+            polarisDisconnectedSinceUptime = nil
+        }
         if frames < polarisLastFramesSent {
             // 新会话刚把统计清零：仅同步基线，不误判为已出帧
             polarisLastFramesSent = frames
@@ -704,16 +747,14 @@ def adapt_controller(text):
             let stallLimit: TimeInterval = polarisSessionHadFrames ? 6.0 : 14.0
             if silentSec >= stallLimit {
                 stalled = true
-            } else if polarisSessionHadFrames && silentSec >= 3.0 {
-                // 仅在会话已稳定出帧后才结合云端关机态快停；刚启动握手阶段绝不被滞后的云端关机缓存误杀
-                hostProjection.refreshVehiclePowerState()
-                if hostProjection.vehiclePowerState() == 0 {
-                    poweredOffWhileStalled = true
-                }
+            } else if polarisSessionHadFrames && silentSec >= 3.0 && livePowerState == 0 {
+                poweredOffWhileStalled = true
             }
         }
 
         guard ipDroppedOrChanged || stalled || poweredOffWhileStalled else { return }
+        polarisPoweredOffSinceUptime = nil
+        polarisDisconnectedSinceUptime = nil
         let cooldown: TimeInterval = polarisAutoResumeAttempts == 0 ? Self.polarisOldSessionCooldownSec : Self.polarisRetryCooldownSec(attempt: polarisAutoResumeAttempts)
         polarisLastFrameProgressAt = now
         polarisStreamWatchdogArmed = false
@@ -811,6 +852,8 @@ def adapt_controller(text):
         polarisSessionHadFrames = false
         polarisStreamWatchdogArmed = false
         polarisLastLoggedProbeTarget = ""
+        polarisPoweredOffSinceUptime = nil
+        polarisDisconnectedSinceUptime = nil
 """)
     text = replace_once(text, "        userManuallyStoppedForWiFiKey = nil\n        stoppedByDashboardExitForWiFiKey = nil\n        confirmedPowerOffSinceDashboardExit = false", """        guard let release = hostProjection.acquire() else {
             appendLog("其他投屏会话尚未释放，请先停止 CarPlay 或诊断连接", category: "NINEBOT")
@@ -826,6 +869,10 @@ def adapt_controller(text):
             ? cleanedIP
             : (!startSubnet.isEmpty ? (startSubnet + "1") : cleanedIP)
         if !effectiveStartIP.isEmpty { polarisLastStreamTargetIP = effectiveStartIP }
+        // 手动开始原生仪表投屏即锚定续投意图（与 CarPlay 侧一致），避免启动期车机重启或 App 被杀后丢意图
+        if !polarisLastStreamSubnet.isEmpty || !effectiveStartIP.isEmpty {
+            hostProjection.saveNativeResumeIntent(polarisLastStreamSubnet, effectiveStartIP)
+        }
         polarisExitVerifyTask?.cancel()
         polarisExitVerifyTask = nil
         UserDefaults.standard.set(true, forKey: "polaris.instrument.hasUsed")
@@ -1300,10 +1347,72 @@ private struct PolarisRouteOptionsMapView: UIViewRepresentable {
 def adapt_ble(text):
     text = replace_once(text, "    override init() {\n        super.init()", """    private let hostBLE: PolarisBLEHooks
     private let hostBLEOwner = UUID()
+    /// Polaris：收紧自动回连兜底扫描时长（6 秒后停扫描，继续由 CoreBluetooth 零干扰 pending connect 守候），
+    /// 避免程序打开期间无休止全信道 BLE 扫描抢占 2.4 GHz 射频、干扰蓝牙耳机音频播放与其他蓝牙外设。
+    private var controllerFallbackScanStopWork: DispatchWorkItem?
+    private var bmsFallbackScanStopWork: DispatchWorkItem?
+    private var ninebotFallbackScanStopWork: DispatchWorkItem?
 
     init(hostBLE: PolarisBLEHooks) {
         self.hostBLE = hostBLE
         super.init()""")
+    text = replace_once(text, "    private var xiaohaIntervalSec: TimeInterval = 20.0", "    private var xiaohaIntervalSec: TimeInterval = 45.0")
+    text = replace_once(text,
+        "        if appInBackground && !userScanning && !controllerUserScanning && !bmsUserScanning {",
+        "        // Polaris：非用户手动扫描页时（含前台自动回连/小哈周期扫描），始终优先携带已知服务 UUID 过滤，避免全信道扫爆蓝牙音频\n        if !userScanning && !controllerUserScanning && !bmsUserScanning {")
+    text = replace_once(text,
+        "        let wantDuplicates = userScanning || controllerUserScanning || bmsUserScanning || xiaohaWindowActive",
+        "        let wantDuplicates = userScanning || controllerUserScanning || bmsUserScanning")
+    text = replace_once(text,
+        "    private func cancelSavedUUIDFallbackOnQueue() {\n        savedUUIDFallbackWork?.cancel()\n        savedUUIDFallbackWork = nil\n    }",
+        "    private func cancelSavedUUIDFallbackOnQueue() {\n        savedUUIDFallbackWork?.cancel()\n        savedUUIDFallbackWork = nil\n        ninebotFallbackScanStopWork?.cancel()\n        ninebotFallbackScanStopWork = nil\n    }")
+    text = replace_once(text,
+        "            self.syncUnderlyingScanOnQueue()\n            self.startConnectedReprobeTimerOnQueue()",
+        """            self.syncUnderlyingScanOnQueue()
+            self.startConnectedReprobeTimerOnQueue()
+            self.ninebotFallbackScanStopWork?.cancel()
+            let stopWork = DispatchWorkItem { [weak self] in
+                guard let self, self.fallbackScanWhileConnecting else { return }
+                self.fallbackScanWhileConnecting = false
+                self.ninebotFallbackScanStopWork = nil
+                self.syncUnderlyingScanOnQueue()
+            }
+            self.ninebotFallbackScanStopWork = stopWork
+            self.queue.asyncAfter(deadline: .now() + 6.0, execute: stopWork)""")
+    text = replace_once(text,
+        "    private func cancelControllerSavedUUIDFallbackOnQueue() {\n        controllerSavedUUIDFallbackWork?.cancel()\n        controllerSavedUUIDFallbackWork = nil\n    }",
+        "    private func cancelControllerSavedUUIDFallbackOnQueue() {\n        controllerSavedUUIDFallbackWork?.cancel()\n        controllerSavedUUIDFallbackWork = nil\n        controllerFallbackScanStopWork?.cancel()\n        controllerFallbackScanStopWork = nil\n    }")
+    text = replace_once(text,
+        "                self.controllerFallbackScanWhileConnecting = true\n                self.controllerAdapter?.onLog?(\"已记住的控制器地址暂未响应，自动切换按名称扫描广播…\")\n                self.syncUnderlyingScanOnQueue()",
+        """                self.controllerFallbackScanWhileConnecting = true
+                self.controllerAdapter?.onLog?("已记住的控制器地址暂未响应，短扫 6 秒匹配广播后转静默守候…")
+                self.syncUnderlyingScanOnQueue()
+                self.controllerFallbackScanStopWork?.cancel()
+                let stopWork = DispatchWorkItem { [weak self] in
+                    guard let self, self.controllerFallbackScanWhileConnecting else { return }
+                    self.controllerFallbackScanWhileConnecting = false
+                    self.controllerFallbackScanStopWork = nil
+                    self.syncUnderlyingScanOnQueue()
+                }
+                self.controllerFallbackScanStopWork = stopWork
+                self.queue.asyncAfter(deadline: .now() + 6.0, execute: stopWork)""")
+    text = replace_once(text,
+        "    private func cancelBMSSavedUUIDFallbackOnQueue() {\n        bmsSavedUUIDFallbackWork?.cancel()\n        bmsSavedUUIDFallbackWork = nil\n    }",
+        "    private func cancelBMSSavedUUIDFallbackOnQueue() {\n        bmsSavedUUIDFallbackWork?.cancel()\n        bmsSavedUUIDFallbackWork = nil\n        bmsFallbackScanStopWork?.cancel()\n        bmsFallbackScanStopWork = nil\n    }")
+    text = replace_once(text,
+        "                self.bmsFallbackScanWhileConnecting = true\n                self.bmsAdapter?.onLog?(\"已记住的 BMS 设备地址暂未响应，自动切换按名称扫描广播…\")\n                self.syncUnderlyingScanOnQueue()",
+        """                self.bmsFallbackScanWhileConnecting = true
+                self.bmsAdapter?.onLog?("已记住的 BMS 设备地址暂未响应，短扫 6 秒匹配广播后转静默守候…")
+                self.syncUnderlyingScanOnQueue()
+                self.bmsFallbackScanStopWork?.cancel()
+                let stopWork = DispatchWorkItem { [weak self] in
+                    guard let self, self.bmsFallbackScanWhileConnecting else { return }
+                    self.bmsFallbackScanWhileConnecting = false
+                    self.bmsFallbackScanStopWork = nil
+                    self.syncUnderlyingScanOnQueue()
+                }
+                self.bmsFallbackScanStopWork = stopWork
+                self.queue.asyncAfter(deadline: .now() + 6.0, execute: stopWork)""")
     text = replace_once(text, "        cancelSavedUUIDFallbackOnQueue()\n        fallbackScanWhileConnecting = false\n        stopConnectedReprobeTimerOnQueue()\n        activePeripheral = peripheral", """        guard hostBLE.acquire(peripheral.identifier, hostBLEOwner) else {
             onDisconnected?("设备已有 Polaris 蓝牙会话，请先断开")
             return
@@ -1330,6 +1439,58 @@ def adapt_ble(text):
         }
         let mapped = mapState(central.state)
 """)
+    return text
+
+def adapt_background_keep_alive(text):
+    # 使用 48 kHz（硬件与蓝牙 A2DP 原生采样率）避免 8 kHz 重采样干扰蓝牙音频；
+    # 路由变化时仅在类别真正离开 .playback/.playAndRecord 或旧设备断开导致停播时才恢复，
+    # 不因新蓝牙耳机接入或同类 .categoryChange 无谓重启播放。
+    text = replace_once(text,
+        "let wav = Self.makeSubAudibleKeepAliveWAV(durationSeconds: 1.0, sampleRate: 8000, freqHz: 20.0)",
+        "let wav = Self.makeSubAudibleKeepAliveWAV(durationSeconds: 1.0, sampleRate: 48000, freqHz: 20.0)")
+    text = replace_once(text,
+        """        if reason == .oldDeviceUnavailable || reason == .newDeviceAvailable || reason == .categoryChange {
+            resumePlaybackIfNeeded(reason: "音频路由变更")
+        }""",
+        """        if reason == .categoryChange {
+            let cat = AVAudioSession.sharedInstance().category
+            if cat != .playback && cat != .playAndRecord {
+                resumePlaybackIfNeeded(reason: "音频类别变更")
+            }
+        } else if reason == .oldDeviceUnavailable {
+            resumePlaybackIfNeeded(reason: "音频设备断开")
+        }""")
+    return text
+
+def adapt_audio_session_coordinator(text):
+    # 协调宿主侧 CPKeepAlive / 充电保活：宿主仍持有音频会话时，绝不调用 setActive(false) 把对方打断。
+    text = replace_once(text,
+        "    private var appliedState: AppliedState?",
+        """    private var appliedState: AppliedState?
+    private var hostAudioActiveProvider: (() -> Bool)?
+
+    func setHostAudioActiveProvider(_ provider: @escaping () -> Bool) {
+        lock.withLock { hostAudioActiveProvider = provider }
+    }
+
+    private func isHostAudioBusy() -> Bool {
+        let provider: (() -> Bool)? = lock.withLock { hostAudioActiveProvider }
+        return provider?() ?? false
+    }""")
+    text = replace_once(text,
+        """        if shouldDeactivateNow {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }""",
+        """        if shouldDeactivateNow && !isHostAudioBusy() {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }""")
+    text = replace_once(text,
+        """            } else {
+                try session.setActive(false, options: .notifyOthersOnDeactivation)
+            }""",
+        """            } else if !isHostAudioBusy() {
+                try session.setActive(false, options: .notifyOthersOnDeactivation)
+            }""")
     return text
 
 def adapt_gallery(text):
@@ -1437,6 +1598,8 @@ def stage_runtime(upstream, destination):
             "ContentView.swift": adapt_content,
             "DashboardController.swift": adapt_controller,
             "CoreBluetoothTransport.swift": adapt_ble,
+            "BackgroundKeepAlive.swift": adapt_background_keep_alive,
+            "AudioSessionCoordinator.swift": adapt_audio_session_coordinator,
             "KeychainCredentialStore.swift": adapt_credentials,
             "ThemeGalleryView.swift": adapt_gallery,
             "ExternalControllerSettingsView.swift": adapt_external_controller_view,

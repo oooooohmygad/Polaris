@@ -258,6 +258,9 @@ final class CPVideoTranscoder {
             infoFlagsOut: nil)
         guard status == noErr else {
             lastCodecFailure = ProcessInfo.processInfo.systemUptime
+            // 锁屏/后台期间系统常回收硬件 VTCompressionSession（kVTInvalidSessionErr = -12903）；
+            // 必须立即销毁失效编码器，否则重连后复用到死 session 会一直黑屏死循环。
+            invalidateEncoder()
             return nil
         }
         VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: presentation)
@@ -273,7 +276,10 @@ final class CPVideoTranscoder {
         encodeLock.unlock()
         switch result {
         case .success(let data): return data
-        case .failure: return nil
+        case .failure:
+            lastCodecFailure = ProcessInfo.processInfo.systemUptime
+            invalidateEncoder()
+            return nil
         case nil: return nil
         }
     }

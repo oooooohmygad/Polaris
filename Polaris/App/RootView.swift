@@ -99,8 +99,9 @@ struct RootView: View {
                     Task { await model.bootstrap() }
                 }
                 Task { await messages.refresh() }
-                // 回到前台时恢复全部「连接记忆」设备的靠近自动回连守候，并在需要时补一次静默短扫兜底
+                // 回到前台时恢复全部「连接记忆」设备的靠近自动回连守候，并确保已连接 BMS 恢复轮询与体检
                 ble.handleAppBecameActive()
+                BMSStore.shared.ensureConnectedPolling(ble)
             }
         }
         // 蓝牙恢复可用后回连。用 task(id:) 而不是 onChange：

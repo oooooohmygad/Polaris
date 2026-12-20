@@ -71,3 +71,7 @@ swiftc -swift-version 5 Polaris/Features/Device/BLE/PanlvWaterCoolerProtocol.swi
 # 3-scenario projection auto-resume policy (10930 probe backoff, 90s short-away grace, 4h persisted intent).
 swiftc -swift-version 5 Polaris/Features/Dashboard/ProjectionResumePolicy.swift PolarisIntegration/Tests/ProjectionResumePolicyTests.swift -o "$WORK/projection-resume-policy"
 "$WORK/projection-resume-policy"
+
+# BMS protocol fragmentation, CRC guard, bogus header resync and cell-merge contracts.
+swiftc -swift-version 5 Polaris/Features/Device/BLE/YanyangProtocol.swift Polaris/Features/Device/BLE/DalyProtocol.swift Polaris/Features/Device/BLE/JbdProtocol.swift PolarisIntegration/Tests/BMSProtocolRecoveryTests.swift -o "$WORK/bms-protocol-recovery"
+"$WORK/bms-protocol-recovery"

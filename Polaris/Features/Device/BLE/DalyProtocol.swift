@@ -64,13 +64,22 @@ final class DalyProtocol {
             if start > 0 { buffer.removeFirst(start) }
             guard buffer.count >= 5 else { return nil }
             let length = Int(buffer[3])
+            // 伪帧头（length > 64）：必须丢弃该 0xA5 继续往后找，否则整条缓冲会卡死 ~40 秒直到溢出
+            guard length <= 64 else {
+                buffer.removeFirst()
+                continue
+            }
             let total = 4 + length + 1
-            guard length <= 64, buffer.count >= total else { return nil }
+            guard buffer.count >= total else { return nil }
             let frame = Array(buffer.prefix(total))
-            buffer.removeFirst(total)
             let body = frame.dropLast()
             let sum = body.reduce(0) { ($0 + Int($1)) & 0xFF }
-            guard sum == Int(frame.last ?? 0) else { continue }
+            guard sum == Int(frame.last ?? 0) else {
+                // 校验未过只滑掉当前 0xA5，保留后续可能紧邻的合法帧头
+                buffer.removeFirst()
+                continue
+            }
+            buffer.removeFirst(total)
             return frame
         }
         buffer.removeAll(keepingCapacity: true)

@@ -21,6 +21,26 @@ enum ProjectionResumePolicy {
         let subnet: String
         let dashboardIP: String
         let savedAt: TimeInterval
+        /// 续投时是否继续投极核仪表（向后兼容旧持久化数据：nil 视为 true）
+        let castToZeeho: Bool?
+        /// 车机热点 SSID（供后台自动续投恢复正确 Wi-Fi 预设，不被家里 Wi-Fi 覆盖）
+        let ssid: String?
+
+        init(
+            mode: Mode,
+            subnet: String,
+            dashboardIP: String,
+            savedAt: TimeInterval,
+            castToZeeho: Bool? = nil,
+            ssid: String? = nil
+        ) {
+            self.mode = mode
+            self.subnet = subnet
+            self.dashboardIP = dashboardIP
+            self.savedAt = savedAt
+            self.castToZeeho = castToZeeho
+            self.ssid = ssid
+        }
     }
 
     // MARK: - 时序参数（纯常量，供单元测试与双端状态机共享）
@@ -42,9 +62,13 @@ enum ProjectionResumePolicy {
     static let dashboardSilenceSec: TimeInterval = 12.0
     /// 车机链路刚拉起、首帧尚未送达前的宽限（秒）：解码/协商慢时不误判车机关机。
     static let dashboardFirstFrameGraceSec: TimeInterval = 25.0
-    /// 本机 CarPlay 出帧静默判定（秒）：同机 CarPlay 正常时持续出帧，
-    /// 长时间无帧说明本地会话已失效（回连地址失效/会话被系统收回），需要重新拉起。
+    /// 本机 CarPlay 出帧静默判定（秒）：AirPlay 屏幕流按变化出帧，满 10s 无帧先发关键帧请求探测存活，
+    /// 探测后再静默 6s 仍无帧才判定本地会话失效并重启，避免红灯/静止地图/锁屏静态画面被误杀。
     static let carPlaySilenceSec: TimeInterval = 10.0
+    static let carPlayKeyFrameProbeGraceSec: TimeInterval = 6.0
+    /// 云端锁车/关机确认窗口（秒）：推流期间即使车机处于浅休眠（热点/10930/拉帧尚未彻底断电），
+    /// 连续确认关机达到该时长即实锤车机已关机，立即停推流、收起灵动岛并转入跨会话保活守候。
+    static let poweredOffConfirmSec: TimeInterval = 4.0
     /// 持久化投屏意图有效期（24 小时）：意图由「手动开始投屏」锚定、「手动停止」清除，
     /// 覆盖「今天投过、明早靠近车机还要接着投」的常用场景；超过 24h 视为放弃，避免隔久误触发
     static let intentMaxAgeSec: TimeInterval = 24.0 * 3600.0
@@ -114,6 +138,48 @@ enum ProjectionResumePolicy {
     ) -> Bool {
         guard hasVideo, let silence = secondsSinceLastFrame else { return false }
         return silence >= carPlaySilenceSec
+    }
+
+    /// 静态画面防误杀两段式判定：
+    /// 1) 静默 >= 10s 先请求一次关键帧探测存活；
+    /// 2) 请求关键帧后再静默 >= 6s 仍无帧才判定本地会话僵死并重启。
+    static func shouldProbeCarPlayKeyFrame(
+        secondsSinceLastFrame: TimeInterval?,
+        hasVideo: Bool,
+        alreadyProbed: Bool
+    ) -> Bool {
+        guard hasVideo, !alreadyProbed, let silence = secondsSinceLastFrame else { return false }
+        return silence >= carPlaySilenceSec
+    }
+
+    static func shouldRestartCarPlayAfterProbe(
+        secondsSinceLastFrame: TimeInterval?,
+        secondsSinceProbe: TimeInterval?,
+        hasVideo: Bool
+    ) -> Bool {
+        guard hasVideo, let silence = secondsSinceLastFrame, let probeElapsed = secondsSinceProbe else { return false }
+        return silence >= carPlaySilenceSec && probeElapsed >= carPlayKeyFrameProbeGraceSec
+    }
+
+    /// 推流期间是否已通过云端开关机状态实锤「车机已关机」：
+    /// 仅当云端明确返回 poweredOff 且持续达到 `poweredOffConfirmSec`（防单次脏数据），
+    /// 或云端 poweredOff 且仪表已停帧 ≥ 3 秒时返回 true。地库无网（unknown）恒为 false，绝不误杀。
+    static func shouldStopForVehiclePowerOff(
+        isPoweredOff: Bool,
+        poweredOffElapsedSec: TimeInterval?,
+        dashboardSilentSec: TimeInterval? = nil
+    ) -> Bool {
+        guard isPoweredOff else { return false }
+        if let silent = dashboardSilentSec, silent >= 3.0 { return true }
+        guard let elapsed = poweredOffElapsedSec else { return false }
+        return elapsed >= poweredOffConfirmSec
+    }
+
+    /// 车机重启自动续投前是否因「车辆明确仍处于关机/锁车态」而暂缓发握手：
+    /// - 0（poweredOff）：车机可能处于刚关机浅休眠（热点/10930 还没断电），暂缓握手避免假连接继续发帧；
+    /// - 1（poweredOn）或 -1（unknown，地库无网兜底）：放行，由 10930 轻探活驱动重连。
+    static func shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: Int) -> Bool {
+        vehiclePowerStateRaw == 0
     }
 
     /// 提取 IPv4 的 /24 网段前缀（如 `"192.168.0."`），非合法点分 IPv4 返回空串
@@ -186,13 +252,23 @@ enum ProjectionResumePolicy {
         mode: Mode,
         subnet: String,
         dashboardIP: String,
+        castToZeeho: Bool? = nil,
+        ssid: String? = nil,
         now: TimeInterval = Date().timeIntervalSince1970,
         defaults: UserDefaults = .standard
     ) {
         let cleanedIP = dashboardIP.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedSubnet = subnet.isEmpty ? subnetPrefix(cleanedIP) : subnet
         guard !resolvedSubnet.isEmpty || !cleanedIP.isEmpty else { return }
-        let intent = Intent(mode: mode, subnet: resolvedSubnet, dashboardIP: cleanedIP, savedAt: now)
+        let cleanedSSID = ssid?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let intent = Intent(
+            mode: mode,
+            subnet: resolvedSubnet,
+            dashboardIP: cleanedIP,
+            savedAt: now,
+            castToZeeho: castToZeeho,
+            ssid: cleanedSSID?.isEmpty == true ? nil : cleanedSSID
+        )
         if let data = try? JSONEncoder().encode(intent) {
             defaults.set(data, forKey: intentStorageKey)
         }

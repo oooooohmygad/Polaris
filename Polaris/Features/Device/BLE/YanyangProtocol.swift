@@ -50,6 +50,7 @@ final class YanyangProtocol {
     }
 
     func reset() {
+        saAddress = 1
         merged.removeAll()
         frameBuffer.removeAll()
     }
@@ -70,15 +71,24 @@ final class YanyangProtocol {
             for i in 0...(frameBuffer.count - 5) {
                 if frameBuffer[i + 1] == 0x03 {
                     let n = Int(frameBuffer[i + 2])
-                    if n > 0, n <= 200, i + 3 + n + 2 <= frameBuffer.count {
-                        start = i
-                        break
+                    let total = 3 + n + 2
+                    if n > 0, n <= 200, i + total <= frameBuffer.count {
+                        // 必须通过 Modbus RTU CRC16 校验（低字节在前）才认作合法帧，
+                        // 绝不把荷载中的随机 0x03 当帧头并污染 saAddress。
+                        let body = Array(frameBuffer[i..<(i + 3 + n)])
+                        let expectedCRC = BMSProtocol.crc16(body)
+                        let gotCRC = UInt16(frameBuffer[i + 3 + n]) | (UInt16(frameBuffer[i + 4 + n]) << 8)
+                        if expectedCRC == gotCRC {
+                            start = i
+                            break
+                        }
                     }
                 }
             }
             if start < 0 {
-                if frameBuffer.count > 64 {
-                    frameBuffer.removeFirst(frameBuffer.count - 32)
+                // 彦阳单帧最长 111 字节（3+106+2），保留阈值必须远高于最大帧长（原 64 字节会腰斩 75/111 字节帧）
+                if frameBuffer.count > 256 {
+                    frameBuffer.removeFirst(frameBuffer.count - 128)
                 }
                 break
             }

@@ -169,6 +169,20 @@ final class LoopingPlayerView: UIView {
         player.actionAtItemEnd = .none
         player.automaticallyWaitsToMinimizeStalling = true
         player.preventsDisplaySleepDuringVideoPlayback = false
+        if #available(iOS 15.0, *) {
+            player.audiovisualBackgroundPlaybackPolicy = .pauses
+        }
+        // 静音背景视频显式禁用音轨：避免 AVPlayer 打开音频输出管线打扰蓝牙耳机/音乐播放
+        if muted {
+            Task { @MainActor [weak item] in
+                guard let item else { return }
+                if let audioTracks = try? await item.asset.loadTracks(withMediaType: .audio), !audioTracks.isEmpty {
+                    for track in item.tracks where track.assetTrack?.mediaType == .audio {
+                        track.isEnabled = false
+                    }
+                }
+            }
+        }
         self.player = player
         playerLayer.player = player
 
@@ -216,11 +230,10 @@ final class LoopingPlayerView: UIView {
 
     private static func activateAudio() {
         let session = AVAudioSession.sharedInstance()
-        // 背景视频是 muted 静音播放，本不需要音频会话；类别只在「还没有播放类会话」时设置。
-        // 千万不能顶掉已有的 .playback：投屏保活持有 .playback，被这里改成 .ambient 后
-        // 锁屏瞬间系统停掉音频 → App 失去后台资格被挂起 → CarPlay/仪表 socket 全断。
-        guard session.category != .playback, session.category != .playAndRecord else { return }
-        try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
-        try? session.setActive(true, options: [])
+        // 背景视频是 muted 静音播放，绝不调用 setActive(true)（否则打开首页瞬间会唤醒 mediaserverd、
+        // 打断或抖动正在播放的蓝牙音频设备）。仅当系统默认仍是 .soloAmbient 时切到 .ambient，
+        // 避免 AVPlayer 暂停其他 App 音乐；绝不顶掉已有的 .playback / .playAndRecord 保活会话。
+        guard session.category == .soloAmbient else { return }
+        try? session.setCategory(.ambient, mode: .default, options: [])
     }
 }

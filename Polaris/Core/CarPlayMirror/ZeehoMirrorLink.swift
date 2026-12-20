@@ -277,26 +277,16 @@ final class ZeehoMirrorLink {
 
     private func fail(_ error: Error) {
         condition.lock()
-        // 已建立投屏后收到对端优雅关闭（TCP FIN），判定为车机主动退出投屏（如按下 Back）
-        let isGracefulPeerClose: Bool = {
-            guard mirrorStartSent, case ZeehoMirrorChannel.ChannelError.closed("连接") = error else { return false }
-            return true
-        }()
+        // 仅明确收到应用层 0x20590 control=0（finishPeerExit）才归为车机按 Back 主动退主页；
+        // 无应用层指令的裸 TCP FIN 在车机关机 1 秒快启/进程重启时很常见，统一按链路异常走自动重连，
+        // 避免 3 秒内 10930 快速恢复时被误判为「车机已退回主页」而放弃自动重连。
         let shouldFinish = !closed && failure == nil && !peerExitedCleanly
         if shouldFinish {
-            if isGracefulPeerClose {
-                peerExitedCleanly = true
-            } else {
-                failure = error
-            }
+            failure = error
         }
         condition.unlock()
         if shouldFinish {
-            if isGracefulPeerClose {
-                log("车机主动关闭投屏通道（可能已按 Back 返回车机主页）")
-            } else {
-                log("极核投屏失败：\(error.localizedDescription)")
-            }
+            log("极核投屏链路断开：\(error.localizedDescription)")
             close()
         }
     }
@@ -481,7 +471,12 @@ final class ZeehoMirrorLink {
             }
             semaphore.signal()
         }
-        semaphore.wait()
+        // 半开 TCP 套接字发送缓冲满时必须限时退出，防止喂帧线程永久卡死
+        if semaphore.wait(timeout: .now() + 5.0) == .timedOut {
+            let err = CPError.timeout("视频通道写入超时")
+            fail(err)
+            throw err
+        }
         switch box.value! {
         case .success: break
         case .failure(let error): throw error

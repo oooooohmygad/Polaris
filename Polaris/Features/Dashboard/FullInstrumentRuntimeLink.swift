@@ -33,6 +33,9 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
             },
             clearNativeResumeIntent: {
                 ProjectionResumePolicy.clearIntent(onlyIfMode: .nativeDashboard)
+            },
+            isHostAudioActive: {
+                CPKeepAlive.shared.isRunning || PolarisChargeBackgroundKeepAlive.isAudioKeepAlivePlaying
             }
         ), hostBLE: PolarisBLEHooks(acquire: { id, owner in
             InstrumentPeripheralOwnership.shared.acquire(id, owner: owner)

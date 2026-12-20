@@ -59,6 +59,13 @@ final class BMSStore: ObservableObject {
     /// 最近一条通知到达时刻：区分「链路活着但解码不出帧」与「链路真静默」。
     /// 前者轮换通道纯属帮倒忙（通道明明在推数据），只该查解码层。
     private var lastNotifyAt = Date.distantPast
+    /// 挂接时刻与最近有效实时帧时刻：用于运行时静默/断流自愈看门狗
+    private var attachedAt = Date.distantPast
+    private var lastValidFrameAt = Date.distantPast
+    private var consecutiveWriteErrors = 0
+    private var softRecoveryAttempted = false
+    private var softRecoveryAt = Date.distantPast
+    private var lastHardRecoveryAt = Date.distantPast
     /// 实时帧发布节流：设备可能不管轮询间隔地连续推 0x11。realtime 是 @Published，
     /// 每帧发布都会让投屏页/设备页整棵树重算，投屏期间必须压到 ~3Hz。
     private var lastRealtimeAt = Date.distantPast
@@ -95,6 +102,13 @@ final class BMSStore: ObservableObject {
         let connection = dashboardConnection
         dashboardRealtimeObservedAt = nil
         lastRealtimeAt = .distantPast
+        let now = Date()
+        attachedAt = now
+        lastNotifyAt = now
+        lastValidFrameAt = now
+        consecutiveWriteErrors = 0
+        softRecoveryAttempted = false
+        softRecoveryAt = .distantPast
         self.ble = ble
         channel = ble.bmsChannel
         // 按已连接设备名判定品牌
@@ -108,6 +122,7 @@ final class BMSStore: ObservableObject {
         } else {
             brand = .ant
         }
+        antDecoder.reset()
         yanyang.reset()
         jikong.reset()
         jbd.reset()
@@ -142,6 +157,10 @@ final class BMSStore: ObservableObject {
     func startPolling() {
         if brand == .huangjin {
             guard !huangjin.halted, !pollLoop.isRunning else { return }
+        } else if isPolling && pollLoop.isRunning {
+            // 幂等保护：设备列表切换 Tab 或其他外设连接变动触发 syncListPolling 时，
+            // 绝不打断正在运行的 BMS 轮询任务与分片写入序列。
+            return
         }
         isPolling = true
         pollLoop.start(
@@ -212,36 +231,47 @@ final class BMSStore: ObservableObject {
 
     private func pollOnce() async {
         guard let ble, ble.isConnected(.bms) else { return }
+        var writeFailed = false
         switch brand {
         case .ant:
             // 通道探测帧，设备回 0x11 实时推送
             let frame = BMSProtocol.frame(funcCode: 0x01, address: 0x0000, readLength: readLength)
             do {
                 try await ble.write(frame, kind: .bms)
+                consecutiveWriteErrors = 0
             } catch {
+                writeFailed = true
                 appendLog("读取失败：\(error.localizedDescription)")
             }
         case .yanyang:
+            var sentAny = false
             for req in yanyang.pollRequests() {
                 guard !Task.isCancelled else { return }
                 do {
                     try await ble.write(req, kind: .bms)
+                    sentAny = true
                     try? await Task.sleep(nanoseconds: 80_000_000)
                 } catch {
+                    writeFailed = true
                     appendLog("彦阳轮询失败：\(error.localizedDescription)")
                     break
                 }
             }
+            if sentAny && !writeFailed { consecutiveWriteErrors = 0 }
         case .jikong:
             do {
                 try await ble.write(jikong.pollRequest(), kind: .bms)
+                consecutiveWriteErrors = 0
             } catch {
+                writeFailed = true
                 appendLog("极空轮询失败：\(error.localizedDescription)")
             }
         case .jbd:
             do {
                 try await ble.write(jbd.pollRequest(), kind: .bms)
+                consecutiveWriteErrors = 0
             } catch {
+                writeFailed = true
                 appendLog("嘉佰达轮询失败：\(error.localizedDescription)")
             }
         case .huangjin:
@@ -250,21 +280,82 @@ final class BMSStore: ObservableObject {
                 if huangjin.halted {
                     dashboardRealtimeObservedAt = nil
                     realtime = nil
-                    channelStatus = "黄金锂电读取超时，请重新连接"
+                    channelStatus = "黄金锂电读取超时，正在自动重连"
                     pollLoop.stop()
                     isPolling = false
+                    await triggerHardBMSRecoveryIfAllowed(ble: ble, reason: "黄金锂电读取超时")
                 }
                 return
             }
-            do { try await ble.write(request, kind: .bms) }
-            catch { appendLog("黄金锂电轮询失败：\(error.localizedDescription)") }
+            do {
+                try await ble.write(request, kind: .bms)
+                consecutiveWriteErrors = 0
+            } catch {
+                writeFailed = true
+                appendLog("黄金锂电轮询失败：\(error.localizedDescription)")
+            }
         case .daly:
             do {
                 try await ble.write(daly.pollRequest(), kind: .bms)
+                consecutiveWriteErrors = 0
             } catch {
+                writeFailed = true
                 appendLog("达锂轮询失败：\(error.localizedDescription)")
             }
         }
+        if writeFailed { consecutiveWriteErrors += 1 }
+        await evaluateStallRecovery(ble: ble)
+    }
+
+    /// 运行时静默/断流自愈看门狗：
+    /// 保护板 BLE 连接常呈「系统显示已连接但通知静默/MCU 休眠/写入拥塞」僵死态；
+    /// 连续静默超过阈值先执行软恢复（重订 CCCD + 清解码缓冲），仍无回包则自动重建 BLE 连接，
+    /// 无需用户每次手动重新进设备页再次连接。
+    private func evaluateStallRecovery(ble: DeviceBLEManager) async {
+        guard brand != .huangjin else { return }
+        guard !isDiagnosing else { return }
+        let now = Date()
+        let stallThreshold = max(8.0, pollInterval * 5.0)
+        let baseline = max(lastNotifyAt, attachedAt)
+        let silence = now.timeIntervalSince(baseline)
+        let writeStalled = consecutiveWriteErrors >= 3
+        guard silence >= stallThreshold || writeStalled else { return }
+
+        if !softRecoveryAttempted {
+            softRecoveryAttempted = true
+            softRecoveryAt = now
+            consecutiveWriteErrors = 0
+            resetProtocolBuffersForRecovery()
+            channelStatus = "通信静默，正在自动恢复…"
+            appendLog("保护板已静默 \(Int(silence))s，尝试重订阅通知并重置协议缓冲")
+            ble.resubscribeBMSNotify()
+            if brand == .yanyang {
+                await bootstrapYanyang()
+            }
+            return
+        }
+
+        if now.timeIntervalSince(softRecoveryAt) >= stallThreshold {
+            await triggerHardBMSRecoveryIfAllowed(ble: ble, reason: "重订阅后仍静默 \(Int(silence))s")
+        }
+    }
+
+    private func resetProtocolBuffersForRecovery() {
+        antDecoder.reset()
+        yanyang.reset()
+        jikong.reset()
+        jbd.reset()
+        daly.reset()
+    }
+
+    private func triggerHardBMSRecoveryIfAllowed(ble: DeviceBLEManager, reason: String) async {
+        let now = Date()
+        guard now.timeIntervalSince(lastHardRecoveryAt) >= 25.0 else { return }
+        lastHardRecoveryAt = now
+        softRecoveryAttempted = false
+        consecutiveWriteErrors = 0
+        appendLog("保护板自愈重连（\(reason)）")
+        await ble.recoverBMSConnection()
     }
 
     private func feed(_ data: Data) {
@@ -272,6 +363,8 @@ final class BMSStore: ObservableObject {
         // 不再逐条入库——每条都写会让 @Published logs 高频变更，投屏期间拖垮主线程。
         notifyCount += 1
         lastNotifyAt = Date()
+        softRecoveryAttempted = false
+        consecutiveWriteErrors = 0
         let now = Date()
         if now.timeIntervalSince(lastNotifyLogAt) >= 5 {
             lastNotifyLogAt = now
@@ -345,6 +438,7 @@ final class BMSStore: ObservableObject {
     /// 实时帧节流发布：首帧必须立刻上屏，之后 0.3 秒内只认最后一帧。
     private func publishRealtime(_ snap: BMSRealtime) {
         let now = Date()
+        lastValidFrameAt = now
         if realtime == nil || now.timeIntervalSince(lastRealtimeAt) >= 0.5 {
             lastRealtimeAt = now
             dashboardRealtimeObservedAt = now

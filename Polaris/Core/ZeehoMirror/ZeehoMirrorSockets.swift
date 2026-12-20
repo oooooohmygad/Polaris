@@ -23,6 +23,7 @@ final class ZeehoMirrorChannel {
 
     private struct PendingRead {
         let need: Int
+        let timeout: TimeInterval
         var firstByteSeen: Bool
         let continuation: CheckedContinuation<Data, Error>
     }
@@ -121,22 +122,25 @@ final class ZeehoMirrorChannel {
                     continuation.resume(returning: data)
                     return
                 }
-                self.pendingRead = PendingRead(need: count, firstByteSeen: !waitForFirstByte, continuation: continuation)
-                self.armTimeout(count: count, gracePeriod: waitForFirstByte)
+                self.pendingRead = PendingRead(need: count, timeout: max(1, timeout), firstByteSeen: !waitForFirstByte, continuation: continuation)
+                self.armTimeout(count: count, timeout: max(1, timeout), gracePeriod: waitForFirstByte)
             }
         }
     }
 
-    private func armTimeout(count: Int, gracePeriod: Bool) {
+    private func armTimeout(count: Int, timeout: TimeInterval, gracePeriod: Bool) {
         timeoutWorkItem?.cancel()
+        timeoutWorkItem = nil
+        // waitForFirstByte 为 true 且首字节尚未到达时真正不设超时（辅助通道 10921 投屏期间长期静默，
+        // 旧代码硬编码 120 秒超时导致正常投屏满 2 分钟必自杀断链）；收到首字节后再按 timeout 限时读完。
+        if gracePeriod { return }
         let item = DispatchWorkItem { [weak self] in
             guard let self, let pending = self.pendingRead, pending.need == count else { return }
             self.pendingRead = nil
             pending.continuation.resume(throwing: ChannelError.timeout("仪表数据"))
         }
         timeoutWorkItem = item
-        let interval: TimeInterval = gracePeriod ? max(120, 0) : 5
-        queue.asyncAfter(deadline: .now() + interval, execute: item)
+        queue.asyncAfter(deadline: .now() + timeout, execute: item)
     }
 
     /// 收到数据就往缓冲里灌，凑够 pendingRead 的量就唤醒等待方。
@@ -153,7 +157,7 @@ final class ZeehoMirrorChannel {
                     self.buffer.append(data)
                     if let pending = self.pendingRead, !pending.firstByteSeen {
                         self.pendingRead?.firstByteSeen = true
-                        self.armTimeout(count: pending.need, gracePeriod: false)
+                        self.armTimeout(count: pending.need, timeout: pending.timeout, gracePeriod: false)
                     }
                     self.deliverIfPossible()
                 }
@@ -220,15 +224,44 @@ final class ZeehoMirrorListener {
     }
 
     /// 新连接在监听队列上回调（连接已 start 并开始收包）。
+    /// 启用 allowLocalEndpointReuse 并同步等待监听器进入 .ready，避免断线重连瞬间端口 EADDRINUSE 静默失败。
     func start(port: UInt16, onConnection: @escaping (ZeehoMirrorChannel) -> Void) throws {
         guard let portValue = NWEndpoint.Port(rawValue: port) else { throw ListenerError(port: port) }
+        let params = NWParameters.tcp
+        params.allowLocalEndpointReuse = true
         let listener: NWListener
         do {
-            listener = try NWListener(using: .tcp, on: portValue)
+            listener = try NWListener(using: params, on: portValue)
         } catch {
             throw ListenerError(port: port)
         }
         self.listener = listener
+        let readyLock = NSLock()
+        var settled = false
+        var startError: Error?
+        let readySemaphore = DispatchSemaphore(value: 0)
+        let settle: (Error?) -> Void = { error in
+            readyLock.lock()
+            let shouldSignal = !settled
+            if shouldSignal {
+                settled = true
+                startError = error
+            }
+            readyLock.unlock()
+            if shouldSignal { readySemaphore.signal() }
+        }
+        listener.stateUpdateHandler = { state in
+            switch state {
+            case .ready:
+                settle(nil)
+            case .failed:
+                settle(ListenerError(port: port))
+            case .cancelled:
+                settle(ListenerError(port: port))
+            default:
+                break
+            }
+        }
         listener.newConnectionHandler = { [weak self] connection in
             guard let self else { return }
             let channel = ZeehoMirrorChannel(connection: connection, queue: self.queue)
@@ -243,6 +276,16 @@ final class ZeehoMirrorListener {
             connection.start(queue: self.queue)
         }
         listener.start(queue: queue)
+        if readySemaphore.wait(timeout: .now() + 2.0) == .timedOut {
+            listener.cancel()
+            self.listener = nil
+            throw ListenerError(port: port)
+        }
+        if let startError {
+            listener.cancel()
+            self.listener = nil
+            throw startError
+        }
     }
 
     func stop() {
