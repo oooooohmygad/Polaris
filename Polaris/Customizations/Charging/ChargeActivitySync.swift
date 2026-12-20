@@ -10,8 +10,11 @@ enum PolarisChargeLiveActivityController {
     private static var lastPushAt = Date.distantPast
     private static var lastObservationMarker: String?
 
-    private static let foregroundStaleInterval: TimeInterval = 30 * 60
-    private static let backgroundStaleInterval: TimeInterval = 45 * 60
+    // 宽限必须与轮询节拍同量级（前台 10s / 后台 20s）：云端断流/保活失效后
+    // 灵动岛应在几分钟内翻「待刷新」而不是继续挂着旧 soc 半小时以上（真机反馈：
+    // 车已充到 100% 灵动岛仍显示 64%）。旧值 30/45 分钟会掩盖「没在更新」的事实。
+    private static let foregroundStaleInterval: TimeInterval = 3 * 60
+    private static let backgroundStaleInterval: TimeInterval = 5 * 60
 
     static func hasActiveActivity(for vin: String) -> Bool {
         Activity<ChargeActivityAttributes>.activities.contains { $0.attributes.vin == vin }
@@ -60,7 +63,16 @@ enum PolarisChargeLiveActivityController {
 
         let liveBattery = battery.flatMap { $0.id.hasPrefix("vehicle-") ? nil : $0 }
         let charging = liveBattery?.isLiveCharging == true
-        let soc = min(max(liveBattery?.level ?? 0, 0), 100)
+        let vin = vehicle.vinNo
+        // SOC 缺失时回退到灵动岛当前值：云端 `batteryInfo` 可能只回 chargeState=1 而省略
+        // soc（`levelKnown` 为假）。此时不能把 soc 冲成 0%，否则「充电中 0%」比冻结更糟；
+        // 也没有必要因为「这拍没 soc」就把整个 sync 挡掉（那正是冻结 64% 的根因）。
+        let soc: Int = {
+            if liveBattery?.levelKnown == true { return min(max(liveBattery?.level ?? 0, 0), 100) }
+            let last = Activity<ChargeActivityAttributes>.activities
+                .first(where: { $0.attributes.vin == vin })?.content.state.soc
+            return last ?? min(max(liveBattery?.level ?? 0, 0), 100)
+        }()
         let range = liveBattery?.rangeKm ?? vehicle.rangeKm
         let eta = etaText(battery: charging ? liveBattery : nil, charging: charging)
         let batteryName = {
@@ -88,12 +100,11 @@ enum PolarisChargeLiveActivityController {
             powerWatts: (soc >= 100) ? nil : powerWatts,
             updatedAt: Date()
         )
-        // 前台 5 分钟 / 锁屏后台 15 分钟宽限（配合后台 20s 轮询与 45s 心跳续期，避免锁屏或短暂 4G 抖动即变待刷新）
+        // 前台 3 分钟 / 锁屏后台 5 分钟宽限（匹配轮询节拍，云端断流很快翻「待刷新」，不掩盖冻结）
         let isBackground = UIApplication.shared.applicationState != .active
         let stale = Date().addingTimeInterval(isBackground ? backgroundStaleInterval : foregroundStaleInterval)
         let content = ActivityContent(state: state, staleDate: stale)
 
-        let vin = vehicle.vinNo
         for leftover in Activity<ChargeActivityAttributes>.activities where leftover.attributes.vin != vin {
             Task { await leftover.end(nil, dismissalPolicy: .immediate) }
         }

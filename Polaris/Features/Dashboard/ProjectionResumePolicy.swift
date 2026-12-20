@@ -31,8 +31,9 @@ enum ProjectionResumePolicy {
     static let awayKeepAliveGraceSec: TimeInterval = 90.0
     /// 收到对端断开（peerExited / dashboardExit）后等待 3s 再轻探 10930，精准区分「车机关机」与「按 Back 退主页」
     static let peerExitVerifyDelaySec: TimeInterval = 3.0
-    /// 持久化续投意图有效期（4 小时），避免隔天在家同网段路由器误触发
-    static let intentMaxAgeSec: TimeInterval = 4.0 * 3600.0
+    /// 持久化投屏意图有效期（24 小时）：意图由「手动开始投屏」锚定、「手动停止」清除，
+    /// 覆盖「今天投过、明早靠近车机还要接着投」的常用场景；超过 24h 视为放弃，避免隔久误触发
+    static let intentMaxAgeSec: TimeInterval = 24.0 * 3600.0
     /// 极核 PXC 投屏公告服务端口
     static let defaultDashboardPort: UInt16 = 10930
 
@@ -91,13 +92,17 @@ enum ProjectionResumePolicy {
         return localPrefix == subnetPrefix(dashboardIP.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// 是否允许把「上次未手动停止的续投意图」升级成本次自动续投。
+    /// 是否允许把持久化投屏意图升级成本次自动续投。
     ///
-    /// 续投意图由会话事件写入（仪表出画、离车 90s、换网段），用户从未打开过
-    /// 「连上此 Wi-Fi 自动投屏」时不能据此在 App 重启后自动发起投屏；
-    /// 只有用户显式开启过自动投屏，续投意图才允许自动生效。
-    static func shouldArmPersistedAutoResume(autoStartOnWiFi: Bool, hasPersistedIntent: Bool) -> Bool {
-        autoStartOnWiFi && hasPersistedIntent
+    /// 意图的写入锚点是「用户手动开始投屏」（CPMirrorController.start 非自动恢复分支），
+    /// 清除锚点是「用户手动停止」（stop(failed:false) → clearIntent）。因此「意图新鲜存在」
+    /// 本身就等于「用户处于投屏状态且没有手动收手」——App 重启后允许自动续投：
+    /// 手机靠近车机热点、车机开机、10930 就绪即自动连接并投屏（用户确认的使用方案 2/3）。
+    /// 没有手动开始过投屏 → 没有意图 → 不会误投（原来的「没开自动投屏却自动投屏」问题仍被封住）。
+    /// 不额外要求 `autoStartOnWiFi` 开关：那是「连上此 Wi-Fi 就主动发起」的独立路径，
+    /// 与「我正在投屏、车机重启后要接着投」是两件事。
+    static func shouldArmPersistedAutoResume(hasPersistedIntent: Bool) -> Bool {
+        hasPersistedIntent
     }
 
     /// 灵动岛独立存活兜底的连续判定阈值（拍）：

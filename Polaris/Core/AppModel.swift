@@ -403,6 +403,11 @@ final class AppModel: ObservableObject {
     // MARK: - 电池
 
     private let chargeRefresh = PolarisChargeRefreshCoordinator()
+    /// 最近一次真正把「云端实时电池读数」提交给界面/灵动岛的时间。
+    /// ChargeRefreshModifier 用它判断本轮是否拿到新鲜数据：只有新鲜数据才续
+    /// 灵动岛 staleDate，否则让 staleDate 自然过期翻「待刷新」——过去无条件续命，
+    /// 把「云端断流/只回 chargeState 无 soc」导致的 soc 冻结掩盖成「一直在充电中」。
+    private(set) var lastChargeCommittedAt: Date?
 
     func loadBattery(vin: String, quiet: Bool = false) async {
         guard isLoggedIn, WidgetSnapshot.sameVin(selectedVehicle?.vinNo, vin) else { return }
@@ -457,6 +462,9 @@ final class AppModel: ObservableObject {
             }
             if items.isEmpty, let vehicle = selectedVehicle, WidgetSnapshot.sameVin(vehicle.vinNo, vin) {
                 items = [BatteryInfo.fallback(from: vehicle)]
+            }
+            if freshBattery != nil {
+                lastChargeCommittedAt = Date()
             }
             batteries = items
             batteriesVin = vin

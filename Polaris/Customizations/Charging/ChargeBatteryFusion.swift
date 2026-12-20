@@ -12,9 +12,11 @@ enum PolarisChargeBatteryFusion {
 
     static func activitySample(_ battery: BatteryInfo?) -> BatteryInfo? {
         guard let battery, !battery.id.hasPrefix("vehicle-") else { return nil }
-        // 充电中：必须有 SOC / 实测电流 / 实测功率才上灵动岛（避免无数据误报）；非充电要求状态明确。
+        // 充电中：总是返回样本。是否缺 SOC/电流/功率由 sync 内部兜底（SOC 回退到上一次值，
+        // 电流/功率缺就显示空），不能用「数据质量」当「能不能更新」的开关——
+        // 过去云端只回 chargeState=1 而省略 soc/current/power 时此门控恒 false，
+        // 把 sync 永久挡死，灵动岛冻结在最后一次成功值（真机反馈：64% 永不更新）。
         if battery.isLiveCharging {
-            guard battery.levelKnown || battery.current != nil || battery.power != nil else { return nil }
             return battery
         }
         let statusKnown = battery.isPulledOut || battery.chargeState != nil

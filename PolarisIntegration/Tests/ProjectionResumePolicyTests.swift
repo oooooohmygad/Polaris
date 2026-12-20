@@ -22,11 +22,10 @@ struct ProjectionResumePolicyTests {
         precondition(!ProjectionResumePolicy.shouldAutoStartOnCurrentWiFi(localIPv4: "10.0.0.2", dashboardIP: "192.168.49.1"))
         precondition(!ProjectionResumePolicy.shouldAutoStartOnCurrentWiFi(localIPv4: "", dashboardIP: "192.168.49.1"))
         precondition(!ProjectionResumePolicy.shouldAutoStartOnCurrentWiFi(localIPv4: "not-an-ip", dashboardIP: "192.168.49.1"))
-        // 用户未开启自动投屏：即使有持久化续投意图也不自动升级（问题 1）
-        precondition(!ProjectionResumePolicy.shouldArmPersistedAutoResume(autoStartOnWiFi: false, hasPersistedIntent: true))
-        precondition(!ProjectionResumePolicy.shouldArmPersistedAutoResume(autoStartOnWiFi: false, hasPersistedIntent: false))
-        precondition(ProjectionResumePolicy.shouldArmPersistedAutoResume(autoStartOnWiFi: true, hasPersistedIntent: true))
-        precondition(!ProjectionResumePolicy.shouldArmPersistedAutoResume(autoStartOnWiFi: true, hasPersistedIntent: false))
+        // 意图由「手动开始投屏」锚定、「手动停止」清除：新鲜意图存在 == 用户处于投屏状态，
+        // App 重启后允许自动续投（方案 2/3）。无意图 = 用户从没开始过 / 手动收手 → 不误投（问题 1）。
+        precondition(ProjectionResumePolicy.shouldArmPersistedAutoResume(hasPersistedIntent: true))
+        precondition(!ProjectionResumePolicy.shouldArmPersistedAutoResume(hasPersistedIntent: false))
     }
 
     private static func testCastIslandDeadStreak() {
@@ -98,8 +97,10 @@ struct ProjectionResumePolicyTests {
         ProjectionResumePolicy.clearIntent(onlyIfMode: .carPlay, defaults: ud)
         precondition(ProjectionResumePolicy.loadIntent(for: .nativeDashboard, now: t0 + 3600, defaults: ud) != nil)
 
-        // 超过 4 小时自动过期，防隔天在家同网段路由器误触发
-        precondition(ProjectionResumePolicy.loadIntent(for: .nativeDashboard, now: t0 + 4 * 3600 + 1, defaults: ud) == nil)
+        // 覆盖「今天投过、明早靠近车机还要接着投」：24 小时内有效（意图锚定手动开始投屏）
+        precondition(ProjectionResumePolicy.loadIntent(for: .nativeDashboard, now: t0 + 8 * 3600, defaults: ud) != nil)
+        // 超过 24 小时自动过期，防隔很久在别处同网段误触发
+        precondition(ProjectionResumePolicy.loadIntent(for: .nativeDashboard, now: t0 + 24 * 3600 + 1, defaults: ud) == nil)
 
         // 手动停止立即清除
         ProjectionResumePolicy.saveIntent(mode: .carPlay, subnet: "", dashboardIP: "192.168.43.1", now: t0, defaults: ud)
