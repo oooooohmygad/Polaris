@@ -24,6 +24,11 @@ final class CPFrameBox {
 /// 画面与触控在本地预览即可使用；「投屏到极核仪表」是可开关的输出选项。
 final class CPMirrorController: ObservableObject {
 
+    /// 进程级共享实例：投屏会话与自动续投守候必须在整个 App 生命周期内唯一存在，
+    /// 不能随「仪表页」被创建/销毁。过去它是 MirrorView 的 @StateObject，
+    /// 用户从其他标签打开 App 时根本没有守候者，「车机开机自动连接投屏」因此失效。
+    static let shared = CPMirrorController()
+
     enum Phase: Equatable {
         case idle
         case identityMissing(String)
@@ -243,6 +248,19 @@ final class CPMirrorController: ObservableObject {
     private var feederTask: Task<Void, Never>?
     private let stateLock = NSLock()
     private var firstFrameSent = false
+    /// 最近一次「向车机送出视频帧」的单调时刻（车机是纯拉帧端：断电后不再请求帧，
+    /// 这是跨协议、不依赖车机自身心跳的死亡信号）。
+    private var lastDashboardFrameUptime: TimeInterval = 0
+    /// 最近一次收到本机 CarPlay 视频帧的单调时刻（同机 CarPlay 正常时持续出帧）。
+    private var lastCarPlayFrameUptime: TimeInterval = 0
+    /// 进程级投屏健康监护：1s 一拍，独立于极核心跳与 Wi-Fi 地址判断，
+    /// 负责「车机关机识别」「状态自愈」「守候器补位」「本机 CarPlay 静默重启」。
+    private var healthWatchTask: Task<Void, Never>?
+    private var healthProbing = false
+    private var healthLastSilenceLogAt: TimeInterval = 0
+    private var healthLastArmAt: TimeInterval = 0
+    /// 本次仪表链路是否已送出过帧（用于区分「刚拉起还没首帧」与「投过帧后突然静默」）
+    private var dashboardSentAnyFrame = false
     private var localVideoReceived = false
     private var hadLocalVideoInSession = false
     private var pendingControlConnected = false
@@ -464,6 +482,11 @@ final class CPMirrorController: ObservableObject {
         self.hadLocalVideoInSession = false
         self.hasVideo = false
         self.dashboardActive = false
+        self.resetDashboardFrameClock()
+        self.markCarPlayFrame()
+        self.healthLastArmAt = 0
+        self.healthLastSilenceLogAt = 0
+        self.healthProbing = false
         self.pendingControlConnected = false
         self.startFirstFrameWatch(token: token)
         // 内存看护：定期把 phys_footprint 写进投屏日志（Jetsam 杀进程没有
@@ -515,6 +538,8 @@ final class CPMirrorController: ObservableObject {
         currentIdentity = identity
         setPhase(.starting)
         startLinkWatch(token: token)
+        // 进程级健康监护：1s 一拍，负责识别「车机关机但本机 CarPlay 仍在出帧」的假投屏态
+        startHealthWatch(token: token)
         appendLog("启动同机 CarPlay（\(configuration.width)×\(configuration.height)@\(configuration.maxFPS) · \(CPDisplayConfig.resolution.rawValue)档，音频留在手机，极核投屏\(castToZeeho ? "开启" : "关闭")）")
 
         // 1) 极核仪表输出链路（可选）
@@ -528,6 +553,8 @@ final class CPMirrorController: ObservableObject {
         // 别白解一路（整条 VT 解码管线跟预览抢 CPU/GPU，预览就发涩）
         receiver.onVideo = { [weak self] data, codec in
             guard let self else { return }
+            // 任何一路 CarPlay 帧都算本机会话活着（健康监护用）
+            self.markCarPlayFrame()
             // H.264 / H.265 都进转码器：极核只要 H.264，HEVC 会在转码器里解码再重编码
             if self.castToZeeho || self.pip.isActive || self.pipWanted
                 || CPDisplayConfig.autoPiPOnBackground
@@ -639,6 +666,9 @@ final class CPMirrorController: ObservableObject {
         bootstrapWatchTask = nil
         linkWatchTask?.cancel()
         linkWatchTask = nil
+        healthWatchTask?.cancel()
+        healthWatchTask = nil
+        healthProbing = false
         firstFrameWatchTask?.cancel()
         firstFrameWatchTask = nil
         networkRestartCount = 0
@@ -739,6 +769,9 @@ final class CPMirrorController: ObservableObject {
         startToken = UUID()
         UIApplication.shared.isIdleTimerDisabled = false
         CPKeepAlive.shared.stop()
+        healthWatchTask?.cancel()
+        healthWatchTask = nil
+        healthProbing = false
         firstFrameWatchTask?.cancel()
         firstFrameWatchTask = nil
         memoryWatchTask?.cancel()
@@ -812,6 +845,133 @@ final class CPMirrorController: ObservableObject {
                 }
                 self.stop(reason: "CarPlay 会话被系统中断，自动重连未恢复", failed: true)
             }
+        }
+    }
+
+    // MARK: - 进程级投屏健康监护（车机关机识别 / 状态自愈 / 守候器补位）
+
+    /// 收帧线程/送帧线程写入，健康监护在主线程读取。
+    func markCarPlayFrame() {
+        stateLock.lock()
+        lastCarPlayFrameUptime = ProcessInfo.processInfo.systemUptime
+        stateLock.unlock()
+    }
+
+    func markDashboardFrame() {
+        stateLock.lock()
+        lastDashboardFrameUptime = ProcessInfo.processInfo.systemUptime
+        dashboardSentAnyFrame = true
+        stateLock.unlock()
+    }
+
+    private func carPlayFrameSilence(now: TimeInterval) -> TimeInterval? {
+        stateLock.lock()
+        let last = lastCarPlayFrameUptime
+        stateLock.unlock()
+        guard last > 0 else { return nil }
+        return max(0, now - last)
+    }
+
+    private func dashboardFrameSilence(now: TimeInterval) -> (silence: TimeInterval?, sentAny: Bool) {
+        stateLock.lock()
+        let last = lastDashboardFrameUptime
+        let sentAny = dashboardSentAnyFrame
+        stateLock.unlock()
+        guard last > 0 else { return (nil, sentAny) }
+        return (max(0, now - last), sentAny)
+    }
+
+    /// 仪表链路拉起时调用：把「静默起点」重置为此刻，避免刚拉起就误判车机关机。
+    private func resetDashboardFrameClock() {
+        stateLock.lock()
+        lastDashboardFrameUptime = ProcessInfo.processInfo.systemUptime
+        dashboardSentAnyFrame = false
+        stateLock.unlock()
+    }
+
+    /// 启动进程级健康监护：1s 一拍，覆盖 Wi-Fi / 本机 CarPlay / 车机输出三层。
+    /// 这是「车机关机了但 App 还显示投屏中」的结构性兜底——过去只有极核链路的 8 秒心跳
+    /// 与 Wi-Fi 地址变化两种检测，同机 CarPlay 在车机关机后照常出帧，
+    /// 于是 `phase`/`hasVideo` 全部保持「在投」，而车机那侧早已断电。
+    private func startHealthWatch(token: UUID) {
+        healthWatchTask?.cancel()
+        healthWatchTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let self, !Task.isCancelled, self.startToken == token else { return }
+                self.tickHealth(token: token)
+            }
+        }
+    }
+
+    @MainActor
+    private func tickHealth(token: UUID) {
+        guard startToken == token, phase.isRunning else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+
+        // A) 车机输出静默：车机是「纯拉帧」端，正常投屏时持续请求帧；断电后 TCP 常是半开
+        //    （不发 FIN），此时「不再拉帧」是唯一跨协议死信号。静默超阈值再去轻探 10930 复核，
+        //    端口也不通才判定车机已关机——避免车机屏幕休眠等正常静默被误杀。
+        if castToZeeho, dashboardActive, !healthProbing {
+            let clock = dashboardFrameSilence(now: now)
+            if ProjectionResumePolicy.shouldProbeAfterSilence(
+                secondsSinceLastFrame: clock.silence,
+                sentAnyFrame: clock.sentAny
+            ) {
+                healthProbing = true
+                let targetIP = effectiveDashboardIP()
+                let silenceSec = Int(clock.silence ?? 0)
+                Task { @MainActor [weak self] in
+                    let portReady = await ProjectionResumePolicy.probeTCPPort(
+                        host: targetIP,
+                        port: ProjectionResumePolicy.defaultDashboardPort,
+                        timeoutSec: 1.5
+                    )
+                    guard let self, self.startToken == token else { return }
+                    self.healthProbing = false
+                    guard self.phase.isRunning, self.castToZeeho, self.dashboardActive else { return }
+                    if !portReady || !self.dashboardNetworkAlive() {
+                        self.appendLog("车机已静默 \(silenceSec) 秒且 \(targetIP):10930 无响应，判定车机已关机/重启，进入自动续投守候")
+                        self.dashboardDroppedAtUptime = ProcessInfo.processInfo.systemUptime
+                        self.dashboardLinkDropped()
+                    } else if now - self.healthLastSilenceLogAt > 30 {
+                        self.healthLastSilenceLogAt = now
+                        self.appendLog("车机 \(targetIP):10930 在线但已 \(silenceSec) 秒未拉帧（可能屏幕休眠），保持连接")
+                    }
+                }
+                return
+            }
+        }
+
+        // B) 状态自愈：车机链路已断但 phase 还挂在「本机 + 仪表投屏中」→ 立刻降级，界面不再谎报投屏中。
+        if castToZeeho, !dashboardActive, phase == .streaming {
+            appendLog("仪表链路已断开，界面从「仪表投屏中」降级为本机投屏")
+            setPhase(.localStreaming)
+            syncCastIsland()
+        }
+
+        // C) 本机 CarPlay 静默：同机 CarPlay 正常时持续出帧，长时间无帧说明本地会话已失效。
+        //    帧时间戳由 onVideo（不看本机预览开关）推进，所以后台也有效；
+        //    仅在进程确有后台存续资格或前台时判定，避免被系统挂起期间的陈旧时间戳误杀。
+        if UIApplication.shared.applicationState == .active || canKeepSessionInBackground {
+            let silence = carPlayFrameSilence(now: now)
+            if ProjectionResumePolicy.shouldRestartCarPlay(secondsSinceLastFrame: silence, hasVideo: hasVideo) {
+                appendLog("本机 CarPlay 已 \(Int(silence ?? 0)) 秒无帧，判定本地会话失效，尝试重新拉起")
+                // 先推进时间戳，避免重连过程中每拍重复触发
+                markCarPlayFrame()
+                handleSessionEnded()
+                return
+            }
+        }
+
+        // D) 守候器补位：投过车机、现在既没在推流也没人在守候 → 补位拉起 10930 轻探活。
+        //    防止任何一次静默退出（守候器 guard 不满足而 return）让「车机开机自动重连」永久失效。
+        if castToZeeho, !dashboardActive, dashboardReturnTask == nil, peerExitVerifyTask == nil,
+           localVideoReceived, zeehoStatus != "车机已退回主页",
+           now - healthLastArmAt >= 10 {
+            healthLastArmAt = now
+            appendLog("检测到仪表链路无人守候，补位启动 10930 轻探活守候")
+            scheduleDashboardReconnect()
         }
     }
 
@@ -1169,6 +1329,7 @@ final class CPMirrorController: ObservableObject {
         }
         let targetIP = effectiveDashboardIP()
         dashboardActive = true
+        resetDashboardFrameClock()
         zeehoStatus = "连接中"
         appendLog("开始极核仪表投屏（\(targetIP)，本机 \(localIP)）")
         stateLock.lock()
@@ -1227,6 +1388,7 @@ final class CPMirrorController: ObservableObject {
                         return
                     }
                     link.sendVideoFrame(frame, first: first)
+                    self.markDashboardFrame()
                     sentFrames += 1
                     if sentFrames % 125 == 0 {
                         self.appendLog("已向仪表持续送帧 \(sentFrames) 帧")
@@ -1324,7 +1486,8 @@ final class CPMirrorController: ObservableObject {
 
     /// 三场景自适应守候器：
     /// 1) 场景 1（人没走、Wi-Fi 常驻、车机关机→开机）：直接用纯 TCP 轻探 10930，关机期间不发握手包，端口恢复通畅稳 3s 自动重连；
-    /// 2) 场景 2（人离开超 90s / 后台车机持续关机超 90s）：停 CarPlay 与保活省电，并持久化续投意图（4h 有效），回来进 App 自动续投；
+    /// 2) 场景 2（人离开超宽限窗）：停 CarPlay 与保活省电，并持久化续投意图（24h 有效），回来进 App 自动续投；
+    ///    手机仍在车机 /24（人还在车旁）时不释放保活、不限时守候；离网时若有投屏意图则宽限到 15 分钟；
     /// 3) 场景 3（车没关机、人短离车 <90s 回来）：90s 内保持保活，锁屏揣兜回来 2～3s 直接自动重连；
     /// 4) 边界（车机按 Back 退回主页）：`requireExitReset=true` 静默不抢屏，直到离车或后续 10930 下线（关机）才解锁自动续投。
     private func startDashboardReturnWatcher(
@@ -1378,7 +1541,11 @@ final class CPMirrorController: ObservableObject {
                        ProjectionResumePolicy.shouldReleaseKeepAlive(
                            awayElapsedSec: awaySec,
                            portDownElapsedSec: nil,
-                           isAppActive: isAppActive
+                           isAppActive: isAppActive,
+                           // 处于投屏状态（有新鲜意图）时把离车宽限放宽到 15 分钟：
+                           // 覆盖「车机关机 → 手机掉出热点 → 车机再开机」这段常见间隔，
+                           // 期间进程保持存活，车机一开机即可自动重连。
+                           hasResumeIntent: ProjectionResumePolicy.loadIntent(for: .carPlay) != nil
                        ) {
                         ProjectionResumePolicy.saveIntent(
                             mode: .carPlay,
@@ -1387,7 +1554,7 @@ final class CPMirrorController: ObservableObject {
                         )
                         self.shouldAutoResumeAfterReconnect = true
                         self.lastAutoResumeDropUptime = baseDrop
-                        self.stop(reason: "已离开车机超过 90 秒，投屏已自动暂停（回来连网打开 App 自动恢复）", failed: true)
+                        self.stop(reason: "已离开车机超过保活宽限，投屏已自动暂停（回到车旁连上车机热点会自动恢复）", failed: true)
                         return
                     }
                     continue
@@ -1435,7 +1602,10 @@ final class CPMirrorController: ObservableObject {
                            ProjectionResumePolicy.shouldReleaseKeepAlive(
                                awayElapsedSec: nil,
                                portDownElapsedSec: now - downSince,
-                               isAppActive: isAppActive
+                               isAppActive: isAppActive,
+                               // 手机仍在车机网段 = 人还在车旁：车机关机期间保持保活与守候，
+                               // 否则进程被系统挂起后，车机再开机没有任何代码在跑 → 永不重连。
+                               onDashboardSubnet: true
                            ) {
                             ProjectionResumePolicy.saveIntent(
                                 mode: .carPlay,
@@ -1473,7 +1643,8 @@ final class CPMirrorController: ObservableObject {
                            ProjectionResumePolicy.shouldReleaseKeepAlive(
                                awayElapsedSec: nil,
                                portDownElapsedSec: now - (portDownSinceUptime ?? now),
-                               isAppActive: isAppActive
+                               isAppActive: isAppActive,
+                               onDashboardSubnet: true
                            ) {
                             ProjectionResumePolicy.saveIntent(
                                 mode: .carPlay,
@@ -1531,7 +1702,12 @@ final class CPMirrorController: ObservableObject {
     private func effectiveDashboardIP() -> String {
         let local = CPMirrorDiagnostics.localIPv4() ?? ""
         let liveSubnet = ProjectionResumePolicy.subnetPrefix(local)
-        let configured = dashboardIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        var configured = dashboardIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 进程级续投可能在本控制器从未 start() 过时就要判定网段（App 从其他标签启动）：
+        // 用持久化意图里的车机地址兜底。意图由「手动开始投屏」锚定、「手动停止」清除，24h 有效。
+        if configured.isEmpty, let intent = ProjectionResumePolicy.loadIntent(for: .carPlay) {
+            configured = intent.dashboardIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         if !liveSubnet.isEmpty {
             let candidateGateway = liveSubnet + "1"
             if ProjectionResumePolicy.subnetPrefix(configured) == liveSubnet {
@@ -1818,6 +1994,8 @@ final class CPMirrorController: ObservableObject {
         backgroundHoldWork?.cancel()
         backgroundHoldWork = nil
         guard phase.isRunning else { return }
+        // 进程可能被挂起过：给健康监护一个宽限，避免刚回前台就把还在路上的帧判成「静默」而误重连
+        markCarPlayFrame()
         returnedToForeground()
         receiver?.setLocalVideoEnabled(true)
         CPKeepAlive.shared.start()

@@ -56,9 +56,11 @@ struct RootView: View {
         .onAppear {
             appearance.applyToWindows(setStyle: true)
             KeyboardAvoidance.setKeyboardRegion(!model.isLoggedIn)
+            armProjectionAutoResumeIfNeeded()
         }
         .onChange(of: model.isLoggedIn) { _, loggedIn in
             KeyboardAvoidance.setKeyboardRegion(!loggedIn)
+            if loggedIn { armProjectionAutoResumeIfNeeded() }
             #if POLARIS_FULL_RUNTIME
             if !loggedIn {
                 AppDelegate.setInstrumentRotationAllowed(false)
@@ -127,5 +129,15 @@ struct RootView: View {
             )
         }
         .animation(nil, value: scenePhase)
+    }
+
+    /// App 级投屏自动续投武装：只要「投屏意图」还在（用户手动开始过投屏、没手动停止），
+    /// 一启动就交给进程级续投主管守候——不要求用户先进入仪表页。
+    /// 过去武装只发生在 MirrorView.onAppear：从其他标签打开 App 时没有任何守候者，
+    /// 于是「车机关机 → 再开机」永远不会自动连接并投屏（真机反馈）。
+    private func armProjectionAutoResumeIfNeeded() {
+        guard model.isLoggedIn else { return }
+        guard ProjectionResumePolicy.loadIntent(for: .carPlay) != nil else { return }
+        CPMirrorController.shared.armPersistedAutoResume()
     }
 }
