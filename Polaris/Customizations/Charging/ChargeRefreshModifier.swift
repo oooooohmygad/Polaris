@@ -77,11 +77,12 @@ struct PolarisChargeRefreshModifier: ViewModifier {
                     }
 
                     // 后台/锁屏且不再需要继续充电刷新：立即退出循环，避免空跑
-                    if scenePhase != .active && !needsBackground {
+                    let isCurrentlyActive = (UIApplication.shared.applicationState == .active)
+                    if !isCurrentlyActive && !needsBackground {
                         return
                     }
 
-                    let delay: UInt64 = (scenePhase == .active)
+                    let delay: UInt64 = isCurrentlyActive
                         ? PolarisChargeRefreshCoordinator.interval(charging: charging)
                         : PolarisChargeRefreshCoordinator.backgroundChargingInterval
                     do { try await Task.sleep(nanoseconds: delay) }
@@ -91,12 +92,12 @@ struct PolarisChargeRefreshModifier: ViewModifier {
     }
 
     /// 独立 RunLoop 心跳兜底：若锁屏后 SwiftUI `.task` 暂停，由 `PolarisChargeBackgroundKeepAlive`
-    /// 的 15 秒 RunLoop 定时器驱动每 ≥18 秒拉一次最新充电数据并续期灵动岛。
+    /// 的 RunLoop 定时器驱动每 ≥15 秒拉一次最新充电数据并更新灵动岛电量。
     private func wireBackgroundFallbackTimer() {
         PolarisChargeBackgroundKeepAlive.shared.onBackgroundTick = { [weak model] in
             guard let model, model.isLoggedIn, let vin = model.selectedVehicle?.vinNo else { return }
             let now = Date()
-            if let committed = model.lastChargeCommittedAt, now.timeIntervalSince(committed) < 18 {
+            if let committed = model.lastChargeCommittedAt, now.timeIntervalSince(committed) < 14 {
                 return
             }
             Task { @MainActor in

@@ -32,15 +32,18 @@ enum PolarisChargeLiveActivityController {
         }
     }
 
-    /// 每次轮询都续期 staleDate（前台 30 / 后台 45 分钟），灵动岛永远显示「充电中」而非「待刷新」。
+    /// 每次轮询在需要续期时刷新 staleDate（距上次真实推送 ≥60s 才发，避免高频重复刷耗尽 ActivityKit 预算）。
     static func refreshStale(for vin: String? = nil) {
+        let now = Date()
+        guard now.timeIntervalSince(lastPushAt) >= 60 else { return }
         for activity in Activity<ChargeActivityAttributes>.activities {
             if let vin, activity.attributes.vin != vin { continue }
             let state = activity.content.state
             guard state.charging, state.soc < 100 else { continue }
             let isBackground = UIApplication.shared.applicationState != .active
-            let stale = Date().addingTimeInterval(isBackground ? backgroundStaleInterval : foregroundStaleInterval)
+            let stale = now.addingTimeInterval(isBackground ? backgroundStaleInterval : foregroundStaleInterval)
             let content = ActivityContent(state: state, staleDate: stale)
+            lastPushAt = now
             Task { await activity.update(content) }
         }
     }
@@ -145,15 +148,19 @@ enum PolarisChargeLiveActivityController {
             let marker = liveBattery?.refreshTime?.trimmingCharacters(in: .whitespacesAndNewlines)
             let observationMarker = marker.flatMap { $0.isEmpty ? nil : $0 }
             if let activity = existing.first {
-                if pushKey != lastPushKey {
-                    PolarisDiagnosticLog.log("ISLAND", "充电灵动岛更新：SOC=\(soc)% 功率=\(powerKey)W 电流=\(ampsKey)A 续航=\(range)km 后台=\(isBackground)")
+                let changed = pushKey != lastPushKey
+                let heartbeatDue = Date().timeIntervalSince(lastPushAt) >= 60
+                if changed || heartbeatDue {
+                    if changed {
+                        PolarisDiagnosticLog.log("ISLAND", "充电灵动岛更新：SOC=\(soc)% 功率=\(powerKey)W 电流=\(ampsKey)A 续航=\(range)km 后台=\(isBackground)")
+                    } else if isBackground {
+                        PolarisDiagnosticLog.log("ISLAND", "充电灵动岛后台心跳续期：SOC=\(soc)% 功率=\(powerKey)W 电流=\(ampsKey)A")
+                    }
+                    lastPushKey = pushKey
+                    lastPushAt = Date()
+                    lastObservationMarker = observationMarker
+                    Task { await activity.update(content) }
                 }
-                // 只要本次收到云端真实充电中响应且距上次推送 ≥45s，即发心跳续期 staleDate；
-                // 不再因为车机 4G refreshTime 暂时未跳而把灵动岛卡死成「待刷新」。
-                lastPushKey = pushKey
-                lastPushAt = Date()
-                lastObservationMarker = observationMarker
-                Task { await activity.update(content) }
             } else {
                 lastPushKey = pushKey
                 lastPushAt = Date()
