@@ -8,6 +8,8 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
     @Published private(set) var session: PolarisInstrumentSession?
     private let hostBattery = PolarisHostBatteryFeed()
     private var batteryRelay = DashboardBatteryRelay()
+    private var lastProbeDiagKey = ""
+    private var lastProbeDiagAt: TimeInterval = 0
     static weak var active: SharedInstrumentDeviceRuntime?
 
     func ensureSession() {
@@ -28,8 +30,17 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
             },
             vehiclePowerState: { VehiclePowerMonitor.shared.freshState().rawValue },
             refreshVehiclePowerState: { VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.5) },
-            probeDashboardPort: { host, port in
-                await ProjectionResumePolicy.probeTCPPort(host: host, port: port, timeoutSec: 1.5)
+            probeDashboardPort: { [weak self] host, port in
+                let res = await ProjectionResumePolicy.probeTCPPortDetailed(host: host, port: port, timeoutSec: 1.5)
+                let now = ProcessInfo.processInfo.systemUptime
+                let ifTag = res.interfaceName ?? "default"
+                let key = "\(host):\(port)|\(res.reachable)|\(res.errnoCode)|\(ifTag)"
+                if let self, (key != self.lastProbeDiagKey || now - self.lastProbeDiagAt >= 30.0) {
+                    self.lastProbeDiagKey = key
+                    self.lastProbeDiagAt = now
+                    PolarisDiagnosticLog.log("NET", "10930 轻探活（\(host):\(port) via \(ifTag)）：\(res.detail)")
+                }
+                return res.reachable
             },
             saveNativeResumeIntent: { subnet, dashboardIP in
                 ProjectionResumePolicy.saveIntent(mode: .nativeDashboard, subnet: subnet, dashboardIP: dashboardIP)

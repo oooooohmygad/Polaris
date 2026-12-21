@@ -307,6 +307,7 @@ final class CPMirrorController: ObservableObject {
     private var resumeSubnetSince: TimeInterval?
     private var resumeSawPortDown = false
     private var resumePowerOffDeferLogged = false
+    private var resumeLastProbeDiagKey = ""
     private var resumeAttempts = 0
     private var resumeNextRetryAt: TimeInterval = 0
     private var resumeLastProbeAt: TimeInterval = 0
@@ -398,17 +399,23 @@ final class CPMirrorController: ObservableObject {
             resumeProbing = true
             let token = startToken
             Task { @MainActor [weak self] in
-                let reachable = await ProjectionResumePolicy.probeTCPPort(
+                let probe = await ProjectionResumePolicy.probeTCPPortDetailed(
                     host: targetIP,
                     port: ProjectionResumePolicy.defaultDashboardPort,
                     timeoutSec: 1.5
                 )
+                let reachable = probe.reachable
                 guard let self else { return }
                 // 先清探测中标志：会话若已在探测期间换了 token（例如被手动重启/停止），
                 // 不能把 resumeProbing 永久卡住，否则整个主管从此空转不再探测。
                 self.resumeProbing = false
                 guard self.startToken == token, self.shouldAutoResumeAfterReconnect, !self.phase.isRunning else { return }
                 if !reachable {
+                    let diagKey = "\(targetIP)|\(probe.errnoCode)|\(probe.interfaceName ?? "default")"
+                    if diagKey != self.resumeLastProbeDiagKey {
+                        self.resumeLastProbeDiagKey = diagKey
+                        self.appendLog("10930 轻探活未就绪（\(targetIP) via \(probe.interfaceName ?? "default")）：\(probe.detail)")
+                    }
                     self.resumeSawPortDown = true
                     self.resumePowerOffDeferLogged = false
                     if self.resumePortDownSinceUptime == nil {
@@ -418,6 +425,7 @@ final class CPMirrorController: ObservableObject {
                     self.resumeAttempts = 0
                     return
                 }
+                self.resumeLastProbeDiagKey = ""
                 let powerRaw = VehiclePowerMonitor.shared.freshState().rawValue
                 if ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(
                     vehiclePowerStateRaw: powerRaw,
