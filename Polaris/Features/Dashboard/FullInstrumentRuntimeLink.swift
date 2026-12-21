@@ -79,7 +79,7 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
         let vinHint = powerMonitor.currentVin.isEmpty ? "未选车" : powerMonitor.currentVin
 
         let cp = CPMirrorController.shared
-        let cpSummary = "状态=\(cp.phase.title) | 极核联动=\(cp.castToZeeho ? "开" : "关") | 仪表=\(cp.zeehoStatus) | 画面=\(cp.hasVideo)"
+        let cpSummary = "状态=\(cp.phase.label) | 极核联动=\(cp.castToZeeho ? "开" : "关") | 仪表=\(cp.zeehoStatus) | 画面=\(cp.hasVideo)"
 
         let ble = DeviceBLEManager.shared
         let connectedKinds = ble.connectedDevices.values.map { "\($0.kind.title)(\($0.name))" }.sorted()
