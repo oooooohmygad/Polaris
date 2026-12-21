@@ -109,6 +109,7 @@ final class BMSStore: ObservableObject {
         consecutiveWriteErrors = 0
         softRecoveryAttempted = false
         softRecoveryAt = .distantPast
+        loggedInitialSnapshot = false
         self.ble = ble
         channel = ble.bmsChannel
         // 按已连接设备名判定品牌
@@ -435,6 +436,8 @@ final class BMSStore: ObservableObject {
         }
     }
 
+    private var loggedInitialSnapshot = false
+
     /// 实时帧节流发布：首帧必须立刻上屏，之后 0.3 秒内只认最后一帧。
     private func publishRealtime(_ snap: BMSRealtime) {
         let now = Date()
@@ -443,6 +446,15 @@ final class BMSStore: ObservableObject {
             lastRealtimeAt = now
             dashboardRealtimeObservedAt = now
             realtime = snap
+            if !loggedInitialSnapshot {
+                loggedInitialSnapshot = true
+                let mosText = snap.hasMosTemperature ? "\(snap.mosTemperature)℃" : "--"
+                let cellTemps = snap.temperatures.isEmpty ? "--" : snap.temperatures.map { "\($0)℃" }.joined(separator: "/")
+                PolarisDiagnosticLog.log(
+                    "BMS",
+                    "保护板首帧就绪：品牌=\(snap.brand.title) SOC=\(snap.soc)% 总压=\(String(format: "%.2fV", snap.totalVoltage)) 电流=\(String(format: "%+.1fA", snap.current)) MOS=\(mosText) 电芯=\(cellTemps) 单体=\(snap.cellCount)串"
+                )
+            }
         }
     }
 
@@ -597,7 +609,12 @@ final class BMSStore: ObservableObject {
     }
 
     private func appendLog(_ text: String) {
-        // 调试模式关闭时直接丢弃：高频日志的字符串格式化开销平时不发生
+        // 关键保护板事件（品牌识别、通道切换、静默自愈、读写失败）始终写入全软件诊断日志；
+        // 仅跳过 5 秒周期的原始十六进制摘要，避免刷屏。
+        if !text.hasPrefix("通知 ×") {
+            PolarisDiagnosticLog.log("BMS", text)
+        }
+        // 调试模式关闭时页面内日志不落内存
         guard DebugModeStore.isLoggingEnabled else { return }
         logs.append(text)
         if logs.count > 60 { logs.removeFirst(logs.count - 60) }

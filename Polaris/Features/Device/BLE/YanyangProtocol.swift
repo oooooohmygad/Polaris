@@ -320,7 +320,9 @@ final class YanyangProtocol {
         }
 
         let temps = (merged["tempsC"] as? [Double]) ?? []
-        let mos = merged["powerTubeTemp"] as? Double ?? 0
+        let powerTubeTemp = merged["powerTubeTemp"] as? Double
+        let balanceTemp = merged["balanceTemp"] as? Double
+        let mosCandidate = [powerTubeTemp, balanceTemp].compactMap { $0 }.max()
         let mode = merged["mode"] as? Int ?? 0
         let chargeMOS = (merged["chargeMOS"] as? Bool) == true
         let dischargeMOS = (merged["dischargeMOS"] as? Bool) == true
@@ -344,7 +346,13 @@ final class YanyangProtocol {
         rt.physicalCapacity = fullAh
         rt.remainingCapacity = remainAh
         rt.cycleCapacity = Double(cycle)
-        rt.mosTemperature = Int(mos.rounded())
+        if let mosCandidate {
+            rt.mosTemperature = Int(mosCandidate.rounded())
+            rt.hasMosTemperature = true
+        }
+        if let balanceTemp {
+            rt.balanceTemperature = Int(balanceTemp.rounded())
+        }
         rt.temperatures = temps.map { Int($0.rounded()) }
         rt.temperatureCount = rt.temperatures.count
         rt.dischargeMOS = dischargeMOS ? 1 : 0

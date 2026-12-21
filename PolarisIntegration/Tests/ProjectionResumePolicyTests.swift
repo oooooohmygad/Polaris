@@ -117,13 +117,18 @@ struct ProjectionResumePolicyTests {
         precondition(ProjectionResumePolicy.shouldRestartCarPlayAfterProbe(secondsSinceLastFrame: 16.0, secondsSinceProbe: 6.0, hasVideo: true))
         precondition(!ProjectionResumePolicy.shouldRestartCarPlayAfterProbe(secondsSinceLastFrame: 20.0, secondsSinceProbe: 8.0, hasVideo: false))
 
-        // 车辆关机浅休眠兜底：即使热点/10930/拉帧尚未断电，云端连续确认关机 >= 4s（或关机且停帧 >= 3s）立即停流；
-        // 且关机确认态（0）暂缓续投避免假重连发帧，地库无网（-1）与开机（1）均放行。
+        // 车辆关机浅休眠兜底：静止且云端连续确认关机 >= 4s（或关机且停帧 >= 3s）立即停流；
+        // 骑行中（isMoving=true，如改装速牛控制器云端 lockStatus 滞后）绝不误杀；
+        // 浅休眠残留（10930 从未下线且静止且关机）暂缓续投，但一旦 10930 真正经历过下线再恢复（sawPortDown=true）或车辆在移动即放行，永不死锁重连。
         precondition(!ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: false, poweredOffElapsedSec: 10.0))
         precondition(!ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 3.9))
         precondition(ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 4.0))
+        precondition(!ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 10.0, isMoving: true))
         precondition(ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 0.5, dashboardSilentSec: 3.0))
-        precondition(ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: 0))
+        precondition(!ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 0.5, dashboardSilentSec: 3.0, isMoving: true))
+        precondition(ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: 0, sawPortDown: false, isMoving: false))
+        precondition(!ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: 0, sawPortDown: true, isMoving: false))
+        precondition(!ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: 0, sawPortDown: false, isMoving: true))
         precondition(!ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: 1))
         precondition(!ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: -1))
     }

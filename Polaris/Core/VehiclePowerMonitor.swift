@@ -50,8 +50,21 @@ final class VehiclePowerMonitor {
     /// 由 AppModel 在车辆列表、详情、锁车/开机指令完成时同步最新状态。
     func sync(vin: String, isLocked: Bool) {
         guard !vin.isEmpty else { return }
+        let prev = box.read(maxAge: 3600)
+        let next: VehiclePowerState = isLocked ? .poweredOff : .poweredOn
         currentVin = vin
-        box.write(isLocked ? .poweredOff : .poweredOn, at: ProcessInfo.processInfo.systemUptime)
+        box.write(next, at: ProcessInfo.processInfo.systemUptime)
+        if prev != next {
+            PolarisDiagnosticLog.log("POWER", "车辆开关机状态变更：\(Self.label(prev)) → \(Self.label(next)) (VIN=\(vin))")
+        }
+    }
+
+    private static func label(_ state: VehiclePowerState) -> String {
+        switch state {
+        case .poweredOn: return "已开机(1)"
+        case .poweredOff: return "已锁车关机(0)"
+        case .unknown: return "未知(-1)"
+        }
     }
 
     func clear() {
@@ -111,6 +124,7 @@ final class VehiclePowerMonitor {
                 self.sync(vin: vin, isLocked: parsed.isLocked)
                 return self.freshState()
             } catch {
+                PolarisDiagnosticLog.log("POWER", "云端车辆开关机状态刷新失败：\(error.localizedDescription)")
                 return self?.freshState() ?? .unknown
             }
         }

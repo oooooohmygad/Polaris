@@ -15,8 +15,16 @@ enum PolarisHuangjinTelemetryAdapter {
         snap.cycleCount = value.cycles
         snap.cellCount = value.cellCount
         snap.cellVoltages = value.cells
-        snap.temperatures = value.temperatures
-        snap.temperatureCount = value.temperatures.count
+        // 黄金锂电 DD03 帧多路 NTC（实测 3 路）：首路为板载 MOS 温度，其余为电芯温度探头
+        if value.temperatures.count >= 2 {
+            snap.mosTemperature = value.temperatures[0]
+            snap.hasMosTemperature = true
+            snap.temperatures = Array(value.temperatures.dropFirst())
+        } else {
+            snap.temperatures = value.temperatures
+            snap.hasMosTemperature = false
+        }
+        snap.temperatureCount = snap.temperatures.count
         snap.chargeMOS = value.mos & 1 != 0 ? 1 : 0
         snap.dischargeMOS = value.mos & 2 != 0 ? 1 : 0
         snap.balanceState = value.balance != 0 ? 1 : 0

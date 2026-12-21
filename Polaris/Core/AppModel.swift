@@ -157,13 +157,16 @@ final class AppModel: ObservableObject {
             let response = try await client.get("/v1.0/app/cfmotoserverapp/vehicle/list")
             let code = ZeehoClient.codeString(response["code"])
             if !code.isEmpty && code != "10000" {
-                errorMessage = ZeehoClient.errorText(response) ?? "车辆列表加载失败"
+                let err = ZeehoClient.errorText(response) ?? "车辆列表加载失败"
+                errorMessage = err
+                PolarisDiagnosticLog.log("CLOUD", "车辆列表加载失败（code=\(code)）：\(err)")
                 return
             }
             vehicles = Vehicle.list(from: response)
             if selectedVin == nil { selectedVin = vehicles.first?.vinNo }
             if let current = selectedVehicle {
                 VehiclePowerMonitor.shared.sync(vin: current.vinNo, isLocked: current.isLocked)
+                PolarisDiagnosticLog.log("CLOUD", "车辆列表加载成功：\(vehicles.count) 台，当前=\(current.name) 锁车=\(current.isLocked) 电量=\(current.soc)%")
             }
             if (client.userId ?? "").isEmpty, let id = Self.userId(from: response["data"]) {
                 client.userId = id
@@ -180,11 +183,13 @@ final class AppModel: ObservableObject {
                 isLoggedIn = false
             }
             errorMessage = error.localizedDescription
+            PolarisDiagnosticLog.log("CLOUD", "车辆列表请求异常：\(error.localizedDescription)")
         } catch is CancellationError {
             // 页面刷新打断，忽略，不把未完成的首轮拉取标记为已结束
             finished = false
         } catch {
             errorMessage = error.localizedDescription
+            PolarisDiagnosticLog.log("CLOUD", "车辆列表请求失败：\(error.localizedDescription)")
         }
     }
 

@@ -31,15 +31,76 @@ def transform(name, text):
         return replace_once(text, "    /// Submits a rendered BGRA pixel buffer using a latest-frame-wins policy.",
             """    /// Polaris local UDP/KCP queue drain. Caller owns a single-use non-ZEEHO streamer
     /// and must not call start again. This is NOT a remote disconnect acknowledgement.
-    public func polarisStopAndDrain(completion: @escaping () -> Void) {
-        stop()
+    public func polarisStopAndDrain(sendPeerStop: Bool = true, completion: @escaping () -> Void) {
+        polarisStop(sendPeerStop: sendPeerStop)
         queue.async { [self] in
             _ = self.stats
             completion()
         }
     }
 
+    public func polarisStop(sendPeerStop: Bool = true) {
+        let (wasZeeho, hadDemand): (Bool, Bool) = lock.withLock {
+            startGeneration &+= 1
+            active = false
+            let prevZeeho = usingZeeho
+            let prevDemand = prevZeeho ? zeehoStreamer.acceptsVideoFrames : _acceptsVideoFrames
+            _acceptsVideoFrames = false
+            usingZeeho = false
+            return (prevZeeho, prevDemand)
+        }
+        if wasZeeho {
+            zeehoStreamer.stop(sendPeerStop: sendPeerStop)
+            let stoppedStats = zeehoStreamer.stats
+            lock.withLock { currentStats = stoppedStats }
+            if hadDemand {
+                notifyVideoDemand(false)
+            }
+            publishStats()
+            return
+        }
+        if hadDemand {
+            notifyVideoDemand(false)
+        }
+        queue.async { [weak self] in
+            self?.stopOnQueue(publishFinalStats: true)
+        }
+    }
+
     /// Submits a rendered BGRA pixel buffer using a latest-frame-wins policy.""")
+    text = replace_once(text,
+        """    public func close() {
+        condition.lock()
+        if closed {
+            while !closeComplete { condition.wait() }
+            condition.unlock()
+            return
+        }
+        closed = true
+        let sockets = resources
+        let activeTimers = timers
+        let reverse = (failure == nil) ? reverseControlSocket : nil""",
+        """    public func close(sendPeerStop: Bool = true) {
+        condition.lock()
+        if closed {
+            while !closeComplete { condition.wait() }
+            condition.unlock()
+            return
+        }
+        closed = true
+        let sockets = resources
+        let activeTimers = timers
+        let reverse = (sendPeerStop && failure == nil) ? reverseControlSocket : nil""")
+    text = replace_once(text,
+        "    public func stop() {",
+        "    public func stop(sendPeerStop: Bool = true) {")
+    text = replace_once(text,
+        """        conn?.close()
+        wakeWaiters()
+        if demandChanged {""",
+        """        conn?.close(sendPeerStop: sendPeerStop)
+        wakeWaiters()
+        if demandChanged {""")
     text = replace_once(text, "    private let frameScaler = NinebotFrameScaler()",
         """    private let frameScaler = NinebotFrameScaler()
     // Polaris: track the whole PXC worker lifetime, including encoder cleanup.
@@ -63,9 +124,9 @@ def transform(name, text):
         "        let wasActive = active\n        active = false\n        polarisMediaSize = nil")
     text = replace_once(text, "    // MARK: - Worker Loop",
         """    /// Polaris local worker drain, for a single-use streamer. No restart until completion.
-    public func polarisStopAndDrain(completion: @escaping () -> Void) {
+    public func polarisStopAndDrain(sendPeerStop: Bool = true, completion: @escaping () -> Void) {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            stop()
+            stop(sendPeerStop: sendPeerStop)
             polarisWorkers.notify(queue: .global(qos: .userInitiated), execute: completion)
         }
     }

@@ -113,6 +113,9 @@ final class CPKeepAlive {
         restarts += 1
         let ok = play()
         if restarts <= 3 || restarts % 10 == 0 {
+            let msg = ok ? "CarPlay 后台保活已恢复（\(reason)，第 \(restarts) 次）"
+                         : "CarPlay 后台保活恢复失败（\(reason)）"
+            PolarisDiagnosticLog.log("AUDIO", msg)
             onLog?(ok ? "后台保持已恢复（\(reason)，第 \(restarts) 次）"
                       : "后台保持恢复失败（\(reason)）")
         }
@@ -150,6 +153,7 @@ final class CPKeepAlive {
             self.holdsSession = true
             return true
         } catch {
+            PolarisDiagnosticLog.log("AUDIO", "CarPlay 后台保活激活失败：\(error.localizedDescription)")
             onLog?("后台保活激活失败：\(error.localizedDescription)")
             return false
         }

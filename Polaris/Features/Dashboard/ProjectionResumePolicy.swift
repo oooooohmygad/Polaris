@@ -162,24 +162,34 @@ enum ProjectionResumePolicy {
     }
 
     /// 推流期间是否已通过云端开关机状态实锤「车机已关机」：
-    /// 仅当云端明确返回 poweredOff 且持续达到 `poweredOffConfirmSec`（防单次脏数据），
-    /// 或云端 poweredOff 且仪表已停帧 ≥ 3 秒时返回 true。地库无网（unknown）恒为 false，绝不误杀。
+    /// 仅当车辆静止（`isMoving == false`）且云端明确返回 poweredOff 持续达到 `poweredOffConfirmSec`（防单次脏数据），
+    /// 或云端 poweredOff 且仪表已停帧 ≥ 3 秒时返回 true。
+    /// 改装外接控制器车辆（如速牛）骑行中云端 `lockStatus` 可能滞后或常驻 0，只要车辆在移动就绝不误杀；
+    /// 地库无网（unknown）恒为 false，绝不误杀。
     static func shouldStopForVehiclePowerOff(
         isPoweredOff: Bool,
         poweredOffElapsedSec: TimeInterval?,
-        dashboardSilentSec: TimeInterval? = nil
+        dashboardSilentSec: TimeInterval? = nil,
+        isMoving: Bool = false
     ) -> Bool {
-        guard isPoweredOff else { return false }
+        guard isPoweredOff, !isMoving else { return false }
         if let silent = dashboardSilentSec, silent >= 3.0 { return true }
         guard let elapsed = poweredOffElapsedSec else { return false }
         return elapsed >= poweredOffConfirmSec
     }
 
     /// 车机重启自动续投前是否因「车辆明确仍处于关机/锁车态」而暂缓发握手：
-    /// - 0（poweredOff）：车机可能处于刚关机浅休眠（热点/10930 还没断电），暂缓握手避免假连接继续发帧；
+    /// - 若车辆正在移动（`isMoving == true`）或 10930 已经历过「离线 → 重新上线」（`sawPortDown == true`，
+    ///   说明车机刚完成冷启动），绝不让滞后/改装车常驻 0 的云端锁车态死锁重连；
+    /// - 仅在 `vehiclePowerStateRaw == 0` 且从未见过 10930 下线（浅休眠残留）且静止时才暂缓；
     /// - 1（poweredOn）或 -1（unknown，地库无网兜底）：放行，由 10930 轻探活驱动重连。
-    static func shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: Int) -> Bool {
-        vehiclePowerStateRaw == 0
+    static func shouldDeferAutoResumeForPowerOff(
+        vehiclePowerStateRaw: Int,
+        sawPortDown: Bool = false,
+        isMoving: Bool = false
+    ) -> Bool {
+        guard !isMoving, !sawPortDown else { return false }
+        return vehiclePowerStateRaw == 0
     }
 
     /// 提取 IPv4 的 /24 网段前缀（如 `"192.168.0."`），非合法点分 IPv4 返回空串

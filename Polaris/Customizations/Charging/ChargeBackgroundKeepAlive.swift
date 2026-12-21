@@ -153,11 +153,14 @@ final class PolarisChargeBackgroundKeepAlive {
             player = p
             if !(p.isPlaying || p.play()) {
                 player = nil
+                PolarisDiagnosticLog.log("AUDIO", "充电后台保活启动失败")
             } else {
                 Self.setPlayingAudioFlag(true)
+                PolarisDiagnosticLog.log("AUDIO", "充电后台保活已激活（48kHz 静音）")
             }
         } catch {
             player = nil
+            PolarisDiagnosticLog.log("AUDIO", "充电后台保活异常：\(error.localizedDescription)")
         }
     }
 
@@ -165,6 +168,9 @@ final class PolarisChargeBackgroundKeepAlive {
         let hadPlayer = player != nil
         player?.stop()
         player = nil
+        if hadPlayer {
+            PolarisDiagnosticLog.log("AUDIO", "充电后台保活已暂停（回前台释放音频通道）")
+        }
         if hadPlayer, !CPKeepAlive.shared.isRunning {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }

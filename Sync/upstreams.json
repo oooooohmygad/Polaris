@@ -325,17 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.2.4",
-      "build": 25,
-      "tag": "v1.2.4",
-      "name": "Polaris v1.2.4",
-      "ipa": "Polaris-1.2.4.ipa",
+      "version": "1.2.5",
+      "build": 26,
+      "tag": "v1.2.5",
+      "name": "Polaris v1.2.5",
+      "ipa": "Polaris-1.2.5.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 25\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 26\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "修复电池保护板 BLE 读取间歇中断：新增静默自愈看门狗、修复外设归属泄漏、蚂蚁通道退订竞态与彦阳/达锂/嘉佰达/极空解码缺陷",
-        "修复 CarPlay 与原生仪表重连失效：跨断网保留后台续投保活、修复后台首帧与仪表拉起拦截、消除 120s 辅助通道超时与静态画面误杀、统一进程级续投主管",
-        "消除程序开启期间蓝牙与音频播放干扰：收紧自动回连全信道 BLE 扫描、充电保活改仅后台生效、升级 48kHz 音频并统一跨模块音频会话协调"
+        "修复极核投屏断开无法重连、补全保护板 MOS 温度展示、统一 Polaris 全软件诊断日志"
       ]
     }
   },

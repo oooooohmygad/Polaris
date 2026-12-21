@@ -195,8 +195,15 @@ final class JbdProtocol {
         rt.chargeMOS = charging ? 1 : 0
         rt.dischargeMOS = discharging ? 1 : 0
         rt.balanceState = balanceBits != 0 ? 1 : 0
-        rt.temperatures = temps
-        rt.temperatureCount = temps.count
+        // 嘉佰达 / 小象 0x03 帧多路 NTC：首路通常为板载 MOS 温度，其余为电芯探头温度
+        if temps.count >= 2 {
+            rt.mosTemperature = temps[0]
+            rt.hasMosTemperature = true
+            rt.temperatures = Array(temps.dropFirst())
+        } else {
+            rt.temperatures = temps
+        }
+        rt.temperatureCount = rt.temperatures.count
         rt.cellCount = cellCount
         rt.protectNames = protectNames
         let firmware = "\(Int(data[18]) >> 4).\(Int(data[18]) & 0x0F)"

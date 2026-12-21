@@ -176,7 +176,7 @@ final class JikongProtocol {
         let mask = Int(frame[214 + offset])
 
         var temps: [Int] = []
-        var mosTemp = 0
+        var mosTemp: Int?
         let tempSlots: [(String, Int)] = major < 11
             ? [("T1", 130), ("T2", 132), ("MOS", 134)]
             : [("MOS", 144), ("T1", 162), ("T2", 164), ("MOS2", 254)]
@@ -184,10 +184,11 @@ final class JikongProtocol {
         for (index, slot) in tempSlots.enumerated() {
             let raw = Int(Int16(bitPattern: UInt16(u16(frame, slot.1) & 0xFFFF)))
             guard mask & (1 << index) != 0, raw != -2000 else { continue }
+            let value = raw / 10
             if slot.0.hasPrefix("MOS") {
-                mosTemp = raw / 10
+                mosTemp = mosTemp.map { max($0, value) } ?? value
             } else {
-                temps.append(raw / 10)
+                temps.append(value)
             }
         }
 
@@ -222,7 +223,10 @@ final class JikongProtocol {
         rt.balanceState = balancing ? 1 : 0
         rt.temperatures = temps
         rt.temperatureCount = temps.count
-        rt.mosTemperature = mosTemp
+        if let mosTemp {
+            rt.mosTemperature = mosTemp
+            rt.hasMosTemperature = true
+        }
         rt.protectNames = protectNames
         rt.cellCount = count
         var cells: [Double] = []

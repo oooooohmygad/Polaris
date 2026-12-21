@@ -48,25 +48,32 @@ enum MirrorLogStore {
         }
     }
 
-    /// 合并最近 `days` 天的日志到单个可分享文件。
+    /// 合并最近 `days` 天的投屏日志与全软件运行日志到单个可分享文件（以 Polaris- 开头）。
     static func exportFile(days: Int = 7) -> URL? {
         lock.lock()
         defer { lock.unlock() }
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
-        var combined = "POLARIS 投屏日志（导出时间 \(timestamp())）\n\n"
+        var combined = "================ Polaris 全软件与投屏日志 ================\n导出时间: \(timestamp())\n\n"
         var found = false
         for offset in 0..<days {
             guard let date = Calendar.current.date(byAdding: .day, value: -offset, to: Date()) else { continue }
             let day = formatter.string(from: date)
             let url = logFileURL(day: day)
             if let content = try? String(contentsOf: url, encoding: .utf8), !content.isEmpty {
-                combined += "===== \(day) =====\n\(content)\n"
+                combined += "===== 投屏落盘 \(day) =====\n\(content)\n"
                 found = true
             }
         }
+        let unified = PolarisDiagnosticLog.shared.snapshotLines()
+        if !unified.isEmpty {
+            combined += "===== 全软件运行日志（\(unified.count) 条） =====\n" + unified.joined(separator: "\n") + "\n"
+            found = true
+        }
         guard found else { return nil }
-        let output = logDirectory().appendingPathComponent("mirror-logs-export.txt")
+        let stampFmt = DateFormatter()
+        stampFmt.dateFormat = "yyyyMMdd-HHmmss"
+        let output = logDirectory().appendingPathComponent("Polaris-Mirror-Log-\(stampFmt.string(from: Date())).txt")
         try? FileManager.default.removeItem(at: output)
         do {
             try combined.write(to: output, atomically: true, encoding: .utf8)

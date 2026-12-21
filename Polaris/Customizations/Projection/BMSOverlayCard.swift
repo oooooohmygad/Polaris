@@ -245,9 +245,17 @@ struct BMSOverlayCard: View {
         }
         if fields.contains(.temperature) {
             let temps = realtime?.temperatures ?? []
+            let hasMos = realtime?.hasMosTemperature == true
             let mos = realtime?.mosTemperature ?? 0
-            let shown = !temps.isEmpty ? "\(temps.max() ?? 0)°" : (mos != 0 ? "\(mos)°" : "--°")
-            parts.append(shown)
+            if let maxCell = temps.max(), hasMos {
+                parts.append("\(maxCell)°/M\(mos)°")
+            } else if let maxCell = temps.max() {
+                parts.append("\(maxCell)°")
+            } else if hasMos {
+                parts.append("M\(mos)°")
+            } else {
+                parts.append("--°")
+            }
         }
         return parts.joined(separator: " · ")
     }
