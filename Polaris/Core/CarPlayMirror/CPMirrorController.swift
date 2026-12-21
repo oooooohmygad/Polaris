@@ -306,6 +306,8 @@ final class CPMirrorController: ObservableObject {
     private var autoResumeSupervisorTask: Task<Void, Never>?
     private var resumeSubnetSince: TimeInterval?
     private var resumeSawPortDown = false
+    private var resumePowerOffDeferLogged = false
+    private var resumeLastProbeDiagKey = ""
     private var resumeAttempts = 0
     private var resumeNextRetryAt: TimeInterval = 0
     private var resumeLastProbeAt: TimeInterval = 0
@@ -382,16 +384,8 @@ final class CPMirrorController: ObservableObject {
         }
         // 手机已回到车机 /24 网段（人还在车旁）：不释放跨会话保活，持续守候 10930 就绪
         resumeAwaySinceUptime = nil
-        // 同步刷新车辆开关机状态：车机关机浅休眠期间热点与 10930 可能尚未断电，
-        // 若云端明确确认仍处于锁车/关机态（0），绝不提前假重连发帧；地库无网（-1）不受阻断。
+        // 同步刷新车辆开关机状态（不阻断 10930 轻探活；仅当 10930 一直在线未掉过线且云端锁车时才暂缓握手）
         VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 4.0)
-        if ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(
-            vehiclePowerStateRaw: VehiclePowerMonitor.shared.freshState().rawValue
-        ) {
-            resumeSawPortDown = true
-            resumeSubnetSince = nil
-            return
-        }
         guard now >= resumeNextRetryAt, !resumeProbing else { return }
         let dropAt = lastAutoResumeDropUptime
         let oldSessionReadyAt = dropAt > 0 ? dropAt + ProjectionResumePolicy.oldSessionCooldownSec : now
@@ -405,18 +399,25 @@ final class CPMirrorController: ObservableObject {
             resumeProbing = true
             let token = startToken
             Task { @MainActor [weak self] in
-                let reachable = await ProjectionResumePolicy.probeTCPPort(
+                let probe = await ProjectionResumePolicy.probeTCPPortDetailed(
                     host: targetIP,
                     port: ProjectionResumePolicy.defaultDashboardPort,
                     timeoutSec: 1.5
                 )
+                let reachable = probe.reachable
                 guard let self else { return }
                 // 先清探测中标志：会话若已在探测期间换了 token（例如被手动重启/停止），
                 // 不能把 resumeProbing 永久卡住，否则整个主管从此空转不再探测。
                 self.resumeProbing = false
                 guard self.startToken == token, self.shouldAutoResumeAfterReconnect, !self.phase.isRunning else { return }
                 if !reachable {
+                    let diagKey = "\(targetIP)|\(probe.errnoCode)|\(probe.interfaceName ?? "default")"
+                    if diagKey != self.resumeLastProbeDiagKey {
+                        self.resumeLastProbeDiagKey = diagKey
+                        self.appendLog("10930 轻探活未就绪（\(targetIP) via \(probe.interfaceName ?? "default")）：\(probe.detail)")
+                    }
                     self.resumeSawPortDown = true
+                    self.resumePowerOffDeferLogged = false
                     if self.resumePortDownSinceUptime == nil {
                         self.resumePortDownSinceUptime = ProcessInfo.processInfo.systemUptime
                     }
@@ -424,10 +425,25 @@ final class CPMirrorController: ObservableObject {
                     self.resumeAttempts = 0
                     return
                 }
+                self.resumeLastProbeDiagKey = ""
+                let powerRaw = VehiclePowerMonitor.shared.freshState().rawValue
+                if ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(
+                    vehiclePowerStateRaw: powerRaw,
+                    sawPortDown: self.resumeSawPortDown,
+                    isMoving: self.isVehicleMoving()
+                ) {
+                    if !self.resumePowerOffDeferLogged {
+                        self.resumePowerOffDeferLogged = true
+                        self.appendLog("10930（\(targetIP)）仍在线但云端显示锁车关机且未见端口下线，暂缓自动重连以防浅休眠误连")
+                    }
+                    self.resumeSubnetSince = nil
+                    return
+                }
+                self.resumePowerOffDeferLogged = false
                 self.resumePortDownSinceUptime = nil
                 self.resumeSubnetSince = ProcessInfo.processInfo.systemUptime
                 let settle = ProjectionResumePolicy.settleAfterPortReadySec(sawPortDown: self.resumeSawPortDown)
-                self.appendLog("车机 \(targetIP):10930 服务已就绪，\(Int(settle)) 秒后自动恢复 CarPlay 与仪表投屏")
+                self.appendLog("车机 \(targetIP):10930 服务已就绪（经历下线=\(self.resumeSawPortDown ? "是" : "否")，锁车态=\(powerRaw)），\(Int(settle)) 秒后自动恢复 CarPlay 与仪表投屏")
             }
             return
         }
@@ -866,7 +882,7 @@ final class CPMirrorController: ObservableObject {
         bootstrap?.stop()
         bootstrap = nil
         receiver = nil
-        zeehoLink?.stop()
+        zeehoLink?.stop(sendPeerStop: !failed)
         zeehoLink = nil
         dashboardActive = false
         videoBox.clear()
@@ -1088,7 +1104,8 @@ final class CPMirrorController: ObservableObject {
                 if ProjectionResumePolicy.shouldStopForVehiclePowerOff(
                     isPoweredOff: true,
                     poweredOffElapsedSec: offElapsed,
-                    dashboardSilentSec: dashSilence
+                    dashboardSilentSec: dashSilence,
+                    isMoving: isVehicleMoving()
                 ) {
                     appendLog("检测到车辆已关机（云端确认锁车 \(Int(offElapsed))s），停止推流与 CarPlay 并保持后台守候等待开机自动重连")
                     shouldAutoResumeAfterReconnect = true
@@ -1649,7 +1666,7 @@ final class CPMirrorController: ObservableObject {
         dashboardActive = false
         feederTask?.cancel()
         feederTask = nil
-        zeehoLink?.stop()
+        zeehoLink?.stop(sendPeerStop: false)
         zeehoLink = nil
         scheduleDashboardReconnect()
     }
@@ -1894,12 +1911,14 @@ final class CPMirrorController: ObservableObject {
                         )
                         return
                     }
-                    // 若云端明确确认车机仍处于锁车关机态（浅休眠 10930 尚未断电），暂缓拉起仪表投屏
+                    // 若云端明确确认车机仍处于锁车关机态且从未见到 10930 下线（浅休眠残留），暂缓拉起仪表投屏
                     VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 4.0)
+                    let powerRaw = VehiclePowerMonitor.shared.freshState().rawValue
                     if ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(
-                        vehiclePowerStateRaw: VehiclePowerMonitor.shared.freshState().rawValue
+                        vehiclePowerStateRaw: powerRaw,
+                        sawPortDown: sawPortDown,
+                        isMoving: self.isVehicleMoving()
                     ) {
-                        sawPortDown = true
                         portOnlineSince = nil
                         continue
                     }
@@ -1933,7 +1952,7 @@ final class CPMirrorController: ObservableObject {
         reconnectWork = nil
         feederTask?.cancel()
         feederTask = nil
-        zeehoLink?.stop()
+        zeehoLink?.stop(sendPeerStop: false)
         zeehoLink = nil
         dashboardActive = false
         zeehoStatus = status
@@ -2341,8 +2360,23 @@ final class CPMirrorController: ObservableObject {
         }
     }
 
+    @MainActor
+    private func isVehicleMoving() -> Bool {
+        if let gps = RideLearningKeepAlive.shared.freshGPSSpeedKmh(), gps >= 2.5 {
+            return true
+        }
+        #if POLARIS_FULL_RUNTIME
+        if let ctrl = SharedInstrumentDeviceRuntime.active?.session?.controllerReadings().speed, ctrl >= 1.5 {
+            return true
+        }
+        #endif
+        return false
+    }
+
     func appendLog(_ message: String) {
-        // 调试模式关闭时不产生任何日志（内存/磁盘都不写），零格式化开销
+        // 全软件统一诊断日志始终记录 CarPlay 状态与重连排查信息（不依赖调试模式开关）
+        PolarisDiagnosticLog.log("CARPLAY", message)
+        // 调试模式关闭时不写独立磁盘文件也不刷 UI 内存数组，保持零开销
         guard DebugModeStore.isLoggingEnabled else { return }
         let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
         MirrorLogStore.append(message)

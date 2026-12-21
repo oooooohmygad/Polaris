@@ -54,6 +54,9 @@ struct RootView: View {
             _ = await ResourceCache.image(for: model.selectedVehicle?.imageURL)
         }
         .onAppear {
+            let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+            let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+            PolarisDiagnosticLog.log("APP", "Polaris 启动完成：v\(ver) (build \(build))，登录态=\(model.isLoggedIn)")
             appearance.applyToWindows(setStyle: true)
             KeyboardAvoidance.setKeyboardRegion(!model.isLoggedIn)
             armProjectionAutoResumeIfNeeded()
@@ -91,6 +94,7 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                PolarisDiagnosticLog.log("APP", "应用回到前台（active）")
                 appearance.applyToWindows(setStyle: false)
                 guard model.isLoggedIn else { return }
                 // 回前台时若车辆列表还没拉到（网络权限/断网期间启动失败）就补拉，
@@ -102,6 +106,8 @@ struct RootView: View {
                 // 回到前台时恢复全部「连接记忆」设备的靠近自动回连守候，并确保已连接 BMS 恢复轮询与体检
                 ble.handleAppBecameActive()
                 BMSStore.shared.ensureConnectedPolling(ble)
+            } else if phase == .background {
+                PolarisDiagnosticLog.log("APP", "应用进入后台（background）")
             }
         }
         // 蓝牙恢复可用后回连。用 task(id:) 而不是 onChange：

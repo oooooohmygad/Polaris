@@ -113,6 +113,7 @@ enum PolarisChargeLiveActivityController {
         // 达到 100% 充满（或充电中自动停充且电量 ≥99%）：展示「已充满 100%」5 分钟后自动收起，并立刻释放后台保活
         let reachedFull = (charging && soc >= 100) || (!charging && soc >= 99 && !existing.isEmpty)
         if reachedFull {
+            PolarisDiagnosticLog.log("ISLAND", "充电灵动岛已充满 100%，5 分钟后自动收起并释放后台保活")
             PolarisChargeBackgroundKeepAlive.shared.setChargingActive(false)
             lastPushKey = ""
             lastPushAt = .distantPast
@@ -144,6 +145,9 @@ enum PolarisChargeLiveActivityController {
             let marker = liveBattery?.refreshTime?.trimmingCharacters(in: .whitespacesAndNewlines)
             let observationMarker = marker.flatMap { $0.isEmpty ? nil : $0 }
             if let activity = existing.first {
+                if pushKey != lastPushKey {
+                    PolarisDiagnosticLog.log("ISLAND", "充电灵动岛更新：SOC=\(soc)% 功率=\(powerKey)W 电流=\(ampsKey)A 续航=\(range)km 后台=\(isBackground)")
+                }
                 // 只要本次收到云端真实充电中响应且距上次推送 ≥45s，即发心跳续期 staleDate；
                 // 不再因为车机 4G refreshTime 暂时未跳而把灵动岛卡死成「待刷新」。
                 lastPushKey = pushKey
@@ -155,7 +159,12 @@ enum PolarisChargeLiveActivityController {
                 lastPushAt = Date()
                 lastObservationMarker = observationMarker
                 let attributes = ChargeActivityAttributes(vin: vin)
-                _ = try? Activity.request(attributes: attributes, content: content, pushType: nil)
+                do {
+                    _ = try Activity.request(attributes: attributes, content: content, pushType: nil)
+                    PolarisDiagnosticLog.log("ISLAND", "充电灵动岛已启动：SOC=\(soc)% 功率=\(powerKey)W 电流=\(ampsKey)A")
+                } catch {
+                    PolarisDiagnosticLog.log("ISLAND", "充电灵动岛启动失败：\(error.localizedDescription)")
+                }
             }
         } else {
             endAll()

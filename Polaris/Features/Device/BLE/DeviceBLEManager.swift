@@ -320,7 +320,11 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     }
 
     func log(_ text: String) {
-        // 调试模式关闭时不产生任何日志，并把关掉之前留下的记录清掉
+        // 关键蓝牙连接/断连/自愈事件始终写入全软件诊断日志（跳过高频原始报文与未识别广播）
+        if !text.contains(" 收到 ") && !text.contains(" 发送 ") && !text.hasPrefix("广播未识别") {
+            PolarisDiagnosticLog.log("BLE-HOST", text)
+        }
+        // 调试模式关闭时不产生页面内高频日志，并把关掉之前留下的记录清掉
         guard DebugModeStore.isLoggingEnabled else {
             if !logs.isEmpty { clearLogs() }
             return

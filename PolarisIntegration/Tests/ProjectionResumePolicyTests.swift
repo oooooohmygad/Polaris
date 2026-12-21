@@ -1,8 +1,11 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#endif
 
 @main
 struct ProjectionResumePolicyTests {
-    static func main() {
+    static func main() async {
         testProbeAndBackoffSchedules()
         testKeepAliveGraceWindowRules()
         testSilenceDetectionRules()
@@ -11,6 +14,7 @@ struct ProjectionResumePolicyTests {
         testResolveDashboardIP()
         testAutoStartSubnetAndArmingGates()
         testCastIslandDeadStreak()
+        await testPOSIXPortProbeDetailed()
         print("POLARIS 3-scenario projection resume policy contracts passed")
     }
 
@@ -117,13 +121,18 @@ struct ProjectionResumePolicyTests {
         precondition(ProjectionResumePolicy.shouldRestartCarPlayAfterProbe(secondsSinceLastFrame: 16.0, secondsSinceProbe: 6.0, hasVideo: true))
         precondition(!ProjectionResumePolicy.shouldRestartCarPlayAfterProbe(secondsSinceLastFrame: 20.0, secondsSinceProbe: 8.0, hasVideo: false))
 
-        // 车辆关机浅休眠兜底：即使热点/10930/拉帧尚未断电，云端连续确认关机 >= 4s（或关机且停帧 >= 3s）立即停流；
-        // 且关机确认态（0）暂缓续投避免假重连发帧，地库无网（-1）与开机（1）均放行。
+        // 车辆关机浅休眠兜底：静止且云端连续确认关机 >= 4s（或关机且停帧 >= 3s）立即停流；
+        // 骑行中（isMoving=true，如改装速牛控制器云端 lockStatus 滞后）绝不误杀；
+        // 浅休眠残留（10930 从未下线且静止且关机）暂缓续投，但一旦 10930 真正经历过下线再恢复（sawPortDown=true）或车辆在移动即放行，永不死锁重连。
         precondition(!ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: false, poweredOffElapsedSec: 10.0))
         precondition(!ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 3.9))
         precondition(ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 4.0))
+        precondition(!ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 10.0, isMoving: true))
         precondition(ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 0.5, dashboardSilentSec: 3.0))
-        precondition(ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: 0))
+        precondition(!ProjectionResumePolicy.shouldStopForVehiclePowerOff(isPoweredOff: true, poweredOffElapsedSec: 0.5, dashboardSilentSec: 3.0, isMoving: true))
+        precondition(ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: 0, sawPortDown: false, isMoving: false))
+        precondition(!ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: 0, sawPortDown: true, isMoving: false))
+        precondition(!ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: 0, sawPortDown: false, isMoving: true))
         precondition(!ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: 1))
         precondition(!ProjectionResumePolicy.shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: -1))
     }
@@ -195,5 +204,43 @@ struct ProjectionResumePolicyTests {
         precondition(
             ProjectionResumePolicy.resolveDashboardIP(configuredIP: "192.168.49.1", localIP: "", fallbackSubnet: "") == "192.168.49.1"
         )
+    }
+
+    /// 验证 POSIX 轻探活既能连通真实监听端口，也能在端口关闭时精确返回 ECONNREFUSED（不卡死、不误报）。
+    private static func testPOSIXPortProbeDetailed() async {
+        #if canImport(Darwin)
+        let server = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        precondition(server >= 0)
+        var reuse: Int32 = 1
+        _ = setsockopt(server, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = 0
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let bindRc = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(server, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        precondition(bindRc == 0 && Darwin.listen(server, 2) == 0)
+        var bound = sockaddr_in()
+        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let nameRc = withUnsafeMutablePointer(to: &bound) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.getsockname(server, $0, &len)
+            }
+        }
+        precondition(nameRc == 0)
+        let port = UInt16(bigEndian: bound.sin_port)
+        precondition(port > 0)
+
+        let openResult = await ProjectionResumePolicy.probeTCPPortDetailed(host: "127.0.0.1", port: port, timeoutSec: 1.0)
+        precondition(openResult.reachable && openResult.errnoCode == 0, "Expected reachable listener on 127.0.0.1:\(port)")
+
+        Darwin.close(server)
+        let closedResult = await ProjectionResumePolicy.probeTCPPortDetailed(host: "127.0.0.1", port: port, timeoutSec: 1.0)
+        precondition(!closedResult.reachable && closedResult.errnoCode == ECONNREFUSED, "Expected ECONNREFUSED on closed port, got \(closedResult)")
+        #endif
     }
 }

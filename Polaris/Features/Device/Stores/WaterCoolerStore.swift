@@ -444,7 +444,7 @@ final class WaterCoolerStore: ObservableObject {
     func writeExportFile() -> URL? {
         let stamp = Self.fileStampFormatter.string(from: Date())
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("polaris-watercooler-\(stamp).txt")
+            .appendingPathComponent("Polaris-WaterCooler-Log-\(stamp).txt")
         do {
             try buildExportText().write(to: url, atomically: true, encoding: .utf8)
             return url

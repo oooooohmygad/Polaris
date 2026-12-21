@@ -18,6 +18,8 @@ public struct PolarisProjectionHooks {
     public let clearNativeResumeIntent: () -> Void
     /// 宿主侧是否仍有活跃后台音频保活（CarPlay / 充电灵动岛），用于避免跨模块误调 setActive(false)
     public let isHostAudioActive: @Sendable () -> Bool
+    /// 宿主侧全软件诊断元数据（车辆电源态、CarPlay、宿主蓝牙保护板、音频保活、会话锁），拼入导出的 Polaris-Log 报告头
+    public let hostDiagnosticMetadata: () -> [(String, String)]
     public init(
         acquire: @escaping () -> (() -> Void)?,
         vehiclePowerState: @escaping () -> Int = { -1 },
@@ -26,7 +28,8 @@ public struct PolarisProjectionHooks {
         saveNativeResumeIntent: @escaping (String, String) -> Void = { _, _ in },
         loadNativeResumeIntent: @escaping () -> (subnet: String, dashboardIP: String)? = { nil },
         clearNativeResumeIntent: @escaping () -> Void = {},
-        isHostAudioActive: @escaping @Sendable () -> Bool = { false }
+        isHostAudioActive: @escaping @Sendable () -> Bool = { false },
+        hostDiagnosticMetadata: @escaping () -> [(String, String)] = { [] }
     ) {
         self.acquire = acquire
         self.vehiclePowerState = vehiclePowerState
@@ -36,6 +39,7 @@ public struct PolarisProjectionHooks {
         self.loadNativeResumeIntent = loadNativeResumeIntent
         self.clearNativeResumeIntent = clearNativeResumeIntent
         self.isHostAudioActive = isHostAudioActive
+        self.hostDiagnosticMetadata = hostDiagnosticMetadata
     }
 }
 #endif

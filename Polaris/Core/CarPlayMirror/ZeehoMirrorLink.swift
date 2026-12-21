@@ -192,10 +192,12 @@ final class ZeehoMirrorLink {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in self?.runSession() }
     }
 
-    func stop() { close() }
+    func stop(sendPeerStop: Bool = true) { close(sendPeerStop: sendPeerStop) }
 
     /// 幂等关闭：重复调用会等前一次 close 真正完成，避免调用方以为关完了其实还在收尾。
-    private func close() {
+    /// 仅在用户主动手动停止（`sendPeerStop == true`）时才向极核车机发送 `0x20590 control=0`；
+    /// 异常断流/看门狗停流绝不发该退屏指令，防止把车机踢出投屏监听态导致无法自动重连。
+    private func close(sendPeerStop: Bool = true) {
         condition.lock()
         if closed {
             while !closeComplete { condition.wait() }
@@ -207,7 +209,7 @@ final class ZeehoMirrorLink {
         let control = controlChannel
         let auxiliary = auxiliaryChannel
         let video = videoChannel
-        let shouldNotify = failure == nil && !peerExitedCleanly && mirrorStartSent
+        let shouldNotify = sendPeerStop && failure == nil && !peerExitedCleanly && mirrorStartSent
         listeners.removeAll()
         controlChannel = nil
         auxiliaryChannel = nil

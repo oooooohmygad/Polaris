@@ -15,6 +15,7 @@ final class DalyProtocol {
     private var voltage = 0.0
     private var current = 0.0
     private var soc = 0
+    private var temperatures: [Int] = []
     private var hasOverview = false
     private let capacity = 512
 
@@ -27,15 +28,17 @@ final class DalyProtocol {
         voltage = 0
         current = 0
         soc = 0
+        temperatures.removeAll(keepingCapacity: true)
         hasOverview = false
     }
 
     func pollRequest() -> Data {
         let command: UInt8
-        switch step % 3 {
+        switch step % 4 {
         case 0: command = 0x90
         case 1: command = 0x91
-        default: command = 0x93
+        case 2: command = 0x93
+        default: command = 0x92
         }
         step += 1
         return Self.request(command)
@@ -104,6 +107,14 @@ final class DalyProtocol {
                 if at < cells.count { cells[at] = volts } else { cells.append(volts) }
             }
             return hasOverview ? snapshot() : nil
+        case 0x92:
+            let maxTemp = Int(data[0]) - 40
+            let minTemp = Int(data[2]) - 40
+            var parsed: [Int] = []
+            if (-40...150).contains(maxTemp) { parsed.append(maxTemp) }
+            if (-40...150).contains(minTemp), minTemp != maxTemp { parsed.append(minTemp) }
+            if !parsed.isEmpty { temperatures = parsed }
+            return hasOverview ? snapshot() : nil
         case 0x93:
             chargeMOS = data[0] == 0 ? 0 : 1
             dischargeMOS = data[1] == 0 ? 0 : 1
@@ -133,6 +144,8 @@ final class DalyProtocol {
         }
         snap.chargeMOS = chargeMOS
         snap.dischargeMOS = dischargeMOS
+        snap.temperatures = temperatures
+        snap.temperatureCount = temperatures.count
         snap.totalVoltage = voltage
         snap.current = current
         snap.soc = min(100, max(0, soc))

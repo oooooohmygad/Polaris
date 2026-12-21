@@ -34,6 +34,7 @@ struct BMSRealtime {
     var cellBalance: [Int] = []
     var temperatures: [Int] = []
     var mosTemperature: Int = 0
+    var hasMosTemperature: Bool = false
     var balanceTemperature: Int = 0
     var totalVoltage: Double = 0
     var current: Double = 0
@@ -151,23 +152,28 @@ struct BMSProtocolRecoveryTests {
     /// 嘉佰达 0x04 单体帧必须合并到最近一次 0x03 总览中，不能把总压/SOC 冲成 0V / 0%。
     private static func testJbdCellsMergePreservesBasicTelemetry() {
         let jbd = JbdProtocol()
-        // 0x03 总览（23 + 2 字节，1 个 NTC）: 72.00V (7200 = 0x1C20 LE -> 20 1C), SOC=85%, 2 串
-        var basic = [UInt8](repeating: 0, count: 25)
+        // 0x03 总览（23 + 4 字节，2 个 NTC：首路 MOS=36°C，次路电芯=25°C）: 72.00V, SOC=85%, 2 串
+        var basic = [UInt8](repeating: 0, count: 27)
         basic[0] = 0x20; basic[1] = 0x1C
         basic[19] = 85
         basic[20] = 0x03
         basic[21] = 2
-        basic[22] = 1
+        basic[22] = 2
+        // 36°C -> (36 + 273.1) * 10 = 3091 = 0x0C13 LE -> 13 0C
+        basic[23] = 0x13; basic[24] = 0x0C
         // 25°C -> (25 + 273.1) * 10 = 2981 = 0x0BA5 LE -> A5 0B
-        basic[23] = 0xA5; basic[24] = 0x0B
+        basic[25] = 0xA5; basic[26] = 0x0B
         let rt1 = jbd.onNotify(makeJbdFrame(cmd: 0x03, data: basic))
         precondition(rt1 != nil && abs((rt1?.totalVoltage ?? 0) - 72.0) < 0.01 && rt1?.soc == 85)
+        precondition(rt1?.hasMosTemperature == true && rt1?.mosTemperature == 36, "JBD multi-NTC must expose first NTC as MOS temp")
+        precondition(rt1?.temperatures == [25], "JBD multi-NTC must keep remaining probes as cell temperatures")
 
         // 0x04 单体: 3.600V (0x0E10 LE), 3.610V (0x0E1A LE)
         let cells: [UInt8] = [0x10, 0x0E, 0x1A, 0x0E]
         let rt2 = jbd.onNotify(makeJbdFrame(cmd: 0x04, data: cells))
         precondition(rt2 != nil, "JBD 0x04 must emit merged snapshot once 0x03 basic is known")
         precondition(abs((rt2?.totalVoltage ?? 0) - 72.0) < 0.01 && rt2?.soc == 85, "JBD 0x04 must not wipe totalVoltage/SOC")
+        precondition(rt2?.hasMosTemperature == true && rt2?.mosTemperature == 36, "JBD 0x04 merge must preserve MOS temp")
         precondition(rt2?.cellVoltages.count == 2)
     }
 }

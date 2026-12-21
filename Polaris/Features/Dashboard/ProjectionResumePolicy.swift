@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#endif
 #if canImport(Network)
 import Network
 #endif
@@ -162,24 +165,34 @@ enum ProjectionResumePolicy {
     }
 
     /// 推流期间是否已通过云端开关机状态实锤「车机已关机」：
-    /// 仅当云端明确返回 poweredOff 且持续达到 `poweredOffConfirmSec`（防单次脏数据），
-    /// 或云端 poweredOff 且仪表已停帧 ≥ 3 秒时返回 true。地库无网（unknown）恒为 false，绝不误杀。
+    /// 仅当车辆静止（`isMoving == false`）且云端明确返回 poweredOff 持续达到 `poweredOffConfirmSec`（防单次脏数据），
+    /// 或云端 poweredOff 且仪表已停帧 ≥ 3 秒时返回 true。
+    /// 改装外接控制器车辆（如速牛）骑行中云端 `lockStatus` 可能滞后或常驻 0，只要车辆在移动就绝不误杀；
+    /// 地库无网（unknown）恒为 false，绝不误杀。
     static func shouldStopForVehiclePowerOff(
         isPoweredOff: Bool,
         poweredOffElapsedSec: TimeInterval?,
-        dashboardSilentSec: TimeInterval? = nil
+        dashboardSilentSec: TimeInterval? = nil,
+        isMoving: Bool = false
     ) -> Bool {
-        guard isPoweredOff else { return false }
+        guard isPoweredOff, !isMoving else { return false }
         if let silent = dashboardSilentSec, silent >= 3.0 { return true }
         guard let elapsed = poweredOffElapsedSec else { return false }
         return elapsed >= poweredOffConfirmSec
     }
 
     /// 车机重启自动续投前是否因「车辆明确仍处于关机/锁车态」而暂缓发握手：
-    /// - 0（poweredOff）：车机可能处于刚关机浅休眠（热点/10930 还没断电），暂缓握手避免假连接继续发帧；
+    /// - 若车辆正在移动（`isMoving == true`）或 10930 已经历过「离线 → 重新上线」（`sawPortDown == true`，
+    ///   说明车机刚完成冷启动），绝不让滞后/改装车常驻 0 的云端锁车态死锁重连；
+    /// - 仅在 `vehiclePowerStateRaw == 0` 且从未见过 10930 下线（浅休眠残留）且静止时才暂缓；
     /// - 1（poweredOn）或 -1（unknown，地库无网兜底）：放行，由 10930 轻探活驱动重连。
-    static func shouldDeferAutoResumeForPowerOff(vehiclePowerStateRaw: Int) -> Bool {
-        vehiclePowerStateRaw == 0
+    static func shouldDeferAutoResumeForPowerOff(
+        vehiclePowerStateRaw: Int,
+        sawPortDown: Bool = false,
+        isMoving: Bool = false
+    ) -> Bool {
+        guard !isMoving, !sawPortDown else { return false }
+        return vehiclePowerStateRaw == 0
     }
 
     /// 提取 IPv4 的 /24 网段前缀（如 `"192.168.0."`），非合法点分 IPv4 返回空串
@@ -307,30 +320,13 @@ enum ProjectionResumePolicy {
         defaults.removeObject(forKey: intentStorageKey)
     }
 
-    // MARK: - 轻量 TCP 端口探活（不发送任何应用层握手包，对启动中的车机零冲击）
+    // MARK: - 轻量 TCP 端口探活（POSIX IP_BOUND_IF 强绑 Wi-Fi en0，彻底绕过 VPN/蜂窝路由，不发送任何应用层握手包）
 
-    #if canImport(Network)
-    private final class ProbeGate: @unchecked Sendable {
-        private let lock = NSLock()
-        private var finished = false
-        private let connection: NWConnection
-        private let continuation: CheckedContinuation<Bool, Never>
-
-        init(connection: NWConnection, continuation: CheckedContinuation<Bool, Never>) {
-            self.connection = connection
-            self.continuation = continuation
-        }
-
-        func resolve(_ reachable: Bool) {
-            lock.lock()
-            let already = finished
-            finished = true
-            lock.unlock()
-            guard !already else { return }
-            connection.stateUpdateHandler = nil
-            connection.cancel()
-            continuation.resume(returning: reachable)
-        }
+    struct PortProbeResult: Equatable, Sendable {
+        let reachable: Bool
+        let errnoCode: Int32
+        let interfaceName: String?
+        let detail: String
     }
 
     static func probeTCPPort(
@@ -338,29 +334,185 @@ enum ProjectionResumePolicy {
         port: UInt16 = defaultDashboardPort,
         timeoutSec: TimeInterval = 1.5
     ) async -> Bool {
+        await probeTCPPortDetailed(host: host, port: port, timeoutSec: timeoutSec).reachable
+    }
+
+    static func probeTCPPortDetailed(
+        host: String,
+        port: UInt16 = defaultDashboardPort,
+        timeoutSec: TimeInterval = 1.5
+    ) async -> PortProbeResult {
         let cleaned = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty, let nwPort = NWEndpoint.Port(rawValue: port) else { return false }
-        return await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
-            // 车机热点无外网且手机同时在线 5G 蜂窝时，必须强制走 Wi-Fi 网卡，避免被系统路由到蜂窝或卡在 .waiting
-            let params = NWParameters.tcp
-            params.requiredInterfaceType = .wifi
-            params.prohibitedInterfaceTypes = [.cellular]
-            let connection = NWConnection(host: NWEndpoint.Host(cleaned), port: nwPort, using: params)
-            let gate = ProbeGate(connection: connection, continuation: cont)
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    gate.resolve(true)
-                case .failed, .cancelled:
-                    gate.resolve(false)
-                default:
-                    break
+        guard !cleaned.isEmpty, port > 0 else {
+            return PortProbeResult(reachable: false, errnoCode: EINVAL, interfaceName: nil, detail: "目标地址无效")
+        }
+        #if canImport(Darwin)
+        return await withCheckedContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = probeTCPPortPOSIXSync(host: cleaned, port: port, timeoutSec: max(0.3, timeoutSec))
+                cont.resume(returning: result)
+            }
+        }
+        #else
+        return PortProbeResult(reachable: false, errnoCode: ENOTSUP, interfaceName: nil, detail: "当前平台不支持 POSIX 探活")
+        #endif
+    }
+
+    #if canImport(Darwin)
+    private struct LocalIPv4Interface {
+        let name: String
+        let index: UInt32
+        let ip: String
+        let addr: in_addr
+    }
+
+    /// 查找应绑定的局域网 Wi-Fi 网卡：优先与目标同 `/24` 的 `en0`，其次同 `/24` 的非 VPN/非蜂窝物理网卡，最后兜底 `en0`。
+    private static func resolveProbeInterface(for targetIP: String) -> LocalIPv4Interface? {
+        guard !targetIP.hasPrefix("127.") else { return nil }
+        let targetSubnet = subnetPrefix(targetIP)
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&first) == 0, let head = first else { return nil }
+        defer { freeifaddrs(head) }
+
+        var candidates: [LocalIPv4Interface] = []
+        var cur: UnsafeMutablePointer<ifaddrs>? = head
+        while let entry = cur {
+            defer { cur = entry.pointee.ifa_next }
+            let flags = entry.pointee.ifa_flags
+            guard (flags & UInt32(IFF_UP)) != 0,
+                  (flags & UInt32(IFF_LOOPBACK)) == 0,
+                  let sa = entry.pointee.ifa_addr,
+                  sa.pointee.sa_family == UInt8(AF_INET) else { continue }
+            let name = String(cString: entry.pointee.ifa_name)
+            // 排除 VPN 隧道 (utun/ipsec/ppp) 与蜂窝网卡 (pdp_ip)
+            if name.hasPrefix("utun") || name.hasPrefix("pdp_ip") || name.hasPrefix("ipsec") || name.hasPrefix("ppp") {
+                continue
+            }
+            let addr = sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+            var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+            var copy = addr
+            guard inet_ntop(AF_INET, &copy, &buf, socklen_t(INET_ADDRSTRLEN)) != nil else { continue }
+            let ipStr = String(cString: buf)
+            let idx = if_nametoindex(name)
+            guard idx != 0 else { continue }
+            candidates.append(LocalIPv4Interface(name: name, index: idx, ip: ipStr, addr: addr))
+        }
+        if !targetSubnet.isEmpty {
+            if let exactEn0 = candidates.first(where: { $0.name == "en0" && subnetPrefix($0.ip) == targetSubnet }) {
+                return exactEn0
+            }
+            if let sameSubnet = candidates.first(where: { subnetPrefix($0.ip) == targetSubnet }) {
+                return sameSubnet
+            }
+        }
+        return candidates.first(where: { $0.name == "en0" })
+    }
+
+    private static func describeProbeErrno(_ code: Int32, port: UInt16) -> String {
+        let sys = String(cString: strerror(code))
+        switch code {
+        case ECONNREFUSED:
+            return "ECONNREFUSED(\(code)) 车机在线但 \(port) 投屏服务未监听"
+        case ETIMEDOUT:
+            return "ETIMEDOUT(\(code)) 超时无响应（车机关机或丢包）"
+        case EHOSTUNREACH, ENETUNREACH, EHOSTDOWN:
+            return "errno=\(code)(\(sys)) 热点路由/ARP 暂未就绪"
+        case EPERM, EACCES:
+            return "errno=\(code)(\(sys)) 本地网络权限受限"
+        default:
+            return "errno=\(code)(\(sys))"
+        }
+    }
+
+    private static func probeTCPPortPOSIXSync(
+        host: String,
+        port: UInt16,
+        timeoutSec: TimeInterval
+    ) -> PortProbeResult {
+        var remote = sockaddr_in()
+        remote.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        remote.sin_family = sa_family_t(AF_INET)
+        remote.sin_port = port.bigEndian
+        guard inet_pton(AF_INET, host, &remote.sin_addr) == 1 else {
+            return PortProbeResult(reachable: false, errnoCode: EINVAL, interfaceName: nil, detail: "非合法 IPv4: \(host)")
+        }
+
+        let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            let err = errno
+            return PortProbeResult(reachable: false, errnoCode: err, interfaceName: nil, detail: describeProbeErrno(err, port: port))
+        }
+        defer { Darwin.close(fd) }
+
+        var one: Int32 = 1
+        _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        let flags = fcntl(fd, F_GETFL, 0)
+        if flags >= 0 {
+            _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+        }
+
+        let boundIf = resolveProbeInterface(for: host)
+        if let boundIf {
+            var idx = boundIf.index
+            _ = setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &idx, socklen_t(MemoryLayout<UInt32>.size))
+            var local = sockaddr_in()
+            local.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            local.sin_family = sa_family_t(AF_INET)
+            local.sin_port = 0
+            local.sin_addr = boundIf.addr
+            _ = withUnsafePointer(to: &local) { ptr in
+                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
                 }
             }
-            let queue = DispatchQueue.global(qos: .userInitiated)
-            connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + max(0.3, timeoutSec)) {
-                gate.resolve(false)
+        }
+
+        let rc = withUnsafePointer(to: &remote) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        if rc == 0 {
+            return PortProbeResult(reachable: true, errnoCode: 0, interfaceName: boundIf?.name, detail: "已连通")
+        }
+        let initialErr = errno
+        guard initialErr == EINPROGRESS else {
+            return PortProbeResult(
+                reachable: false,
+                errnoCode: initialErr,
+                interfaceName: boundIf?.name,
+                detail: describeProbeErrno(initialErr, port: port)
+            )
+        }
+
+        var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+        let deadline = ProcessInfo.processInfo.systemUptime + timeoutSec
+        while true {
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            if remaining <= 0 {
+                return PortProbeResult(
+                    reachable: false,
+                    errnoCode: ETIMEDOUT,
+                    interfaceName: boundIf?.name,
+                    detail: describeProbeErrno(ETIMEDOUT, port: port)
+                )
+            }
+            let waitMs = Int32(max(1, min(200, (remaining * 1000.0).rounded())))
+            let prc = Darwin.poll(&pfd, 1, waitMs)
+            if prc > 0 {
+                var soErr: Int32 = 0
+                var errLen = socklen_t(MemoryLayout<Int32>.size)
+                if getsockopt(fd, SOL_SOCKET, SO_ERROR, &soErr, &errLen) != 0 {
+                    let err = errno
+                    return PortProbeResult(reachable: false, errnoCode: err, interfaceName: boundIf?.name, detail: describeProbeErrno(err, port: port))
+                }
+                if soErr == 0 {
+                    return PortProbeResult(reachable: true, errnoCode: 0, interfaceName: boundIf?.name, detail: "已连通")
+                }
+                return PortProbeResult(reachable: false, errnoCode: soErr, interfaceName: boundIf?.name, detail: describeProbeErrno(soErr, port: port))
+            } else if prc < 0 && errno != EINTR {
+                let err = errno
+                return PortProbeResult(reachable: false, errnoCode: err, interfaceName: boundIf?.name, detail: describeProbeErrno(err, port: port))
             }
         }
     }

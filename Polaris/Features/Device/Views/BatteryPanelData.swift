@@ -49,6 +49,7 @@ struct BatteryPanelData {
     var lowestCell: Double = 0
     var voltageDiff: Double = 0
     var mosTemperature: Int = 0
+    var hasMosTemperature = false
     var cellTemperatures: [Int] = []
     var cycleCount = 0
     var soh = 0
@@ -112,6 +113,7 @@ extension BatteryPanelData {
         data.lowestCell = rt.lowestCell
         data.voltageDiff = rt.voltageDiff
         data.mosTemperature = rt.mosTemperature
+        data.hasMosTemperature = rt.hasMosTemperature
         data.cellTemperatures = rt.temperatures
         // 官方公式：循环次数 = ceil(总循环容量Ah ÷ 物理容量Ah)（实测实锤），cycleCapacity 是 Ah 不是次数
         data.cycleCount = rt.cycleCount > 0 ? rt.cycleCount
@@ -150,6 +152,7 @@ extension BatteryPanelData {
         data.lowestCell = board?.minCellVoltage ?? 0
         data.voltageDiff = board?.diffCellVoltage ?? 0
         data.mosTemperature = board?.mosTemp ?? 0
+        data.hasMosTemperature = board != nil
         data.cellTemperatures = board?.cellTemps ?? []
         data.cycleCount = board?.cycles ?? 0
         data.dischargeMOS = board?.dischargeMosOn ?? false
@@ -186,6 +189,7 @@ extension BatteryPanelData {
         data.lowestCell = t1.lowestCellVoltage ?? 0
         data.voltageDiff = t1.voltageDiff ?? 0
         data.mosTemperature = Int((t1.meterTemperature ?? 0).rounded())
+        data.hasMosTemperature = t1.meterTemperature != nil
         data.cellTemperatures = t1.meterTemperature.map { [Int($0.rounded())] } ?? []
         data.cycleCount = t2?.batteryCycleCount ?? 0
         data.chargeMOS = (t1.batteryStatus ?? "").contains("充")
@@ -222,6 +226,7 @@ extension BatteryPanelData {
         data.current = snap?.current ?? 0
         data.power = Int((snap?.power ?? 0).rounded())
         data.mosTemperature = Int((snap?.temperature ?? 0).rounded())
+        data.hasMosTemperature = snap?.temperature != nil
         if let temperature = snap?.temperature {
             data.cellTemperatures = [Int(temperature.rounded())]
         }

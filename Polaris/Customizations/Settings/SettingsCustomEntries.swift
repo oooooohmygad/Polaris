@@ -18,7 +18,7 @@ struct PolarisDiagnosticLogsEntry: View {
     let onOpen: () -> Void
 
     var body: some View {
-        AppleProSettingsLink(title: "诊断日志", subtitle: "仪表投屏 · 查看、脱敏与导出",
+        AppleProSettingsLink(title: "诊断日志", subtitle: "全软件运行日志 · 查看、脱敏与导出",
                              symbol: "doc.text.magnifyingglass", action: onOpen)
     }
 }

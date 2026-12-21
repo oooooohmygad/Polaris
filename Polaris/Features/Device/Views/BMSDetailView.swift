@@ -375,10 +375,10 @@ struct BMSDetailView: View {
             MetricCard(icon: "waveform.path", iconColor: AppleProColors.warning, title: "实时压差",
                        value: panel.isHuangjin && panel.cellVoltages.isEmpty ? "--" : value(panel.voltageDiff, "%.3f"), unit: "V", valueColor: AppleProColors.warning)
             MetricCard(icon: "thermometer", iconColor: AppleProColors.warning, title: "MOS 温度",
-                       value: panel.isHuangjin ? "--" : value(Double(panel.mosTemperature), "%.1f"), unit: "℃", valueColor: AppleProColors.warning)
+                       value: panel.hasMosTemperature ? value(Double(panel.mosTemperature), "%.1f") : "--", unit: "℃", valueColor: AppleProColors.warning)
             MetricCard(icon: "thermometer", iconColor: AppleProColors.warning, title: "电芯温度",
-                       value: dataReady && (!panel.isHuangjin || !panel.cellTemperatures.isEmpty)
-                           ? String(format: "%.1f", Double(panel.cellTemperatures.first ?? 0))
+                       value: dataReady && !panel.cellTemperatures.isEmpty
+                           ? String(format: "%.1f", Double(panel.cellTemperatures.max() ?? 0))
                            : "--",
                        unit: "℃", valueColor: AppleProColors.warning)
             MetricCard(icon: "arrow.2.circlepath", iconColor: AppleProColors.charge, title: "循环次数",
@@ -433,6 +433,8 @@ struct BMSDetailView: View {
             ("运行时间", dataReady && !panel.isHuangjin ? runningTimeText(panel.runningTime) : "--", Theme.label),
             ("放电 MOS", panel.isHuangjin && !dataReady ? "--" : (panel.dischargeMOS ? "开" : "关"), panel.dischargeMOS ? AppleProColors.charge : Theme.tertiary),
             ("充电 MOS", panel.isHuangjin && !dataReady ? "--" : (panel.chargeMOS ? "开" : "关"), panel.chargeMOS ? AppleProColors.charge : Theme.tertiary),
+            ("MOS 温度", dataReady && panel.hasMosTemperature ? String(format: "%.1f ℃", Double(panel.mosTemperature)) : "--", AppleProColors.warning),
+            ("电芯探头", dataReady && !panel.cellTemperatures.isEmpty ? panel.cellTemperatures.map { "\($0)℃" }.joined(separator: " / ") : "--", Theme.label),
             ("均衡", panel.isHuangjin && !dataReady ? "--" : (panel.balancing ? "均衡中" : "关闭"), panel.balancing ? AppleProColors.warning : Theme.tertiary),
         ]
     }

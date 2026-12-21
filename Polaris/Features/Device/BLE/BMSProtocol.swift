@@ -396,6 +396,7 @@ struct BMSRealtime {
     var cellBalance: [Int] = []
     var temperatures: [Int] = []
     var mosTemperature: Int = 0
+    var hasMosTemperature: Bool = false
     var balanceTemperature: Int = 0
     var totalVoltage: Double = 0
     var current: Double = 0
@@ -539,6 +540,7 @@ extension BMSProtocol {
         }
 
         value.mosTemperature = Int(reader.i16())
+        value.hasMosTemperature = true
         value.balanceTemperature = Int(reader.i16())
         value.totalVoltage = Double(reader.u16()) / 100.0
         value.current = Double(reader.i16()) / 10.0

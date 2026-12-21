@@ -321,6 +321,7 @@ def adapt_controller(text):
     private var polarisGraceKeepAliveHeld = false
     private var polarisAutoResumeAttempts = 0
     private var polarisLastLoggedProbeTarget: String = ""
+    private var polarisPowerOffDeferLogged = false
     private var polarisPoweredOffSinceUptime: TimeInterval? = nil
     private var polarisDisconnectedSinceUptime: TimeInterval? = nil
 """)
@@ -424,6 +425,25 @@ def adapt_controller(text):
 
     private var polarisUsesPXC10930: Bool {
         dashboardModel.brand != .ninebot
+    }
+
+    /// 车辆是否正在行驶中：改装外接控制器（如速牛）骑行时云端 lockStatus 可能滞后或常驻 0，
+    /// 只要车速有效即视为运行中，绝不误杀正常推流或死锁自动重连。
+    private var polarisVehicleIsMoving: Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let ctrlSpeed = controllerTelemetry.freshSpeedKmh(at: now, now: Date()), ctrlSpeed >= 1.5 {
+            return true
+        }
+        if let bleSpeed = bleTelemetry.speedKmh, bleSpeed >= 1.5 {
+            return true
+        }
+        let gpsSpeed = sensorProvider.currentSnapshot(
+            dashboardConnected: streamer.stats.isConnected,
+            maxScaleKmh: maxScaleKmh,
+            batteryLevel: Double(UIDevice.current.batteryLevel),
+            isCharging: UIDevice.current.batteryState == .charging
+        ).speedKmh
+        return gpsSpeed >= 2.5
     }
 
     /// Polaris（场景 2）：App 挂起/被杀重开后，在 4 小时有效期内恢复上次原生仪表待续投意图。
@@ -602,14 +622,8 @@ def adapt_controller(text):
 
             // 已在车机热点网段内
             polarisAwaySinceUptime = nil
-            // 车机关机浅休眠期间热点与 10930 可能尚未断电：云端明确确认仍锁车关机（0）时暂缓重投，
-            // 避免把已关机的车机重新连成「投屏中 / 发送帧」；地库无网（-1）不阻断。
+            // 同步刷新车辆开关机状态（不阻断 10930 轻探活；仅当 10930 一直在线未掉过线、且车辆静止、且云端显示锁车时才暂缓握手）
             hostProjection.refreshVehiclePowerState()
-            if hostProjection.vehiclePowerState() == 0 {
-                polarisSawPortOffline = true
-                polarisPortOnlineSinceUptime = nil
-                return
-            }
             guard now >= polarisReconnectReadyAt else { return }
 
             let probeIP = polarisEffectiveTargetIP(wifiIP: wifiIP)
@@ -633,6 +647,7 @@ def adapt_controller(text):
                         let t = ProcessInfo.processInfo.systemUptime
                         if !reachable {
                             self.polarisSawPortOffline = true
+                            self.polarisPowerOffDeferLogged = false
                             self.polarisPortOnlineSinceUptime = nil
                             if self.polarisPortDownSinceUptime == nil { self.polarisPortDownSinceUptime = t }
                             if self.polarisAutoResumeAttempts > 0 { self.polarisAutoResumeAttempts = 0 }
@@ -643,11 +658,22 @@ def adapt_controller(text):
                             self.polarisReleaseGraceKeepAliveIfNeeded(now: t, wifiIP: wifiIP)
                             return
                         }
+                        let powerRaw = self.hostProjection.vehiclePowerState()
+                        let moving = self.polarisVehicleIsMoving
+                        if powerRaw == 0 && !self.polarisSawPortOffline && !moving {
+                            if !self.polarisPowerOffDeferLogged {
+                                self.polarisPowerOffDeferLogged = true
+                                self.appendLog("10930（\\(probeIP)）仍在线但云端显示锁车关机且未见端口下线，暂缓自动重连以防浅休眠误连", category: "NINEBOT")
+                            }
+                            self.polarisPortOnlineSinceUptime = nil
+                            return
+                        }
+                        self.polarisPowerOffDeferLogged = false
                         self.polarisPortDownSinceUptime = nil
                         self.polarisPortOnlineSinceUptime = t
                         self.polarisLastLoggedProbeTarget = ""
                         let settle = self.polarisSawPortOffline ? 3.0 : 2.0
-                        self.appendLog("车机投屏服务（\\(probeIP):10930）已就绪（本机 \\(wifiIP)），\\(Int(settle)) 秒后自动恢复仪表投屏", category: "NINEBOT")
+                        self.appendLog("车机投屏服务（\\(probeIP):10930）已就绪（本机 \\(wifiIP)，经历下线=\\(self.polarisSawPortOffline ? "是" : "否")，锁车态=\\(powerRaw)），\\(Int(settle)) 秒后自动恢复仪表投屏", category: "NINEBOT")
                     }
                     return
                 }
@@ -691,9 +717,11 @@ def adapt_controller(text):
         var stalled = false
         var poweredOffWhileStalled = false
         // 推流期间持续核验车辆开关机状态（应对车机关机浅休眠期热点/10930/拉帧未立即断开，或九号 UDP 无报错继续发帧）
+        // 车辆正在行驶（含改装外接控制器如速牛）时绝不因滞后云端 lockStatus=0 误杀正常推流。
         hostProjection.refreshVehiclePowerState()
         let livePowerState = hostProjection.vehiclePowerState()
-        if livePowerState == 0 {
+        let vehicleMoving = polarisVehicleIsMoving
+        if livePowerState == 0 && !vehicleMoving {
             if polarisPoweredOffSinceUptime == nil { polarisPoweredOffSinceUptime = now }
             if now - (polarisPoweredOffSinceUptime ?? now) >= 4.0 {
                 poweredOffWhileStalled = true
@@ -723,9 +751,16 @@ def adapt_controller(text):
             polarisLastFramesSent = frames
             polarisLastFrameProgressAt = now
             polarisStreamWatchdogArmed = true
+            let negotiatedIP = streamer.stats.targetIP.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !polarisSubnetPrefix(negotiatedIP).isEmpty, negotiatedIP != polarisLastStreamTargetIP {
+                polarisLastStreamTargetIP = negotiatedIP
+                if polarisUsesPXC10930, NinebotDashboardModel.isKnownDefaultIP(targetIP), targetIP != negotiatedIP {
+                    targetIP = negotiatedIP
+                }
+            }
             if !polarisSessionHadFrames {
                 polarisSessionHadFrames = true
-                let target = polarisEffectiveTargetIP(wifiIP: wifiIP)
+                let target = !polarisSubnetPrefix(negotiatedIP).isEmpty ? negotiatedIP : polarisEffectiveTargetIP(wifiIP: wifiIP)
                 if !polarisLastStreamSubnet.isEmpty || !target.isEmpty {
                     hostProjection.saveNativeResumeIntent(polarisLastStreamSubnet, target)
                 }
@@ -735,6 +770,7 @@ def adapt_controller(text):
             polarisPortDownSinceUptime = nil
             polarisPortOnlineSinceUptime = nil
             polarisSawPortOffline = false
+            polarisPowerOffDeferLogged = false
             polarisLastLoggedProbeTarget = ""
             if polarisAutoResumeAttempts > 0 {
                 polarisAutoResumeAttempts = 0
@@ -747,7 +783,7 @@ def adapt_controller(text):
             let stallLimit: TimeInterval = polarisSessionHadFrames ? 6.0 : 14.0
             if silentSec >= stallLimit {
                 stalled = true
-            } else if polarisSessionHadFrames && silentSec >= 3.0 && livePowerState == 0 {
+            } else if polarisSessionHadFrames && silentSec >= 3.0 && livePowerState == 0 && !vehicleMoving {
                 poweredOffWhileStalled = true
             }
         }
@@ -863,11 +899,19 @@ def adapt_controller(text):
         userManuallyStoppedForWiFiKey = nil
         stoppedByDashboardExitForWiFiKey = nil
         confirmedPowerOffSinceDashboardExit = false""")
-    text = replace_once(text, "        activeStreamStartGen = streamer.start(targetIP: cleanedIP, model: dashboardModel, fps: targetFps)\n        syncBackgroundPowerState()", """        activeStreamStartGen = streamer.start(targetIP: cleanedIP, model: dashboardModel, fps: targetFps)
+    text = replace_once(text, "        activeStreamStartGen = streamer.start(targetIP: cleanedIP, model: dashboardModel, fps: targetFps)\n        syncBackgroundPowerState()", """        let effectiveStartIP: String = {
+            if polarisUsesPXC10930, !startSubnet.isEmpty {
+                if polarisSubnetPrefix(cleanedIP) == startSubnet { return cleanedIP }
+                if polarisSubnetPrefix(polarisLastStreamTargetIP) == startSubnet { return polarisLastStreamTargetIP }
+                return startSubnet + "1"
+            }
+            return polarisSubnetPrefix(cleanedIP) == startSubnet && !startSubnet.isEmpty
+                ? cleanedIP
+                : (!startSubnet.isEmpty ? (startSubnet + "1") : cleanedIP)
+        }()
+        let streamTargetIP = (polarisUsesPXC10930 && !effectiveStartIP.isEmpty) ? effectiveStartIP : cleanedIP
+        activeStreamStartGen = streamer.start(targetIP: streamTargetIP, model: dashboardModel, fps: targetFps)
         polarisLastFramesSent = streamer.stats.framesSent
-        let effectiveStartIP = polarisSubnetPrefix(cleanedIP) == startSubnet && !startSubnet.isEmpty
-            ? cleanedIP
-            : (!startSubnet.isEmpty ? (startSubnet + "1") : cleanedIP)
         if !effectiveStartIP.isEmpty { polarisLastStreamTargetIP = effectiveStartIP }
         // 手动开始原生仪表投屏即锚定续投意图（与 CarPlay 侧一致），避免启动期车机重启或 App 被杀后丢意图
         if !polarisLastStreamSubnet.isEmpty || !effectiveStartIP.isEmpty {
@@ -911,17 +955,19 @@ def adapt_controller(text):
                 polarisReconnectReadyAt = minNext
             }
         }""")
-    text = replace_once(text, "        streamer.stop()\n        keepAlive.stop()", """        if let release = releaseHostProjection {
+    text = replace_once(text, "        streamer.stop()\n        keepAlive.stop()", """        // 关键：仅用户主动手动停止（recordManualStop == true）时才向极核车机发送 0x20590 control=0；
+        // 看门狗停流/车机关机浅休眠/断网保护时绝不发 control=0，避免让车机关闭 10930 导致之后再也连不上。
+        if let release = releaseHostProjection {
             releaseHostProjection = nil
             hostProjectionDraining = true
-            streamer.polarisStopAllAndDrain { [weak self] in
+            streamer.polarisStopAllAndDrain(sendPeerStop: recordManualStop) { [weak self] in
                 Task { @MainActor in
                     release()
                     self?.hostProjectionDraining = false
                 }
             }
         } else if !hostProjectionDraining {
-            streamer.stop()
+            streamer.polarisStop(sendPeerStop: recordManualStop)
         }
         // 场景 3（短离车 <90s）：非手动停止且正在等待自动续投时，先保留后台保活 90 秒，
         // 锁屏揣兜走回来不掏手机即可秒连；超 90 秒由 polarisReleaseGraceKeepAliveIfNeeded 自动释放省电。
@@ -943,9 +989,73 @@ def adapt_controller(text):
     text = replace_once(text, """        refreshLocalIP()
         evaluateDashboardWiFiAutoTrigger(reason: "回到前台")""",
         """        refreshLocalIP()
+        polarisLastLoggedProbeTarget = ""
+        polarisPowerOffDeferLogged = false
         syncPolarisWatchdogTimer()
         polarisCheckStreamLiveness(now: ProcessInfo.processInfo.systemUptime)
         evaluateDashboardWiFiAutoTrigger(reason: "回到前台")""")
+    # 全软件 Polaris 统一诊断日志：扩大日志缓冲容量避免高频遥测冲掉关键事件，
+    # 导出文件统一以 Polaris-Log- 开头，报告头与元数据改为 Polaris 并并入宿主全模块诊断状态。
+    text = replace_once(text, "    private let logStore = DiagnosticLogStore(maxEntries: 1500)",
+        "    private let logStore = DiagnosticLogStore(maxEntries: 4000)")
+    text = replace_once(text, "        if logs.count > 1500 {\n            logs.removeFirst(logs.count - 1500)\n        }",
+        "        if logs.count > 4000 {\n            logs.removeFirst(logs.count - 4000)\n        }")
+    text = replace_once(text,
+        """    func exportDiagnosticText() -> String {
+        logStore.buildExportText(metadata: currentExportMetadata(), redacted: redactDiagnosticLogs)
+    }
+
+    /// Writes complete diagnostic log report into a shareable temporary `.txt` file.
+    func exportDiagnosticFileURL() -> URL? {
+        do {
+            let url = try logStore.writeExportFile(metadata: currentExportMetadata(), redacted: redactDiagnosticLogs)
+            appendLog("已生成导出日志文件：\\(url.lastPathComponent)", category: "LOG")
+            return url
+        } catch {
+            appendLog("导出日志文件失败：\\(error.localizedDescription)", category: "LOG")
+            return nil
+        }
+    }""",
+        """    func exportDiagnosticText() -> String {
+        logStore.buildExportText(metadata: currentExportMetadata(), redacted: redactDiagnosticLogs)
+            .replacingOccurrences(
+                of: "================ NinebotDash 诊断日志 ================",
+                with: "================ Polaris 全软件诊断日志 ================"
+            )
+    }
+
+    /// Writes complete app-wide Polaris diagnostic report into a shareable temporary `Polaris-Log-*.txt` file.
+    func exportDiagnosticFileURL() -> URL? {
+        do {
+            let fmt = DateFormatter()
+            fmt.dateFormat = "yyyyMMdd-HHmmss"
+            let stamp = fmt.string(from: Date())
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("Polaris-Log-\\(stamp).txt")
+            let content = exportDiagnosticText()
+            try content.write(to: url, atomically: true, encoding: .utf8)
+            appendLog("已生成导出日志文件：\\(url.lastPathComponent)", category: "LOG")
+            return url
+        } catch {
+            appendLog("导出日志文件失败：\\(error.localizedDescription)", category: "LOG")
+            return nil
+        }
+    }""")
+    text = replace_once(text, '            ("应用版本", "NinebotDash \\(appVersionLabel)"),',
+        '            ("应用版本", "Polaris \\(appVersionLabel)"),')
+    text = replace_once(text, '            ("HTTP 预览", isPreviewServerRunning ? "http://\\(localIP):\\(activeHttpPort)" : "已关闭")\n        ]',
+        '            ("HTTP 预览", isPreviewServerRunning ? "http://\\(localIP):\\(activeHttpPort)" : "已关闭")\n        ] + hostProjection.hostDiagnosticMetadata()')
+    text = replace_once(text,
+        'appendLog("\\(reason) | NinebotDash \\(appVersionLabel) |',
+        'appendLog("\\(reason) | Polaris \\(appVersionLabel) |')
+    text = replace_once(text, '                ("应用", "NinebotDash"),',
+        '                ("应用", "Polaris"),')
+    text = replace_once(text,
+        '            return self.logStore.buildExportText(metadata: [',
+        '            return self.logStore.buildExportText(metadata: [')
+    text = replace_once(text,
+        '                ("推流状态", "\\(stats.statusText) · 帧=\\(stats.framesSent) · 包=\\(stats.packetsSent)")\n            ])',
+        '                ("推流状态", "\\(stats.statusText) · 帧=\\(stats.framesSent) · 包=\\(stats.packetsSent)")\n            ] + self.hostProjection.hostDiagnosticMetadata()).replacingOccurrences(of: "================ NinebotDash 诊断日志 ================", with: "================ Polaris 全软件诊断日志 ================")')
     text = replace_once(text, """                self.refreshLocalIP()
                 self.evaluateDashboardWiFiAutoTrigger(reason: "Wi-Fi 网络变化")""",
         """                self.refreshLocalIP()
@@ -1622,6 +1732,9 @@ public final class PolarisInstrumentSession: ObservableObject {
         controller = DashboardController(hostBattery: hostBattery, hostProjection: hostProjection, hostBLE: hostBLE)
     }
     public func shutdown() { controller.shutdownHostRuntime() }
+    public func appendHostLog(_ message: String, category: String) {
+        controller.appendLog(message, category: category)
+    }
     public func disconnectController() { controller.disconnectExternalController() }
     public func stopControllerDiscovery() { controller.stopExternalControllerScan() }
     public func disconnectBattery() { controller.disconnectBMS() }
@@ -1946,8 +2059,8 @@ def generate(upstream, acknowledged):
         """    /// Host lease barrier. The MainActor controller must not restart until
     /// completion. Wait for both local transport queues, including PXC workers
     /// left by an earlier model switch. Not a remote or BLE exit acknowledgement.
-    public func polarisStopAllAndDrain(completion: @escaping () -> Void) {
-        stop()
+    public func polarisStopAllAndDrain(sendPeerStop: Bool = true, completion: @escaping () -> Void) {
+        polarisStop(sendPeerStop: sendPeerStop)
         let drains = DispatchGroup()
         drains.enter()
         queue.async { [self] in
@@ -1955,7 +2068,7 @@ def generate(upstream, acknowledged):
             drains.leave()
         }
         drains.enter()
-        zeehoStreamer.polarisStopAndDrain {
+        zeehoStreamer.polarisStopAndDrain(sendPeerStop: sendPeerStop) {
             drains.leave()
         }
         drains.notify(queue: .global(qos: .userInitiated), execute: completion)
