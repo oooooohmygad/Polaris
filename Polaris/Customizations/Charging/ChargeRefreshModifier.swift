@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 struct PolarisChargeRefreshModifier: ViewModifier {
     @ObservedObject var model: AppModel
+    @ObservedObject private var keepAlive = PolarisChargeBackgroundKeepAlive.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var keepBackgroundCharging = false
 
@@ -18,22 +19,29 @@ struct PolarisChargeRefreshModifier: ViewModifier {
     func body(content: Content) -> some View {
         let vin = model.selectedVehicle?.vinNo
         let isForeground = (scenePhase == .active)
+        let backgroundActive = keepBackgroundCharging || keepAlive.isActive
         let key = Key(
-            shouldRun: isForeground || keepBackgroundCharging,
+            shouldRun: isForeground || backgroundActive,
             loggedIn: model.isLoggedIn,
             vin: vin
         )
         return content
+            .onAppear {
+                wireBackgroundFallbackTimer()
+            }
             .onChange(of: scenePhase) { _, phase in
-                if phase != .active, keepBackgroundCharging {
-                    PolarisChargeBackgroundKeepAlive.shared.renewBackgroundTaskIfNeeded()
+                if phase != .active, (keepBackgroundCharging || keepAlive.isActive) {
+                    PolarisChargeBackgroundKeepAlive.shared.activateForBackgroundTransition()
                     PolarisChargeLiveActivityController.extendStaleForBackground()
                 }
             }
             .onChange(of: model.isLoggedIn) { _, loggedIn in
                 if !loggedIn {
                     keepBackgroundCharging = false
+                    PolarisChargeBackgroundKeepAlive.shared.onBackgroundTick = nil
                     PolarisChargeBackgroundKeepAlive.shared.setChargingActive(false)
+                } else {
+                    wireBackgroundFallbackTimer()
                 }
             }
             .task(id: key) {
@@ -63,7 +71,6 @@ struct PolarisChargeRefreshModifier: ViewModifier {
                     PolarisChargeBackgroundKeepAlive.shared.setChargingActive(needsBackground)
                     // 只有本轮确实提交了新的云端电池读数才续 staleDate；
                     // 否则让 sync 写入的 3/5 分钟宽限自然过期翻「待刷新」。
-                    // 过去这里无条件续命（30/45 分钟），把「没在更新」冻成「充电中 64%」。
                     if (needsBackground || isForeground),
                        Date().timeIntervalSince(model.lastChargeCommittedAt ?? .distantPast) < 45 {
                         PolarisChargeLiveActivityController.refreshStale()
@@ -81,5 +88,28 @@ struct PolarisChargeRefreshModifier: ViewModifier {
                     catch { return }
                 }
             }
+    }
+
+    /// 独立 RunLoop 心跳兜底：若锁屏后 SwiftUI `.task` 暂停，由 `PolarisChargeBackgroundKeepAlive`
+    /// 的 15 秒 RunLoop 定时器驱动每 ≥18 秒拉一次最新充电数据并续期灵动岛。
+    private func wireBackgroundFallbackTimer() {
+        PolarisChargeBackgroundKeepAlive.shared.onBackgroundTick = { [weak model] in
+            guard let model, model.isLoggedIn, let vin = model.selectedVehicle?.vinNo else { return }
+            let now = Date()
+            if let committed = model.lastChargeCommittedAt, now.timeIntervalSince(committed) < 18 {
+                return
+            }
+            Task { @MainActor in
+                await model.loadBattery(vin: vin, quiet: true)
+                let live = model.liveBatteryOfSelected
+                let charging = live?.isLiveCharging == true
+                let soc = live?.level ?? 0
+                let needsBackground = charging && soc < 100 && PolarisChargeBackgroundKeepAlive.enabled
+                PolarisChargeBackgroundKeepAlive.shared.setChargingActive(needsBackground)
+                if needsBackground, Date().timeIntervalSince(model.lastChargeCommittedAt ?? .distantPast) < 45 {
+                    PolarisChargeLiveActivityController.refreshStale()
+                }
+            }
+        }
     }
 }
