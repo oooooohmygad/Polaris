@@ -454,6 +454,7 @@ final class AppModel: ObservableObject {
             // A failed poll must not replace a known charging reading or renew its activity timestamp.
             if freshBattery == nil, liveBatteryOfSelected != nil {
                 batteryError = "云端暂未返回电池数据"
+                PolarisDiagnosticLog.log("CHARGE", "云端暂未返回电池数据（v2/batteryInfo 均为空，保持上次充电读数）")
                 return
             }
             items = chargeHeldItems(vin: vin, fresh: items)

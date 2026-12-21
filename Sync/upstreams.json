@@ -325,15 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.2.5",
-      "build": 26,
-      "tag": "v1.2.5",
-      "name": "Polaris v1.2.5",
-      "ipa": "Polaris-1.2.5.ipa",
+      "version": "1.2.6",
+      "build": 27,
+      "tag": "v1.2.6",
+      "name": "Polaris v1.2.6",
+      "ipa": "Polaris-1.2.6.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 26\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 27\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "修复极核投屏断开无法重连、补全保护板 MOS 温度展示、统一 Polaris 全软件诊断日志"
+        "修复锁屏/后台充电灵动岛电量不实时更新与断更（前台预持 48kHz/-78dBFS 非零静音保活 + ActivityKit 预算节流）"
       ]
     }
   },

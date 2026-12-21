@@ -141,7 +141,8 @@ final class CPKeepAlive {
             try session.setActive(true)
             let player = try self.player ?? Self.makePlayer()
             player.numberOfLoops = -1
-            player.volume = 0.005
+            // volume=1.0 配合 ±4 LSB（-78 dBFS），保持非零 PCM 防 iOS 26/27 假静音挂起，同时完全不可闻
+            player.volume = 1.0
             if !player.isPlaying {
                 player.prepareToPlay()
             }
@@ -190,7 +191,7 @@ final class CPKeepAlive {
         le32(UInt32(samples * 2))
         let step = 2.0 * Double.pi * 20.0 / Double(sampleRate)
         for i in 0..<samples {
-            let amp = Int16((sin(step * Double(i)) * 2.0).rounded())
+            let amp = Int16((sin(step * Double(i)) * 4.0).rounded())
             le16(UInt16(bitPattern: amp))
         }
         return try AVAudioPlayer(data: wav)
