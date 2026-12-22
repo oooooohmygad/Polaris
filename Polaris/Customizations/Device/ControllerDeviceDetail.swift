@@ -14,6 +14,7 @@ struct PolarisControllerOverview: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.1)) { timeline in
             let readings = session.controllerReadings(now: timeline.date)
+            let temps = session.controllerTemperatures(now: timeline.date)
             ScrollView(showsIndicators: false) {
                 AppleProDeviceDetailStack {
                     AppleProDeviceSection(title: "实时数据")
@@ -42,6 +43,10 @@ struct PolarisControllerOverview: View {
                         MetricCard(icon: "bolt.fill", iconColor: AppleProColors.warning, title: "实时功率", value: format(readings.power, "%.0f"), unit: "W", valueColor: AppleProColors.warning)
                         MetricCard(icon: "battery.100", iconColor: Theme.brand, title: "总电压", value: format(readings.voltage, "%.2f"), unit: "V", valueColor: Theme.brand)
                         MetricCard(icon: "gauge", iconColor: AppleProColors.action, title: "实时电流", value: format(readings.current, "%.1f"), unit: "A", valueColor: AppleProColors.action)
+                    }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
+                        MetricCard(icon: "thermometer.medium", iconColor: tempColor(temps.controllerTempC), title: "控制器温度", value: formatTemp(temps.controllerTempC), unit: "℃", valueColor: tempColor(temps.controllerTempC))
+                        MetricCard(icon: "flame", iconColor: tempColor(temps.motorTempC), title: "电机温度", value: formatTemp(temps.motorTempC), unit: "℃", valueColor: tempColor(temps.motorTempC))
                     }
                     AppleProDeviceSection(title: "连接信息")
                     AppleCard(padding: 14) {
@@ -93,6 +98,18 @@ struct PolarisControllerOverview: View {
     private func format(_ value: Double?, _ pattern: String) -> String {
         guard let value, value.isFinite else { return "--" }
         return String(format: pattern, value)
+    }
+
+    private func formatTemp(_ value: Int?) -> String {
+        guard let value else { return "--" }
+        return "\(value)"
+    }
+
+    private func tempColor(_ value: Int?) -> Color {
+        guard let value else { return Theme.secondary }
+        if value >= 95 { return AppleProColors.danger }
+        if value >= 75 { return AppleProColors.warning }
+        return AppleProColors.action
     }
 
     private func infoRow(_ title: String, _ value: String) -> some View {

@@ -1797,6 +1797,14 @@ public final class PolarisInstrumentSession: ObservableObject {
         func finite(_ v: Double?) -> Double? { v.flatMap { $0.isFinite ? $0 : nil } }
         return (finite(speed), finite(t.powerWatts), finite(t.packVoltageVolts), finite(t.lineCurrentAmps))
     }
+    public func controllerTemperatures(now: Date = Date()) -> (controllerTempC: Int?, motorTempC: Int?) {
+        guard controller.controllerState.isConnected else { return (nil, nil) }
+        let t = controller.controllerTelemetry
+        guard let observed = t.lastUpdatedAt, (0...3).contains(now.timeIntervalSince(observed)) else {
+            return (nil, nil)
+        }
+        return (t.controllerTempC, t.motorTempC)
+    }
     public func nativeBatteryReadings(now: Date = Date()) -> (observedAt: Date, soc: Int?, voltage: Double?, current: Double?, power: Double?)? {
         guard controller.bmsState.isConnected else { return nil }
         let t = controller.bmsTelemetry
