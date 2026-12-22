@@ -138,7 +138,9 @@ enum ChargerProtocol {
     /// 1~4 级：8 字节密码（如 "234A0108"）；5 级 / 9 级：12 字节（"236A010C" / "2376010C"）。
     static func authFrame(level: Int, password: String,
                           address: UInt8 = ChargerCommandConfig.defaultAddress) -> Data {
-        let bytes = Array(password.utf8.prefix(level >= 5 ? 12 : 8))
+        let targetLen = level >= 5 ? 12 : 8
+        let raw = authCodeBytes(from: password) ?? Array(password.utf8.prefix(targetLen))
+        let bytes = raw.count >= targetLen ? Array(raw.prefix(targetLen)) : raw + Array(repeating: 0, count: targetLen - raw.count)
         let register: UInt16
         switch level {
         case 1: register = 0x014A   // 线上 reg 字节 4A 01
@@ -151,6 +153,30 @@ enum ChargerProtocol {
         }
         return frame(funcCode: ChargerCommandConfig.authFunc, register: register,
                      data: bytes, address: address)
+    }
+
+    /// 官方授权码格式：点分十进制 12 字节（服务端 randomAuth9 返回 "n.n.n..."，官方按 "." 拆成 Uint8Array(12)）。
+    /// 兼容 24 位 hex；普通 ASCII 密码返回 nil，调用方回落 utf8。
+    static func authCodeBytes(from text: String) -> [UInt8]? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.contains(".") {
+            let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false)
+            let bytes = parts.compactMap { UInt8($0) }
+            guard parts.count == 12, bytes.count == 12 else { return nil }
+            return bytes
+        }
+        if trimmed.count == 24 {
+            var bytes: [UInt8] = []
+            var index = trimmed.startIndex
+            while index < trimmed.endIndex {
+                let next = trimmed.index(index, offsetBy: 2)
+                guard let byte = UInt8(trimmed[index..<next], radix: 16) else { return nil }
+                bytes.append(byte)
+                index = next
+            }
+            return bytes
+        }
+        return nil
     }
 
     /// 控制帧（func 51）。template 是协议表的 8 位 hex（func + regLE2 + len2），
