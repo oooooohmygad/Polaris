@@ -162,6 +162,9 @@ enum PolarisChargeLiveActivityController {
                     Task { await activity.update(content) }
                 }
             } else {
+                // iOS 禁止在非前台状态下新建 Live Activity（冷启动尚未进入 active 时会报 Target is not foreground）；
+                // 直接跳过本次创建，等 0.3s 后进入前台再启动即可，避免产生无害报错日志。
+                guard !isBackground else { return }
                 lastPushKey = pushKey
                 lastPushAt = Date()
                 lastObservationMarker = observationMarker

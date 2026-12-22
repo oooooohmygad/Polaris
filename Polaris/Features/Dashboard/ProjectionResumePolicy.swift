@@ -243,8 +243,9 @@ enum ProjectionResumePolicy {
         deadStreak >= islandDeadStreakThreshold
     }
 
-    /// 车辆从关机(0)切换回开机(1)沿时，若用户已点击开始投屏且手机在车机网段内，
-    /// 触发「后台无感关闭再开启」的干净重连（防抖 6 秒，避免状态抖动连续打断）。
+    /// 车辆从关机(0)切换回开机(1)沿时，若用户已点击开始投屏、本轮投屏期间确实先观测过关机(0)
+    /// 且手机在车机网段内，触发「后台无感关闭再开启」的干净重连（防抖 6 秒，避免状态抖动连续打断）。
+    /// - Parameter sawPowerOffDuringSession: 若为 false，说明该 `0 → 1` 沿是开投前遗留的旧 `0` 滞后补更新，必须忽略以防开投后闪断。
     static func shouldTriggerSilentRestartOnPowerOnEdge(
         previousEpoch: UInt64,
         currentEpoch: UInt64,
@@ -252,9 +253,10 @@ enum ProjectionResumePolicy {
         onDashboardSubnet: Bool,
         lastRestartAtUptime: TimeInterval,
         nowUptime: TimeInterval,
+        sawPowerOffDuringSession: Bool = true,
         minIntervalSec: TimeInterval = powerOnRestartDebounceSec
     ) -> Bool {
-        guard isProjectionWanted, onDashboardSubnet, currentEpoch > previousEpoch else {
+        guard isProjectionWanted, onDashboardSubnet, sawPowerOffDuringSession, currentEpoch > previousEpoch else {
             return false
         }
         if lastRestartAtUptime > 0, nowUptime - lastRestartAtUptime < minIntervalSec {
