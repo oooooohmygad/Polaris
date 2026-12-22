@@ -109,7 +109,7 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
             bmsSummary = ble.isConnected(.bms) ? "已连接(\(bmsStore.brand.title))等待帧" : "未连接"
         }
 
-        let audioSummary = "CarPlay保活=\(CPKeepAlive.shared.isRunning ? "开" : "关") | 充电保活=\(PolarisChargeBackgroundKeepAlive.isAudioKeepAlivePlaying ? "开" : "关") | 骑行定位保活=\(RideLearningKeepAlive.shared.isRunning ? "开" : "关")"
+        let audioSummary = "CarPlay保活=\(CPKeepAlive.shared.isRunning ? "开" : "关") | 充电定位保活=\(PolarisChargeBackgroundKeepAlive.isLocationKeepAliveRunning ? "开" : "关") | 充电音频兜底=\(PolarisChargeBackgroundKeepAlive.isAudioKeepAlivePlaying ? "开" : "关") | 骑行定位保活=\(RideLearningKeepAlive.shared.isRunning ? "开" : "关")"
         let gateOwner = ProjectionSessionGate.shared.owner?.rawValue ?? "空闲"
         let intentSummary: String
         if let intent = ProjectionResumePolicy.loadIntent() {
