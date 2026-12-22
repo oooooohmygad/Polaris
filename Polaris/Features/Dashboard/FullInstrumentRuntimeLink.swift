@@ -29,6 +29,7 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
                 }
             },
             vehiclePowerState: { VehiclePowerMonitor.shared.freshState().rawValue },
+            vehiclePowerEpoch: { VehiclePowerMonitor.shared.powerSnapshot().powerOnEpoch },
             refreshVehiclePowerState: { VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.5) },
             probeDashboardPort: { [weak self] host, port in
                 let res = await ProjectionResumePolicy.probeTCPPortDetailed(host: host, port: port, timeoutSec: 1.5)

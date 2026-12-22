@@ -165,8 +165,8 @@ final class AppModel: ObservableObject {
             vehicles = Vehicle.list(from: response)
             if selectedVin == nil { selectedVin = vehicles.first?.vinNo }
             if let current = selectedVehicle {
-                VehiclePowerMonitor.shared.sync(vin: current.vinNo, isLocked: current.isLocked)
-                PolarisDiagnosticLog.log("CLOUD", "车辆列表加载成功：\(vehicles.count) 台，当前=\(current.name) 锁车=\(current.isLocked) 电量=\(current.soc)%")
+                VehiclePowerMonitor.shared.setCurrentVin(current.vinNo)
+                PolarisDiagnosticLog.log("CLOUD", "车辆列表加载成功：\(vehicles.count) 台，当前=\(current.name) 电量=\(current.soc)%")
             }
             if (client.userId ?? "").isEmpty, let id = Self.userId(from: response["data"]) {
                 client.userId = id
@@ -307,7 +307,7 @@ final class AppModel: ObservableObject {
             vehicles = Vehicle.list(from: response)
             if selectedVin == nil { selectedVin = vehicles.first?.vinNo }
             if let current = selectedVehicle {
-                VehiclePowerMonitor.shared.sync(vin: current.vinNo, isLocked: current.isLocked)
+                VehiclePowerMonitor.shared.setCurrentVin(current.vinNo)
             }
             if (client.userId ?? "").isEmpty, let id = Self.userId(from: response["data"]) {
                 client.userId = id
@@ -329,7 +329,7 @@ final class AppModel: ObservableObject {
         await loadVehicles()
         if let vin = selectedVehicle?.vinNo {
             if let current = selectedVehicle {
-                VehiclePowerMonitor.shared.sync(vin: current.vinNo, isLocked: current.isLocked)
+                VehiclePowerMonitor.shared.setCurrentVin(current.vinNo)
             }
             async let battery: Void = loadBattery(vin: vin)
             async let detail: Void = loadDetail(vin: vin)

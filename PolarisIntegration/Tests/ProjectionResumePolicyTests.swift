@@ -13,6 +13,7 @@ struct ProjectionResumePolicyTests {
         testSubnetPrefixParsing()
         testResolveDashboardIP()
         testAutoStartSubnetAndArmingGates()
+        testPowerOnEdgeAndWaitTimeout()
         testCastIslandDeadStreak()
         await testPOSIXPortProbeDetailed()
         print("POLARIS 3-scenario projection resume policy contracts passed")
@@ -38,6 +39,42 @@ struct ProjectionResumePolicyTests {
         precondition(ProjectionResumePolicy.effectiveReconnectCooldownSec(sawPortDown: true, attempt: 0) == 0.0)
         precondition(ProjectionResumePolicy.effectiveReconnectCooldownSec(sawPortDown: false, attempt: 0) == ProjectionResumePolicy.oldSessionCooldownSec)
         precondition(ProjectionResumePolicy.effectiveReconnectCooldownSec(sawPortDown: true, attempt: 1) == 6.0)
+    }
+
+    private static func testPowerOnEdgeAndWaitTimeout() {
+        // 开机沿(0->1)触发后台无感重连：必须同时满足 想要投屏 + 在车机网段 + epoch 递增 + 过防抖间隔
+        precondition(ProjectionResumePolicy.shouldTriggerSilentRestartOnPowerOnEdge(
+            previousEpoch: 0, currentEpoch: 1, isProjectionWanted: true, onDashboardSubnet: true,
+            lastRestartAtUptime: 0, nowUptime: 100))
+        // 未点击开始投屏：绝不触发
+        precondition(!ProjectionResumePolicy.shouldTriggerSilentRestartOnPowerOnEdge(
+            previousEpoch: 0, currentEpoch: 1, isProjectionWanted: false, onDashboardSubnet: true,
+            lastRestartAtUptime: 0, nowUptime: 100))
+        // 不在车机网段：不触发
+        precondition(!ProjectionResumePolicy.shouldTriggerSilentRestartOnPowerOnEdge(
+            previousEpoch: 0, currentEpoch: 1, isProjectionWanted: true, onDashboardSubnet: false,
+            lastRestartAtUptime: 0, nowUptime: 100))
+        // epoch 未递增：不触发
+        precondition(!ProjectionResumePolicy.shouldTriggerSilentRestartOnPowerOnEdge(
+            previousEpoch: 2, currentEpoch: 2, isProjectionWanted: true, onDashboardSubnet: true,
+            lastRestartAtUptime: 0, nowUptime: 100))
+        // 防抖 6 秒内：不连续打断
+        precondition(!ProjectionResumePolicy.shouldTriggerSilentRestartOnPowerOnEdge(
+            previousEpoch: 1, currentEpoch: 2, isProjectionWanted: true, onDashboardSubnet: true,
+            lastRestartAtUptime: 100, nowUptime: 105.9))
+        precondition(ProjectionResumePolicy.shouldTriggerSilentRestartOnPowerOnEdge(
+            previousEpoch: 1, currentEpoch: 2, isProjectionWanted: true, onDashboardSubnet: true,
+            lastRestartAtUptime: 100, nowUptime: 106.0))
+
+        // 10 分钟等待必要条件上限：条件健康清零，缺失时锚定起点并在满 600 秒时超时关闭投屏
+        precondition(ProjectionResumePolicy.waitConditionsTimeoutSec == 600.0)
+        precondition(ProjectionResumePolicy.awayKeepAliveWithIntentSec == 600.0)
+        precondition(ProjectionResumePolicy.nextWaitStartedAt(currentWaitStartedAt: 50, conditionsHealthy: true, nowUptime: 60) == nil)
+        precondition(ProjectionResumePolicy.nextWaitStartedAt(currentWaitStartedAt: nil, conditionsHealthy: false, nowUptime: 60) == 60)
+        precondition(ProjectionResumePolicy.nextWaitStartedAt(currentWaitStartedAt: 60, conditionsHealthy: false, nowUptime: 120) == 60)
+        precondition(!ProjectionResumePolicy.shouldTimeoutWaitingConditions(waitStartedAtUptime: nil, nowUptime: 9999))
+        precondition(!ProjectionResumePolicy.shouldTimeoutWaitingConditions(waitStartedAtUptime: 100, nowUptime: 699.9))
+        precondition(ProjectionResumePolicy.shouldTimeoutWaitingConditions(waitStartedAtUptime: 100, nowUptime: 700.0))
     }
 
     private static func testCastIslandDeadStreak() {

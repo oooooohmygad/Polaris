@@ -9,6 +9,8 @@ public struct PolarisProjectionHooks {
     public let acquire: () -> (() -> Void)?
     /// -1 = 未知（地库无网/未登录），0 = 车辆已关机（已锁车），1 = 车辆已开机（已解锁）
     public let vehiclePowerState: () -> Int
+    /// 单调递增的「关机(0) → 开机(1)」沿计数器：仅在权威详情接口确认真正重新开机时递增，供投屏后台无感重启
+    public let vehiclePowerEpoch: () -> UInt64
     public let refreshVehiclePowerState: () -> Void
     /// 纯 TCP 端口探活（例如 10930）：不发送协议握手包，仅判断仪表投屏服务是否已监听
     public let probeDashboardPort: (String, UInt16) async -> Bool
@@ -23,6 +25,7 @@ public struct PolarisProjectionHooks {
     public init(
         acquire: @escaping () -> (() -> Void)?,
         vehiclePowerState: @escaping () -> Int = { -1 },
+        vehiclePowerEpoch: @escaping () -> UInt64 = { 0 },
         refreshVehiclePowerState: @escaping () -> Void = {},
         probeDashboardPort: @escaping (String, UInt16) async -> Bool = { _, _ in true },
         saveNativeResumeIntent: @escaping (String, String) -> Void = { _, _ in },
@@ -33,6 +36,7 @@ public struct PolarisProjectionHooks {
     ) {
         self.acquire = acquire
         self.vehiclePowerState = vehiclePowerState
+        self.vehiclePowerEpoch = vehiclePowerEpoch
         self.refreshVehiclePowerState = refreshVehiclePowerState
         self.probeDashboardPort = probeDashboardPort
         self.saveNativeResumeIntent = saveNativeResumeIntent

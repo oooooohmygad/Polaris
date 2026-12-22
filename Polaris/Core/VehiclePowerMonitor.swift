@@ -20,11 +20,30 @@ final class VehiclePowerMonitor {
         private let lock = NSLock()
         private var state: VehiclePowerState = .unknown
         private var updatedAtUptime: TimeInterval = 0
+        private var powerOnEpoch: UInt64 = 0
+        private var lastPowerOnUptime: TimeInterval = 0
 
-        func write(_ value: VehiclePowerState, at uptime: TimeInterval) {
+        func write(_ value: VehiclePowerState, at uptime: TimeInterval) -> (previous: VehiclePowerState, transitionedToOn: Bool, epoch: UInt64) {
             lock.lock()
+            let previous = state
+            let transitionedToOn = (previous == .poweredOff && value == .poweredOn)
             state = value
             updatedAtUptime = uptime
+            if transitionedToOn {
+                powerOnEpoch &+= 1
+                lastPowerOnUptime = uptime
+            }
+            let epoch = powerOnEpoch
+            lock.unlock()
+            return (previous, transitionedToOn, epoch)
+        }
+
+        func reset() {
+            lock.lock()
+            state = .unknown
+            updatedAtUptime = 0
+            powerOnEpoch = 0
+            lastPowerOnUptime = 0
             lock.unlock()
         }
 
@@ -38,6 +57,17 @@ final class VehiclePowerMonitor {
             }
             return current
         }
+
+        func snapshot(maxAge: TimeInterval) -> (state: VehiclePowerState, powerOnEpoch: UInt64, lastPowerOnUptime: TimeInterval) {
+            lock.lock()
+            let current = state
+            let ts = updatedAtUptime
+            let epoch = powerOnEpoch
+            let onAt = lastPowerOnUptime
+            lock.unlock()
+            let fresh: VehiclePowerState = (ts > 0 && ProcessInfo.processInfo.systemUptime - ts <= maxAge) ? current : .unknown
+            return (fresh, epoch, onAt)
+        }
     }
 
     private let box = LockedPowerState()
@@ -47,15 +77,28 @@ final class VehiclePowerMonitor {
 
     private init() {}
 
-    /// 由 AppModel 在车辆列表、详情、锁车/开机指令完成时同步最新状态。
+    /// 仅绑定当前选中的 VIN（如来自不含 lockStatus 的 vehicle/list 概要接口），
+    /// 不覆盖权威开关机状态，防止把缺失字段误判成「关机(0) → 开机(1)」伪跳变。
+    func setCurrentVin(_ vin: String) {
+        guard !vin.isEmpty else { return }
+        if currentVin != vin {
+            currentVin = vin
+            box.reset()
+        }
+    }
+
+    /// 由权威数据源（vehicleHomePage 详情 / 显式控车锁车指令）同步最新开关机状态。
     func sync(vin: String, isLocked: Bool) {
         guard !vin.isEmpty else { return }
-        let prev = box.read(maxAge: 3600)
+        if currentVin != vin {
+            currentVin = vin
+            box.reset()
+        }
         let next: VehiclePowerState = isLocked ? .poweredOff : .poweredOn
-        currentVin = vin
-        box.write(next, at: ProcessInfo.processInfo.systemUptime)
-        if prev != next {
-            PolarisDiagnosticLog.log("POWER", "车辆开关机状态变更：\(Self.label(prev)) → \(Self.label(next)) (VIN=\(vin))")
+        let result = box.write(next, at: ProcessInfo.processInfo.systemUptime)
+        if result.previous != next {
+            let edgeTag = result.transitionedToOn ? " [开机沿 #\(result.epoch)]" : ""
+            PolarisDiagnosticLog.log("POWER", "车辆开关机状态变更：\(Self.label(result.previous)) → \(Self.label(next))\(edgeTag) (VIN=\(vin))")
         }
     }
 
@@ -71,13 +114,18 @@ final class VehiclePowerMonitor {
         inFlightTask?.cancel()
         inFlightTask = nil
         currentVin = ""
-        box.write(.unknown, at: 0)
+        box.reset()
         lastFetchAttemptUptime = 0
     }
 
     /// 读取最近 `maxAge` 秒内确认过的车辆开关机状态；超期（如地库断网很久）返回 `.unknown` 以免误锁死。
     nonisolated func freshState(maxAge: TimeInterval = 20) -> VehiclePowerState {
         box.read(maxAge: maxAge)
+    }
+
+    /// 读取车辆开关机状态与单调递增的「关机(0) → 开机(1)」沿计数器（供投屏状态机无感后台重连）。
+    nonisolated func powerSnapshot(maxAge: TimeInterval = 20) -> (state: VehiclePowerState, powerOnEpoch: UInt64, lastPowerOnUptime: TimeInterval) {
+        box.snapshot(maxAge: maxAge)
     }
 
     /// 非阻塞触发一次节流刷新（用于同步轮询回调里顺带更新车辆开机态）。
