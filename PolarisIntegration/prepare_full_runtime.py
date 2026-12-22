@@ -330,6 +330,8 @@ def adapt_controller(text):
     private var polarisSilentDraining = false
     private var polarisWaitStartedAtUptime: TimeInterval? = nil
     private var polarisLastObservedPowerEpoch: UInt64 = 0
+    private var polarisSawPowerOnInSession = false
+    private var polarisSawPowerOffDuringSession = false
     private var polarisLastPowerEdgeRestartAt: TimeInterval = 0
 """)
     text = replace_once(text, "    deinit {\n        wifiMonitor.cancel()\n        wifiPollTimer?.invalidate()",
@@ -567,6 +569,8 @@ def adapt_controller(text):
         polarisLastStreamLocalIP = ""
         polarisResumeAfterReconnect = !polarisLastStreamSubnet.isEmpty
         polarisSilentWaiting = true
+        polarisSawPowerOnInSession = false
+        polarisSawPowerOffDuringSession = false
         polarisDropAtUptime = now
         polarisReconnectReadyAt = now + cooldown
         polarisPortOnlineSinceUptime = nil
@@ -634,6 +638,8 @@ def adapt_controller(text):
         polarisPoweredOffSinceUptime = nil
         polarisDisconnectedSinceUptime = nil
         polarisLastObservedPowerEpoch = hostProjection.vehiclePowerEpoch()
+        polarisSawPowerOnInSession = (hostProjection.vehiclePowerState() == 1)
+        polarisSawPowerOffDuringSession = false
         if !effectiveStartIP.isEmpty { polarisLastStreamTargetIP = effectiveStartIP }
         pipeline.resetFrameGate()
         pipeline.update(streaming: true, targetIP: streamTargetIP)
@@ -904,15 +910,18 @@ def adapt_controller(text):
         var stalled = false
         var poweredOffWhileStalled = false
         // 监测权威车辆「关机(0) → 开机(1)」沿：即使车机快关快开导致 TCP 半开仍持续计数出帧，
-        // 只要仍在投屏且手机在车机网段内，立即在后台无感执行「关闭再开启」干净重建连接！
+        // 仅当本轮投屏开始后确实先观测过 `已锁车关机(0)`，才在开机沿触发后台无感重连；
+        // 忽略开投前遗留的旧 `0` 滞后补更新（避免刚点投屏显示 0.5s 后又被自己闪断一次）。
         hostProjection.refreshVehiclePowerState()
         let livePowerState = hostProjection.vehiclePowerState()
         let livePowerEpoch = hostProjection.vehiclePowerEpoch()
         if livePowerEpoch > polarisLastObservedPowerEpoch {
             let prevEpoch = polarisLastObservedPowerEpoch
+            let sawOff = polarisSawPowerOffDuringSession
             polarisLastObservedPowerEpoch = livePowerEpoch
+            polarisSawPowerOffDuringSession = false
             let onSubnet = !ipDroppedOrChanged && !polarisSubnetPrefix(wifiIP).isEmpty
-            if polarisUserWantsProjection, onSubnet,
+            if polarisUserWantsProjection, onSubnet, sawOff,
                (polarisLastPowerEdgeRestartAt == 0 || now - polarisLastPowerEdgeRestartAt >= Self.polarisPowerEdgeDebounceSec) {
                 polarisLastPowerEdgeRestartAt = now
                 polarisEnterSilentWait(
@@ -923,7 +932,14 @@ def adapt_controller(text):
                     sawPortDown: true
                 )
                 return
+            } else if polarisUserWantsProjection && !sawOff {
+                appendLog("忽略开投前遗留云端状态补更新 #\\(prevEpoch)→#\\(livePowerEpoch)（本轮投屏未曾观测到关机态），保持当前投屏不中断", category: "NINEBOT")
             }
+        }
+        if livePowerState == 1 {
+            polarisSawPowerOnInSession = true
+        } else if livePowerState == 0 && polarisSawPowerOnInSession {
+            polarisSawPowerOffDuringSession = true
         }
         let vehicleMoving = polarisVehicleIsMoving
         polarisPoweredOffSinceUptime = nil
@@ -1108,6 +1124,8 @@ def adapt_controller(text):
         polarisSilentWaiting = false
         polarisWaitStartedAtUptime = nil
         polarisLastObservedPowerEpoch = hostProjection.vehiclePowerEpoch()
+        polarisSawPowerOnInSession = (hostProjection.vehiclePowerState() == 1)
+        polarisSawPowerOffDuringSession = false
 """)
     text = replace_once(text, "        userManuallyStoppedForWiFiKey = nil\n        stoppedByDashboardExitForWiFiKey = nil\n        confirmedPowerOffSinceDashboardExit = false", """        guard let release = hostProjection.acquire() else {
             appendLog("其他投屏会话尚未释放，请先停止 CarPlay 或诊断连接", category: "NINEBOT")
@@ -1156,6 +1174,8 @@ def adapt_controller(text):
             polarisExitVerifyTask = nil
             polarisUserWantsProjection = false
             polarisSilentWaiting = false
+            polarisSawPowerOnInSession = false
+            polarisSawPowerOffDuringSession = false
             polarisWaitStartedAtUptime = nil
             polarisResumeAfterReconnect = false
             polarisAutoResumeAttempts = 0

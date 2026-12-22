@@ -326,6 +326,8 @@ final class CPMirrorController: ObservableObject {
     private var waitConditionsStartedAtUptime: TimeInterval?
     /// 已观测到的车辆「关机(0) → 开机(1)」沿计数器（用于开机沿触发后台无感重连）
     private var lastObservedPowerOnEpoch: UInt64 = VehiclePowerMonitor.shared.powerSnapshot().powerOnEpoch
+    private var sawPowerOnInSession = false
+    private var sawPowerOffDuringSession = false
     private var lastPowerEdgeRestartAtUptime: TimeInterval = 0
 
     /// 从持久化续投意图恢复待续投状态（场景 2：App 挂起/被杀重开后在 4 小时有效期内自动续投）。
@@ -602,6 +604,8 @@ final class CPMirrorController: ObservableObject {
         self.initiatedByAutoResume = isAutoResume
         self.keepAliveHeldForAutoResume = false
         self.lastObservedPowerOnEpoch = VehiclePowerMonitor.shared.powerSnapshot().powerOnEpoch
+        self.sawPowerOnInSession = (VehiclePowerMonitor.shared.freshState() == .poweredOn)
+        self.sawPowerOffDuringSession = false
         if !isAutoResume {
             self.isSilentReconnecting = false
             self.waitConditionsStartedAtUptime = nil
@@ -890,6 +894,8 @@ final class CPMirrorController: ObservableObject {
         if !failed {
             shouldAutoResumeAfterReconnect = false
             isSilentReconnecting = false
+            sawPowerOnInSession = false
+            sawPowerOffDuringSession = false
             waitConditionsStartedAtUptime = nil
             initiatedByAutoResume = false
             ProjectionResumePolicy.clearIntent(onlyIfMode: .carPlay)
@@ -1145,14 +1151,17 @@ final class CPMirrorController: ObservableObject {
             let clock = dashboardFrameSilence(now: now)
             if powerSnap.powerOnEpoch > lastObservedPowerOnEpoch {
                 let prevEpoch = lastObservedPowerOnEpoch
+                let sawOff = sawPowerOffDuringSession
                 lastObservedPowerOnEpoch = powerSnap.powerOnEpoch
+                sawPowerOffDuringSession = false
                 if ProjectionResumePolicy.shouldTriggerSilentRestartOnPowerOnEdge(
                     previousEpoch: prevEpoch,
                     currentEpoch: powerSnap.powerOnEpoch,
                     isProjectionWanted: true,
                     onDashboardSubnet: dashboardNetworkAlive(),
                     lastRestartAtUptime: lastPowerEdgeRestartAtUptime,
-                    nowUptime: now
+                    nowUptime: now,
+                    sawPowerOffDuringSession: sawOff
                 ) {
                     lastPowerEdgeRestartAtUptime = now
                     appendLog("检测到车辆开机沿 #\(powerSnap.powerOnEpoch)，在后台无感执行投屏重连（前台保持投屏态）")
@@ -1167,7 +1176,14 @@ final class CPMirrorController: ObservableObject {
                         keepAliveForAutoResume: true
                     )
                     return
+                } else if !sawOff {
+                    appendLog("忽略开投前遗留云端状态补更新 #\(prevEpoch)→#\(powerSnap.powerOnEpoch)（本轮投屏未曾观测到关机态），保持当前投屏不中断")
                 }
+            }
+            if powerSnap.state == .poweredOn {
+                sawPowerOnInSession = true
+            } else if powerSnap.state == .poweredOff && sawPowerOnInSession {
+                sawPowerOffDuringSession = true
             }
             if powerSnap.state == .poweredOff, clock.sentAny {
                 if poweredOffSinceUptime == nil { poweredOffSinceUptime = now }

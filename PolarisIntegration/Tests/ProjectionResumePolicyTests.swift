@@ -42,10 +42,14 @@ struct ProjectionResumePolicyTests {
     }
 
     private static func testPowerOnEdgeAndWaitTimeout() {
-        // 开机沿(0->1)触发后台无感重连：必须同时满足 想要投屏 + 在车机网段 + epoch 递增 + 过防抖间隔
+        // 开机沿(0->1)触发后台无感重连：必须同时满足 想要投屏 + 在车机网段 + 本轮投屏确实见过关机(0) + epoch 递增 + 过防抖间隔
         precondition(ProjectionResumePolicy.shouldTriggerSilentRestartOnPowerOnEdge(
             previousEpoch: 0, currentEpoch: 1, isProjectionWanted: true, onDashboardSubnet: true,
-            lastRestartAtUptime: 0, nowUptime: 100))
+            lastRestartAtUptime: 0, nowUptime: 100, sawPowerOffDuringSession: true))
+        // 刚点投屏后云端旧 0 滞后补更新为 1（本轮投屏从未见过关机 0）：必须忽略，零闪断
+        precondition(!ProjectionResumePolicy.shouldTriggerSilentRestartOnPowerOnEdge(
+            previousEpoch: 0, currentEpoch: 1, isProjectionWanted: true, onDashboardSubnet: true,
+            lastRestartAtUptime: 0, nowUptime: 100, sawPowerOffDuringSession: false))
         // 未点击开始投屏：绝不触发
         precondition(!ProjectionResumePolicy.shouldTriggerSilentRestartOnPowerOnEdge(
             previousEpoch: 0, currentEpoch: 1, isProjectionWanted: false, onDashboardSubnet: true,
