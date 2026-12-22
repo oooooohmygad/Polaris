@@ -9,6 +9,8 @@ enum DeviceKind: String, CaseIterable, Identifiable {
     case shilanLight
     /// 蚂蚁充电机（新协议引擎帧，历史数据 FUNC=86）
     case charger
+    /// 本富充电器（BF_Charger_ 广播前缀，ESP32 全协议：FF11 实时 / FF22 配置 / FF14 高级 / FF29 开关机）
+    case chargerBenfu
     /// 点睛仪表（VTB_EF_ 广播前缀，AB/BA 寄存器协议）
     case dianjingMeter
     /// 速牛灯具（5A A5 TLV 帧，按广播名分 5 种传输通道）
@@ -21,11 +23,17 @@ enum DeviceKind: String, CaseIterable, Identifiable {
     case meterBlueBabe
     /// 达锂计量模块（dlkjmk 广播，5A A5 + AES，需服务器换密钥）
     case meterDL
+    /// 陆行计量模块（EM2APP / EM02 广播，标准 Modbus FC03 直读）
+    case meterLuXing
+    /// 速牛计量模块（SUNIU-Q 广播，FA 50 Modbus 变体协议）
+    case meterSuniu
     /// 水冷系统（如潘驴科技水冷：常驻蓝牙连接、全服务/特征发现与原始日志导出）
     case waterCooler
 
     /// 计量模块：与保护板互斥（同一时间只允许一方在线）
-    static let meterKinds: Set<DeviceKind> = [.meterZX, .meterBlueBabe, .meterDL]
+    static let meterKinds: Set<DeviceKind> = [.meterZX, .meterBlueBabe, .meterDL, .meterLuXing, .meterSuniu]
+    /// 充电器组：蚂蚁/多品牌只读 + 本富 ESP32 全协议
+    static let chargerKinds: Set<DeviceKind> = [.charger, .chargerBenfu]
 
     var id: String { rawValue }
 
@@ -34,12 +42,15 @@ enum DeviceKind: String, CaseIterable, Identifiable {
         case .bms: return "BMS"
         case .shilanLight: return "LED大灯"
         case .charger: return "充电器"
+        case .chargerBenfu: return "本富充电"
         case .dianjingMeter: return "点睛仪表"
         case .lamp: return "日行灯"
         case .dashcam: return "记录仪"
         case .meterZX: return "zx计量"
         case .meterBlueBabe: return "蓝宝计量"
         case .meterDL: return "达锂计量"
+        case .meterLuXing: return "陆行计量"
+        case .meterSuniu: return "速牛计量"
         case .waterCooler: return "水冷"
         }
     }
@@ -49,12 +60,15 @@ enum DeviceKind: String, CaseIterable, Identifiable {
         case .bms: return "BMS"
         case .shilanLight: return "LED大灯"
         case .charger: return "充电器"
+        case .chargerBenfu: return "本富充电"
         case .dianjingMeter: return "点睛仪表"
         case .lamp: return "日行灯"
         case .dashcam: return "记录仪"
         case .meterZX: return "zx计量"
         case .meterBlueBabe: return "蓝宝计量"
         case .meterDL: return "达锂计量"
+        case .meterLuXing: return "陆行计量"
+        case .meterSuniu: return "速牛计量"
         case .waterCooler: return "水冷"
         }
     }
@@ -64,12 +78,15 @@ enum DeviceKind: String, CaseIterable, Identifiable {
         case .bms: return "蚂蚁 / 彦阳 / 极空 / 嘉佰达 / 达锂 / 黄金锂电"
         case .shilanLight: return "石栏协议"
         case .charger: return "蚂蚁、富格等多品牌充电机"
+        case .chargerBenfu: return "本富 ESP32 充电器"
         case .dianjingMeter: return "点睛仪表"
         case .lamp: return "日行灯"
         case .dashcam: return "WiFi 直连"
         case .meterZX: return "XDWL 电量显示"
         case .meterBlueBabe: return "BlueBabe 电量计"
         case .meterDL: return "达锂电量计"
+        case .meterLuXing: return "EM2APP / EM02 电量计"
+        case .meterSuniu: return "SUNIU-Q 电量计"
         case .waterCooler: return "潘驴水冷 · 温度/输出/转速与四模式切换"
         }
     }
@@ -84,10 +101,10 @@ enum DeviceKind: String, CaseIterable, Identifiable {
     var icon: String { PolarisDeviceIconCatalog.symbol(for: self) }
 
     /// 设备页主推：保护板 + 石栏 + 充电机 + 仪表 + 灯具 + 记录仪 + 水冷 + 计量模块
-    static let primaryKinds: [DeviceKind] = [.bms, .shilanLight, .charger, .dianjingMeter, .lamp, .dashcam, .waterCooler, .meterZX, .meterBlueBabe, .meterDL]
+    static let primaryKinds: [DeviceKind] = [.bms, .shilanLight, .charger, .chargerBenfu, .dianjingMeter, .lamp, .dashcam, .waterCooler, .meterZX, .meterBlueBabe, .meterDL, .meterLuXing, .meterSuniu]
 
     /// 蓝牙扫描筛选里出现的类型（记录仪走 WiFi 直连，不进蓝牙扫描）
-    static let scannableKinds: [DeviceKind] = [.bms, .shilanLight, .charger, .dianjingMeter, .lamp, .waterCooler, .meterZX, .meterBlueBabe, .meterDL]
+    static let scannableKinds: [DeviceKind] = [.bms, .shilanLight, .charger, .chargerBenfu, .dianjingMeter, .lamp, .waterCooler, .meterZX, .meterBlueBabe, .meterDL, .meterLuXing, .meterSuniu]
 
     /// 各设备类主题色（与设备卡 / 扫描列表共用 POLARIS 极光蓝体系配色）
     var accent: Color {
@@ -125,6 +142,12 @@ enum DeviceKind: String, CaseIterable, Identifiable {
         if DLMeterProtocol.isDLAdvertisement(manufacturerData) || upper.contains("DLKJMK") || trimmed.contains("达锂计量") {
             return .meterDL
         }
+        // 陆行计量模块：EM2APP / EM02（标准 Modbus FC03 直读）
+        if upper.contains("EM2APP") || upper.contains("EM02") { return .meterLuXing }
+        // 速牛计量模块：SUNIU-Q（FA 50 Modbus 变体协议）
+        if upper.contains("SUNIU-Q") || upper.hasPrefix("SUNIU_Q") { return .meterSuniu }
+        // 本富充电器：BF_Charger_（ESP32 全协议，须在多品牌只读充电机之前匹配）
+        if upper.hasPrefix("BF_CHARGER") || upper.contains("BF_CHARGER_") { return .chargerBenfu }
         // 蓝宝计量模块：BlueBabe 广播名
         if upper.contains("BLUEBABE") || trimmed.contains("蓝宝") { return .meterBlueBabe }
         // zx 计量模块：扫描白名单 ["XDWL", "Simple", "XL", "Simpler"]

@@ -8,11 +8,14 @@ struct PolarisDeviceConnectionLifecycle {
     let bmsStore: BMSStore
     let headlightStore: MotorStore
     let chargerStore: ChargerStore
+    let benfuChargerStore: BenfuChargerStore
     let dianjingStore: DianjingStore
     let lampStore: LampStore
     let blueBabeStore: BlueBabeMeterStore
     let zxStore: ZxMeterStore
     let dlStore: DLMeterStore
+    let luXingStore: LuXingMeterStore
+    let suniuStore: SuniuMeterStore
     let waterCoolerStore: WaterCoolerStore
     let dashcamStore: DashcamStore
 
@@ -56,6 +59,13 @@ struct PolarisDeviceConnectionLifecycle {
             chargerStore.deactivate()
         }
 
+        if kinds.contains(.chargerBenfu) {
+            benfuChargerStore.attach(ble)
+            benfuChargerStore.startPolling()
+        } else {
+            benfuChargerStore.deactivate()
+        }
+
         if kinds.contains(.dianjingMeter) {
             dianjingStore.attach(ble)
             dianjingStore.startPolling()
@@ -90,6 +100,20 @@ struct PolarisDeviceConnectionLifecycle {
             dlStore.deactivate()
         }
 
+        if kinds.contains(.meterLuXing) {
+            luXingStore.attach(ble)
+            luXingStore.startPolling()
+        } else {
+            luXingStore.deactivate()
+        }
+
+        if kinds.contains(.meterSuniu) {
+            suniuStore.attach(ble)
+            suniuStore.startPolling()
+        } else {
+            suniuStore.deactivate()
+        }
+
         if kinds.contains(.waterCooler) {
             waterCoolerStore.attach(ble)
         } else {
@@ -102,11 +126,14 @@ struct PolarisDeviceConnectionLifecycle {
         bmsStore.stopPolling()
         headlightStore.deactivate()
         chargerStore.deactivate()
+        benfuChargerStore.deactivate()
         dianjingStore.deactivate()
         lampStore.deactivate()
         blueBabeStore.stopPolling()
         zxStore.stopPolling()
         dlStore.stopPolling()
+        luXingStore.stopPolling()
+        suniuStore.stopPolling()
         waterCoolerStore.deactivate()
     }
 
@@ -117,11 +144,14 @@ struct PolarisDeviceConnectionLifecycle {
         bmsStore.clearCache()
         headlightStore.clearCache()
         chargerStore.clearCache()
+        benfuChargerStore.clearCache()
         dianjingStore.clearCache()
         lampStore.clearCache()
         blueBabeStore.clearCache()
         zxStore.clearCache()
         dlStore.clearCache()
+        luXingStore.clearCache()
+        suniuStore.clearCache()
         waterCoolerStore.clearCache()
         syncListPolling()
     }

@@ -25,12 +25,12 @@ enum PolarisDeviceStyle {
         switch kind {
         case .bms: return bmsTint
         case .shilanLight: return headlightTint
-        case .charger: return chargerTint
+        case .charger, .chargerBenfu: return chargerTint
         case .dianjingMeter: return dianjingTint
         case .lamp: return lampTint
         case .dashcam: return dashcamTint
         case .waterCooler: return waterCoolerTint
-        case .meterZX, .meterBlueBabe, .meterDL: return meterGroupTint
+        case .meterZX, .meterBlueBabe, .meterDL, .meterLuXing, .meterSuniu: return meterGroupTint
         }
     }
 }

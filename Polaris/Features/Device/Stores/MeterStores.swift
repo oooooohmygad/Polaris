@@ -7,6 +7,8 @@ struct MeterSnapshot: Identifiable {
         case blueBabe = "蓝宝计量"
         case zx = "zx计量"
         case dl = "达锂计量"
+        case luxing = "陆行计量"
+        case suniu = "速牛计量"
     }
 
     let id: String
@@ -21,8 +23,11 @@ struct MeterSnapshot: Identifiable {
     let remainMileage: Double?
     let statusText: String
     let updatedAt: Date
-    /// 单体压差（V），蓝宝表1 直读；zx 由保护板帧补
+    /// 单体压差（V），蓝宝表1 直读；zx 由保护板帧补；陆行实时块直读
     var voltageDiff: Double? = nil
+    /// 最高/最低单体电压（V），目前陆行直读
+    var highestCell: Double? = nil
+    var lowestCell: Double? = nil
 
     var isStale: Bool { Date().timeIntervalSince(updatedAt) > 8 }
 }

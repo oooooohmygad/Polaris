@@ -7,6 +7,8 @@ enum BatterySource: Hashable {
     case zxMeter
     case blueBabe
     case dlMeter
+    case luxingMeter
+    case suniuMeter
 
     var kind: DeviceKind {
         switch self {
@@ -14,6 +16,8 @@ enum BatterySource: Hashable {
         case .zxMeter: return .meterZX
         case .blueBabe: return .meterBlueBabe
         case .dlMeter: return .meterDL
+        case .luxingMeter: return .meterLuXing
+        case .suniuMeter: return .meterSuniu
         }
     }
 
@@ -82,6 +86,8 @@ extension BatteryPanelData {
         case .zxMeter: fillFromZX(&data)
         case .blueBabe: fillFromBlueBabe(&data)
         case .dlMeter: fillFromDL(&data)
+        case .luxingMeter: fillFromLuXing(&data)
+        case .suniuMeter: fillFromSuniu(&data)
         }
         return data
     }
@@ -251,6 +257,97 @@ extension BatteryPanelData {
             ("充电电流", format(store.params[0x16]?.number ?? nil, "%.1f A")),
             ("循环次数", format(store.params[0x0B]?.number ?? nil, "%.0f")),
         ]
+    }
+
+    @MainActor
+    private static func fillFromLuXing(_ data: inout BatteryPanelData) {
+        let store = LuXingMeterStore.shared
+        let snap = store.snapshot
+        data.soc = snap?.soc ?? 0
+        data.flowLabel = snap?.statusText ?? "--"
+        data.remainCapacity = snap?.remainCapacity ?? 0
+        data.typeLabel = "陆行电量计"
+        data.cellCount = snap?.cellCount ?? 0
+        data.totalVoltage = snap?.totalVoltage ?? 0
+        data.current = snap?.current ?? 0
+        data.power = Int((snap?.power ?? 0).rounded())
+        data.voltageDiff = snap?.voltageDiff ?? 0
+        data.highestCell = snap?.highestCell ?? 0
+        data.lowestCell = snap?.lowestCell ?? 0
+        if let temperature = snap?.temperature {
+            data.mosTemperature = Int(temperature.rounded())
+            data.hasMosTemperature = true
+            data.cellTemperatures = [Int(temperature.rounded())]
+        }
+        data.cycleCount = store.cycles ?? 0
+        data.chargeMOS = (snap?.current ?? 0) > 0.3
+        data.dischargeMOS = (snap?.current ?? 0) < -0.3
+        data.extras = [
+            ("协议", "陆行 EM2APP / EM02 · FC03 · CRC16"),
+            ("剩余容量口径", "计算值：SOC × 额定容量，非直接测量"),
+        ]
+        if let cycles = store.cycles { data.extras.append(("循环次数", "\(cycles)")) }
+        if let relay = store.relay {
+            data.extras.append(("中继绑定", relay.bound ? "已绑定" : "未绑定"))
+            data.extras.append(("中继连接", relay.connected ? "已连接" : "未连接"))
+            data.extras.append(("中继品牌", relay.vendor))
+            if !relay.name.isEmpty { data.extras.append(("中继名称", relay.name)) }
+            if !relay.mac.isEmpty { data.extras.append(("中继 MAC", relay.mac)) }
+        }
+    }
+
+    @MainActor
+    private static func fillFromSuniu(_ data: inout BatteryPanelData) {
+        let store = SuniuMeterStore.shared
+        guard let t1 = store.table1 else { return }
+        let t2 = store.table2
+        data.soc = t1.soc
+        data.flowLabel = t1.batteryStatus
+        data.remainCapacity = t1.remainCapacityAh
+        data.fullCapacity = t2?.batteryCapacityAh ?? 0
+        data.typeLabel = t2?.batteryType ?? "速牛电量计"
+        data.cellCount = t2?.batterySeriesCount ?? 0
+        data.totalVoltage = t1.totalVoltage
+        data.current = t1.totalCurrent
+        data.power = t1.realtimePower
+        data.highestCell = t1.highestCell
+        data.lowestCell = t1.lowestCell
+        data.voltageDiff = t1.voltageDiff
+        data.mosTemperature = t1.temperature
+        data.hasMosTemperature = true
+        data.cellTemperatures = [t1.temperature]
+        data.cycleCount = t2?.cycleCount ?? 0
+        data.chargeMOS = t1.isCharging
+        data.dischargeMOS = t1.isDischarging
+        data.extras = [
+            ("序列号", t2?.serialNumber.isEmpty == false ? t2!.serialNumber : "--"),
+            ("硬件版本", t2?.hardwareVersion.isEmpty == false ? t2!.hardwareVersion : "--"),
+            ("软件版本", t2?.softwareVersion.isEmpty == false ? t2!.softwareVersion : "--"),
+            ("MCU 版本", t1.mcuVersion.isEmpty ? "--" : t1.mcuVersion),
+            ("设备 MAC", t1.deviceMac.isEmpty ? "--" : t1.deviceMac),
+            ("电池类型", t2?.batteryType ?? "--"),
+            ("电池串数", (t2?.batterySeriesCount ?? 0) > 0 ? "\(t2!.batterySeriesCount) 串" : "--"),
+            ("电池容量", t2.flatMap { $0.batteryCapacityAh > 0 ? String(format: "%.1f Ah", $0.batteryCapacityAh) : nil } ?? "--"),
+            ("绑定保护板", boardTypeText(t1.boardType)),
+            ("绑定设备", t1.boundName.isEmpty ? (t1.boundMac.isEmpty ? "--" : t1.boundMac) : t1.boundName),
+            ("剩余续航", t1.remainMileage > 0 ? "\(t1.remainMileage) km" : "--"),
+            ("充电电量", String(format: "%.0f Wh", t1.chargeEnergy)),
+            ("放电电量", String(format: "%.0f Wh", t1.dischargeEnergy)),
+            ("回充能量", String(format: "%.0f Wh", t1.recoveredEnergy)),
+            ("百公里耗能", t2.flatMap { $0.consumptionPer100km > 0 ? String(format: "%.2f kWh", $0.consumptionPer100km) : nil } ?? "--"),
+            ("匹配码", store.matchCodeText),
+        ]
+    }
+
+    private static func boardTypeText(_ code: Int) -> String {
+        switch code {
+        case 1: return "蚂蚁保护板"
+        case 2: return "彦阳保护板"
+        case 3: return "极空保护板"
+        case 4: return "嘉佰达保护板"
+        case 5: return "达锂保护板"
+        default: return code > 0 ? "协议 \(code)" : "--"
+        }
     }
 
     private static func format(_ value: Double?, _ pattern: String) -> String {

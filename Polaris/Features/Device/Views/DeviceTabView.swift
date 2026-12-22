@@ -13,6 +13,7 @@ struct DeviceTabView: View {
     @ObservedObject private var bmsStore = BMSStore.shared
     @StateObject private var headlightStore = MotorStore()
     @StateObject private var chargerStore = ChargerStore()
+    @StateObject private var benfuChargerStore = BenfuChargerStore()
     @StateObject private var dianjingStore = DianjingStore()
     @StateObject private var lampStore = LampStore()
     @ObservedObject private var dashcamStore = DashcamStore.shared
@@ -20,6 +21,8 @@ struct DeviceTabView: View {
     @ObservedObject private var blueBabeStore = BlueBabeMeterStore.shared
     @ObservedObject private var zxStore = ZxMeterStore.shared
     @ObservedObject private var dlStore = DLMeterStore.shared
+    @ObservedObject private var luXingStore = LuXingMeterStore.shared
+    @ObservedObject private var suniuStore = SuniuMeterStore.shared
     @ObservedObject private var waterCoolerStore = WaterCoolerStore.shared
 
     @State private var showScan = false
@@ -235,11 +238,14 @@ struct DeviceTabView: View {
             bmsStore: bmsStore,
             headlightStore: headlightStore,
             chargerStore: chargerStore,
+            benfuChargerStore: benfuChargerStore,
             dianjingStore: dianjingStore,
             lampStore: lampStore,
             blueBabeStore: blueBabeStore,
             zxStore: zxStore,
             dlStore: dlStore,
+            luXingStore: luXingStore,
+            suniuStore: suniuStore,
             waterCoolerStore: waterCoolerStore,
             dashcamStore: dashcamStore
         )
@@ -261,7 +267,7 @@ struct DeviceTabView: View {
 
     /// 计量模块单条入口：zx / 蓝宝不分别列出，连接成功后按广播名自动识别并进对应详情
     private func meterGroupCard(now: Date = Date()) -> some View {
-        let meterKinds: [DeviceKind] = [.meterZX, .meterBlueBabe, .meterDL]
+        let meterKinds: [DeviceKind] = [.meterZX, .meterBlueBabe, .meterDL, .meterLuXing, .meterSuniu]
         let connectedKind = meterKinds.first { ble.isConnected($0) }
         let connectedDevice = connectedKind.flatMap { ble.connectedDevice(for: $0) }
         let remembered = meterKinds.compactMap { DeviceBLEManager.savedConnections()[$0]?.name }
@@ -275,7 +281,7 @@ struct DeviceTabView: View {
             if let native { return native.nativeBatteryName.isEmpty ? native.nativeBatteryProtocol : native.nativeBatteryName }
             #endif
             if let remembered { return "上次连接：\(remembered)" }
-            return "XDWL / BlueBabe / 达锂 · 连接后自动识别"
+            return "XDWL / BlueBabe / 达锂 / 陆行 / 速牛 · 连接后自动识别"
         }()
         return AppleCard(padding: 14, onTap: {
             if let connectedKind {
@@ -603,6 +609,30 @@ struct DeviceTabView: View {
                 summaryTile(value: snap?.totalVoltage.map { String(format: "%.1f", $0) } ?? "--", unit: "V", label: "电压", color: Theme.brand)
                 summaryTile(value: snap?.current.map { String(format: "%.1f", $0) } ?? "--", unit: "A", label: "电流", color: PolarisDeviceStyle.lampTint)
                 summaryTile(value: snap?.statusText ?? "--", unit: "", label: "状态", color: Theme.secondary)
+            })
+        case .chargerBenfu:
+            let rt = benfuChargerStore.realtime
+            return AnyView(HStack(spacing: 8) {
+                summaryTile(value: rt.map { String(format: "%.1f", $0.realtimeVoltage) } ?? "--", unit: "V", label: "输出电压", color: AppleProColors.charge)
+                summaryTile(value: rt.map { String(format: "%.1f", $0.realtimeCurrent) } ?? "--", unit: "A", label: "输出电流", color: Theme.brand)
+                summaryTile(value: rt.map { String(format: "%.0f", $0.realtimeVoltage * $0.realtimeCurrent) } ?? "--", unit: "W", label: "功率", color: AppleProColors.warning)
+                summaryTile(value: rt?.statusText ?? "本富", unit: "", label: "状态", color: rt != nil ? AppleProColors.charge : Theme.secondary)
+            })
+        case .meterLuXing:
+            let snap = luXingStore.snapshot
+            return AnyView(HStack(spacing: 8) {
+                summaryTile(value: snap?.soc.map { String(format: "%.0f", $0) } ?? "--", unit: "%", label: "电量", color: PolarisDeviceStyle.meterGroupTint)
+                summaryTile(value: snap?.totalVoltage.map { String(format: "%.1f", $0) } ?? "--", unit: "V", label: "电压", color: Theme.brand)
+                summaryTile(value: snap?.current.map { String(format: "%.1f", $0) } ?? "--", unit: "A", label: "电流", color: PolarisDeviceStyle.lampTint)
+                summaryTile(value: snap?.power.map { String(format: "%.0f", $0) } ?? "--", unit: "W", label: "功率", color: AppleProColors.warning)
+            })
+        case .meterSuniu:
+            let t1 = suniuStore.table1
+            return AnyView(HStack(spacing: 8) {
+                summaryTile(value: t1.map { String(format: "%.0f", $0.soc) } ?? "--", unit: "%", label: "电量", color: PolarisDeviceStyle.meterGroupTint)
+                summaryTile(value: t1.map { String(format: "%.1f", $0.totalVoltage) } ?? "--", unit: "V", label: "电压", color: Theme.brand)
+                summaryTile(value: t1.map { String(format: "%.1f", $0.totalCurrent) } ?? "--", unit: "A", label: "电流", color: PolarisDeviceStyle.lampTint)
+                summaryTile(value: t1?.batteryStatus ?? "--", unit: "", label: "状态", color: Theme.secondary)
             })
         case .waterCooler:
             return AnyView(HStack(spacing: 8) {
@@ -945,6 +975,7 @@ struct DeviceTabView: View {
         case .bms: BMSDetailView(source: .bms)
         case .shilanLight: HeadlightDetailView(store: headlightStore)
         case .charger: ChargerDetailView(store: chargerStore)
+        case .chargerBenfu: BenfuChargerDetailView(store: benfuChargerStore)
         case .dianjingMeter: DianjingDetailView(store: dianjingStore)
         case .lamp: LampDetailView(store: lampStore)
         case .dashcam: DashcamDetailView(store: dashcamStore)
@@ -952,6 +983,8 @@ struct DeviceTabView: View {
         case .meterZX: BMSDetailView(source: .zxMeter)
         case .meterBlueBabe: BMSDetailView(source: .blueBabe)
         case .meterDL: BMSDetailView(source: .dlMeter)
+        case .meterLuXing: BMSDetailView(source: .luxingMeter)
+        case .meterSuniu: BMSDetailView(source: .suniuMeter)
         }
     }
 }

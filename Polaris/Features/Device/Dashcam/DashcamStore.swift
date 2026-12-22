@@ -526,6 +526,37 @@ final class DashcamStore: ObservableObject {
     }
 
     /// 只停本地预览，不给设备发退出命令（进设置页时用，避免和 setting=enter 打架）
+    private var fileSessionDepth = 0
+
+    /// 进入/退出文件会话（文件页与播放器各自成对调用）
+    func setFileSession(_ active: Bool) {
+        fileSessionDepth = max(0, fileSessionDepth + (active ? 1 : -1))
+    }
+
+    /// 过 HTTP 串行闸执行一段请求/下载（Novatek 单连接服务防并发挂死）
+    func withCGIGate<T>(_ body: () async throws -> T) async rethrows -> T {
+        await cgiGate.enter()
+        defer { cgiGate.leave() }
+        return try await body()
+    }
+
+    /// 官方 ready2RemoteFile 序列前半：停录像 → 进回放模式（下载与列文件需处于回放模式）
+    func beginQzPlayback() async {
+        guard scheme == "Qz" else { return }
+        haltPreview()
+        _ = await rawPost("/app/setparamvalue?param=rec&value=0")
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        _ = await rawPost("/app/playback?param=enter")
+    }
+
+    /// 官方 leaveRemoteFile 序列后半：exitrecorder → playback exit
+    func endQzPlayback() async {
+        guard scheme == "Qz" else { return }
+        _ = await rawPost("/app/exitrecorder")
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        _ = await rawPost("/app/playback?param=exit")
+    }
+
     func haltPreview() {
         guard liveActive else { return }
         liveActive = false

@@ -140,6 +140,7 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         var peripheral: CBPeripheral
         var characteristics: [String: CBCharacteristic] = [:]
         var activeNotify: CBCharacteristic?
+        var notifyTarget: CBCharacteristic?
         var connectionState: ConnectionState = .idle
         var connectionToken = UUID()
         // Huangjin captured-session compatibility, scoped to this physical connection.
@@ -232,8 +233,55 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     private var silentScanDelayWork: DispatchWorkItem?
     private var silentScanTimeoutWork: DispatchWorkItem?
     private var lastSilentFallbackAt: Date = .distantPast
-    /// handlerKey → (kind, handler)；通知按外设所属 kind 精确分发
-    private var dataHandlers: [String: (kind: DeviceKind, handler: (Data) -> Void)] = [:]
+    /// handlerKey → (kind, charFilter?, handler)；通知按外设所属 kind（及可选短特征过滤）精确分发
+    private var dataHandlers: [String: (kind: DeviceKind, charFilter: String?, handler: (Data) -> Void)] = [:]
+    /// 定向读取等待者（外设 UUID → 短特征键 → 排队等待者，如本富充电器 FF12/FF14/FF19/FF25/FF29）
+    private var charValueWaiters: [UUID: [String: [CharValueWaiter]]] = [:]
+
+    private final class CharValueWaiter {
+        let continuation: CheckedContinuation<Data, Error>
+        var timer: DispatchWorkItem?
+        private var finished = false
+        init(continuation: CheckedContinuation<Data, Error>) { self.continuation = continuation }
+        func finish(_ data: Data) {
+            guard !finished else { return }
+            finished = true
+            timer?.cancel()
+            timer = nil
+            continuation.resume(returning: data)
+        }
+        func fail(_ error: Error) {
+            guard !finished else { return }
+            finished = true
+            timer?.cancel()
+            timer = nil
+            continuation.resume(throwing: error)
+        }
+    }
+
+    private func resumeCharWaiter(deviceID: UUID, charKey: String, data: Data) {
+        guard var perChar = charValueWaiters[deviceID], var queue = perChar[charKey], !queue.isEmpty else { return }
+        let waiter = queue.removeFirst()
+        if queue.isEmpty { perChar.removeValue(forKey: charKey) } else { perChar[charKey] = queue }
+        if perChar.isEmpty { charValueWaiters.removeValue(forKey: deviceID) } else { charValueWaiters[deviceID] = perChar }
+        waiter.finish(data)
+    }
+
+    private func failCharWaiter(deviceID: UUID, charKey: String, waiter: CharValueWaiter, error: Error) {
+        if var perChar = charValueWaiters[deviceID], var queue = perChar[charKey] {
+            queue.removeAll { $0 === waiter }
+            if queue.isEmpty { perChar.removeValue(forKey: charKey) } else { perChar[charKey] = queue }
+            if perChar.isEmpty { charValueWaiters.removeValue(forKey: deviceID) } else { charValueWaiters[deviceID] = perChar }
+        }
+        waiter.fail(error)
+    }
+
+    private func failAllCharWaiters(deviceID: UUID, error: Error = DeviceBLEError.notConnected) {
+        guard let perChar = charValueWaiters.removeValue(forKey: deviceID) else { return }
+        for queue in perChar.values {
+            for waiter in queue { waiter.fail(error) }
+        }
+    }
     private var scanKinds: Set<DeviceKind> = Set(DeviceKind.primaryKinds)
     /// 收包诊断日志限速：每 kind 最近一次落日志时间
     private var lastRXLogAt: [DeviceKind: Date] = [:]
@@ -241,6 +289,13 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     private weak var waterCoolerObserver: WaterCoolerStore?
     /// 最近一次扫描到的广播摘要（peripheral.id → 文本），供水冷连接时一并落盘分析
     private var advertisementSummaries: [UUID: String] = [:]
+    /// 最近一次扫描到的厂商广播原始数据（peripheral.id → Data，供本富充电器解析机型/额定功率）
+    private var lastManufacturerData: [UUID: Data] = [:]
+
+    func manufacturerData(for kind: DeviceKind) -> Data? {
+        guard let session = sessionByKind[kind] else { return nil }
+        return lastManufacturerData[session.device.id]
+    }
 
     override init() {
         super.init()
@@ -362,7 +417,12 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     }
 
     func registerDataHandler(_ key: String, kind: DeviceKind, handler: @escaping (Data) -> Void) {
-        dataHandlers[key] = (kind, handler)
+        dataHandlers[key] = (kind, nil, handler)
+    }
+
+    /// 按短特征 UUID 过滤通知（如本富充电器 FF11 实时 / FF13 校准）
+    func registerDataHandler(_ key: String, kind: DeviceKind, charFilter: String, handler: @escaping (Data) -> Void) {
+        dataHandlers[key] = (kind, charFilter.uppercased(), handler)
     }
 
     /// 兼容旧调用：按常见 key 推断 kind
@@ -1202,6 +1262,8 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     private func failConnect(_ session: Session, _ error: Error) {
         session.connectTimeout?.cancel()
         session.connectTimeout = nil
+        session.notifyTarget = nil
+        failAllCharWaiters(deviceID: session.device.id, error: error)
         let continuation = session.connectContinuation
         session.connectContinuation = nil
         setLastError(error.localizedDescription)
@@ -1211,6 +1273,8 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     private func cancelPendingConnect(_ session: Session) {
         session.connectTimeout?.cancel()
         session.connectTimeout = nil
+        session.notifyTarget = nil
+        failAllCharWaiters(deviceID: session.device.id, error: DeviceBLEError.cancelled)
         let continuation = session.connectContinuation
         session.connectContinuation = nil
         continuation?.resume(throwing: DeviceBLEError.cancelled)
@@ -1252,12 +1316,24 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             case .gatt2760: preferredNotify = "00002760-08C2-11E1-9073-0E8AC72E0002"
             default: preferredNotify = "FFE2"
             }
+        case .chargerBenfu:
+            // 本富充电器（ESP32）：FF01 服务 / FF11 实时通知与读
+            preferredService = "FF01"
+            preferredNotify = "FF11"
         case .meterZX:
             // zx 计量模块：动态发现，常见 FFE1 通知 / FFE2 写入，找不到走通用兜底
             preferredService = nil
             preferredNotify = "FFE1"
         case .meterBlueBabe:
             // 蓝宝计量模块：FFE0 服务 / FFE1 通知 / FFE2 写入
+            preferredService = nil
+            preferredNotify = "FFE1"
+        case .meterLuXing:
+            // 陆行计量模块（EM2APP / EM02）：标准 Modbus FC03，FFE0 / FFE1 通知
+            preferredService = nil
+            preferredNotify = "FFE1"
+        case .meterSuniu:
+            // 速牛计量模块（SUNIU-Q）：FFE0 服务 / FFE1 通知 / FFE2 写入
             preferredService = nil
             preferredNotify = "FFE1"
         case .meterDL:
@@ -1571,9 +1647,15 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             case .gatt2760: preferred = "00002760-08C2-11E1-9073-0E8AC72E0001"
             default: preferred = "FFE1"
             }
+        case .chargerBenfu:
+            preferred = "FF22"
         case .meterZX:
             preferred = "FFE2"
         case .meterBlueBabe:
+            preferred = "FFE2"
+        case .meterLuXing:
+            preferred = "FFE2"
+        case .meterSuniu:
             preferred = "FFE2"
         case .meterDL:
             // 达锂的写特征不固定，取服务里第一个可写特征
@@ -1706,6 +1788,93 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     }
 
     // MARK: - 写入
+
+    func write(_ data: Data, kind: DeviceKind, characteristicID: String, useResponse: Bool = false) async throws {
+        guard let session = sessionByKind[kind], session.peripheral.state == .connected else {
+            throw DeviceBLEError.notConnected
+        }
+        guard let characteristic = characteristic(session, id: characteristicID) else {
+            throw DeviceBLEError.characteristicMissing
+        }
+        let type: CBCharacteristicWriteType = (useResponse || !characteristic.properties.contains(.writeWithoutResponse)) ? .withResponse : .withoutResponse
+        log("\(kind.shortTitle)[\(Self.shortUUIDKey(characteristic.uuid))] 发送 \(data.count) 字节：\(data.map { String(format: "%02X", $0) }.joined())")
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let item = PendingWrite(data: data, characteristic: characteristic,
+                                    type: type, maxChunkBytes: nil,
+                                    continuation: continuation)
+            let enqueue = { [weak self] in
+                guard let self else { return }
+                session.writeQueue.append(item)
+                self.drainWriteQueue(session)
+            }
+            if Thread.isMainThread { enqueue() } else { DispatchQueue.main.async(execute: enqueue) }
+        }
+    }
+
+    private func characteristic(_ session: Session, id: String) -> CBCharacteristic? {
+        let key = id.uppercased()
+        return session.characteristics[key]
+            ?? session.characteristics.values.first { Self.shortUUIDKey($0.uuid) == key }
+    }
+
+    @MainActor
+    func readValue(kind: DeviceKind, characteristicID: String, timeout: TimeInterval = 5) async throws -> Data {
+        guard let session = sessionByKind[kind], session.peripheral.state == .connected else {
+            throw DeviceBLEError.notConnected
+        }
+        guard let char = characteristic(session, id: characteristicID) else {
+            throw DeviceBLEError.characteristicMissing
+        }
+        let deviceID = session.device.id
+        let charKey = Self.shortUUIDKey(char.uuid)
+        let peripheral = session.peripheral
+        return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Data, Error>) in
+            let waiter = CharValueWaiter(continuation: cont)
+            var perChar = charValueWaiters[deviceID] ?? [:]
+            perChar[charKey, default: []].append(waiter)
+            charValueWaiters[deviceID] = perChar
+            let timer = DispatchWorkItem { [weak self] in
+                self?.failCharWaiter(deviceID: deviceID, charKey: charKey, waiter: waiter, error: DeviceBLEError.timeout)
+            }
+            waiter.timer = timer
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: timer)
+            if char.properties.contains(.read) {
+                peripheral.readValue(for: char)
+            } else if char.properties.contains(.notify) || char.properties.contains(.indicate) {
+                if !char.isNotifying { peripheral.setNotifyValue(true, for: char) }
+            } else {
+                failCharWaiter(deviceID: deviceID, charKey: charKey, waiter: waiter, error: DeviceBLEError.characteristicMissing)
+            }
+        }
+    }
+
+    @MainActor
+    func subscribeNotify(kind: DeviceKind, characteristicID: String, enabled: Bool = true) async throws {
+        guard let session = sessionByKind[kind], session.peripheral.state == .connected else {
+            throw DeviceBLEError.notConnected
+        }
+        guard let char = characteristic(session, id: characteristicID) else {
+            throw DeviceBLEError.characteristicMissing
+        }
+        guard char.properties.contains(.notify) || char.properties.contains(.indicate) else {
+            throw DeviceBLEError.characteristicMissing
+        }
+        if char.isNotifying == enabled { return }
+        session.notifyTarget = char
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            session.notifyContinuation = continuation
+            let timer = DispatchWorkItem { [weak session] in
+                guard let session else { return }
+                let cont = session.notifyContinuation
+                session.notifyContinuation = nil
+                session.notifyTarget = nil
+                cont?.resume(throwing: DeviceBLEError.timeout)
+            }
+            session.notifyTimeout = timer
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: timer)
+            session.peripheral.setNotifyValue(enabled, for: char)
+        }
+    }
 
     func write(_ data: Data, kind: DeviceKind, useResponse: Bool = false, maxChunkBytes: Int? = nil) async throws {
         guard let session = sessionByKind[kind], session.peripheral.state == .connected else {
@@ -1930,6 +2099,7 @@ extension DeviceBLEManager: CBCentralManagerDelegate {
         }
         if let mfrData, !mfrData.isEmpty {
             advParts.append("MFR=\(mfrData.hexString)")
+            lastManufacturerData[peripheral.identifier] = mfrData
         }
         if let serviceData, !serviceData.isEmpty {
             let sd = serviceData.map { "\(Self.shortUUIDKey($0.key)):\($0.value.hexString)" }.sorted().joined(separator: ",")
@@ -2234,14 +2404,17 @@ extension DeviceBLEManager: CBPeripheralDelegate {
             }
             return
         }
-        guard let active = session.activeNotify, characteristic.uuid == active.uuid else { return }
+        let expectedNotify = session.notifyTarget ?? session.activeNotify
+        guard let active = expectedNotify, characteristic.uuid == active.uuid else { return }
+        let isCustomNotifyTarget = (session.notifyTarget != nil && characteristic.uuid == session.notifyTarget?.uuid && characteristic.uuid != session.activeNotify?.uuid)
         if let error {
             session.notifyTimeout?.cancel()
             session.notifyTimeout = nil
+            session.notifyTarget = nil
             let continuation = session.notifyContinuation
             session.notifyContinuation = nil
             setLastError(error.localizedDescription)
-            if session.connectContinuation != nil {
+            if !isCustomNotifyTarget && session.connectContinuation != nil {
                 failConnect(session, error)
                 if session.peripheral.state != .disconnected {
                     central?.cancelPeripheralConnection(session.peripheral)
@@ -2253,7 +2426,7 @@ extension DeviceBLEManager: CBPeripheralDelegate {
         // 订阅结果显式落日志：ACK 写入但收不到通知时，先看这行
         log("\(session.device.kind.shortTitle) 订阅\(characteristic.isNotifying ? "成功" : "已关闭") \(Self.shortUUIDKey(characteristic.uuid))")
         // 忽略退订旧通道遗留的 isNotifying == false 回调，避免提前唤醒等待新订阅的 continuation
-        if !characteristic.isNotifying {
+        if !isCustomNotifyTarget && !characteristic.isNotifying {
             if session.connectionState == .connected,
                session.device.kind == .bms,
                session.peripheral.state == .connected,
@@ -2265,9 +2438,10 @@ extension DeviceBLEManager: CBPeripheralDelegate {
         }
         session.notifyTimeout?.cancel()
         session.notifyTimeout = nil
+        session.notifyTarget = nil
         let continuation = session.notifyContinuation
         session.notifyContinuation = nil
-        if session.connectContinuation != nil {
+        if !isCustomNotifyTarget && session.connectContinuation != nil {
             session.connectionState = .connected
             let cont = session.connectContinuation
             session.connectContinuation = nil
@@ -2294,13 +2468,19 @@ extension DeviceBLEManager: CBPeripheralDelegate {
         #endif
         if let error {
             log("通知错误：\(error.localizedDescription)")
-            if let session = session(for: peripheral), session.device.kind == .waterCooler {
-                let svcKey = characteristic.service.map { Self.shortUUIDKey($0.uuid) } ?? "-"
+            if let session = session(for: peripheral) {
                 let chKey = Self.shortUUIDKey(characteristic.uuid)
-                let observer = waterCoolerObserver
-                let msg = "读取/通知错误：\(error.localizedDescription)"
-                Task { @MainActor in
-                    observer?.recordEvent(tag: "ERR", message: "SVC=\(svcKey) CHR=\(chKey) \(msg)")
+                if var perChar = charValueWaiters[session.device.id], let queue = perChar.removeValue(forKey: chKey) {
+                    if perChar.isEmpty { charValueWaiters.removeValue(forKey: session.device.id) } else { charValueWaiters[session.device.id] = perChar }
+                    for waiter in queue { waiter.fail(error) }
+                }
+                if session.device.kind == .waterCooler {
+                    let svcKey = characteristic.service.map { Self.shortUUIDKey($0.uuid) } ?? "-"
+                    let observer = waterCoolerObserver
+                    let msg = "读取/通知错误：\(error.localizedDescription)"
+                    Task { @MainActor in
+                        observer?.recordEvent(tag: "ERR", message: "SVC=\(svcKey) CHR=\(chKey) \(msg)")
+                    }
                 }
             }
             return
@@ -2349,7 +2529,10 @@ extension DeviceBLEManager: CBPeripheralDelegate {
             lastRXLogAt[kind] = now
             log("\(kind.shortTitle) 收到 \(data.count) 字节：\(data.map { String(format: "%02X", $0) }.joined())")
         }
+        let charKey = Self.shortUUIDKey(characteristic.uuid)
+        resumeCharWaiter(deviceID: session.device.id, charKey: charKey, data: data)
         for entry in dataHandlers.values where entry.kind == kind {
+            if let filter = entry.charFilter, filter != charKey { continue }
             entry.handler(data)
         }
     }

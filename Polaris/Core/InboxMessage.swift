@@ -1,13 +1,17 @@
 import Foundation
 
 /// 官方消息 `GET .../app/Message/list_v2`
-/// 文档参数：`userId`、`messageKind=3`、`page`、`pageSize≤20`
+/// 参数：`userId`、`messageKind`、`page`、`pageSize`。已读/删除按 messageKind 整类处理。
 struct InboxMessage: Identifiable, Hashable {
     var id: String
     var title: String
     var content: String
     var timeText: String
+    /// 解析出的服务端时间（排序与展示统一用它；解析失败为 nil）
+    var timeDate: Date?
     var kind: Int
+    /// 服务端原始 messageType（如 302、108），read/delete 接口的 messageKind 候选
+    var rawType: Int
     var kindLabel: String
     var unread: Bool
     var imageURL: URL?
@@ -21,11 +25,41 @@ struct InboxMessage: Identifiable, Hashable {
     var actionText: String
     var verified: Bool
 
-    var isSocial: Bool { kind == 4 || !actorName.isEmpty || actorAvatar != nil }
+    var isSocial: Bool { kind == 2 }
     var isCampaign: Bool { kind == 1 && imageURL != nil }
 
     static func == (lhs: InboxMessage, rhs: InboxMessage) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    /// 全字段构造器：声明了 init?(json:) 后 memberwise init 失效，
+    /// 本地归档还原（MessageStore.MessageArchive）需要它
+    init(
+        id: String, title: String, content: String, timeText: String, timeDate: Date?,
+        kind: Int, rawType: Int, kindLabel: String, unread: Bool,
+        imageURL: URL?, jumpURL: URL?, carInfo: String, addressText: String,
+        coordinate: String, actorName: String, actorAvatar: URL?,
+        quote: String, actionText: String, verified: Bool
+    ) {
+        self.id = id
+        self.title = title
+        self.content = content
+        self.timeText = timeText
+        self.timeDate = timeDate
+        self.kind = kind
+        self.rawType = rawType
+        self.kindLabel = kindLabel
+        self.unread = unread
+        self.imageURL = imageURL
+        self.jumpURL = jumpURL
+        self.carInfo = carInfo
+        self.addressText = addressText
+        self.coordinate = coordinate
+        self.actorName = actorName
+        self.actorAvatar = actorAvatar
+        self.quote = quote
+        self.actionText = actionText
+        self.verified = verified
+    }
 
     static func parseList(_ response: [String: Any]) -> [InboxMessage] {
         items(in: response["data"] ?? response).compactMap(InboxMessage.init(json:))
@@ -51,6 +85,7 @@ struct InboxMessage: Identifiable, Hashable {
         timeText = text(json, [
             "messageTime", "messageTimeStr", "createDate", "createTime", "sendTime", "gmtCreate", "publishTime", "updateDate"
         ])
+        timeDate = Self.parseTime(timeText)
         let rawType = intValue(json, ["messageType", "messageKind", "kind", "type", "msgType"])
         unread = Self.isUnread(json)
         imageURL = urlValue(json, ["picUrl", "imageUrl", "picture", "coverUrl", "imgUrl"])
@@ -72,7 +107,49 @@ struct InboxMessage: Identifiable, Hashable {
         if actionText.isEmpty { actionText = Self.guessAction(title) }
         let social = !actorName.isEmpty || actorAvatar != nil || rawType / 100 == 2 || rawType == 4
         kind = social ? 4 : Self.group(rawType)
+        self.rawType = rawType
         kindLabel = Self.label(for: kind == 4 ? 4 : rawType)
+    }
+
+    /// 服务端时间解析：实测 createDate 形如 2026-11-13T09:41:14+0800；
+    /// 兼容空格分隔格式与秒/毫秒时间戳数字
+    private static func parseTime(_ raw: String) -> Date? {
+        guard !raw.isEmpty else { return nil }
+        if let num = Double(raw), num > 1_000_000_000 {
+            return Date(timeIntervalSince1970: num > 1_000_000_000_000 ? num / 1000 : num)
+        }
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        fmt.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        fmt.dateFormat = "yyyy-MM-dd'T'HH:mm:ssZ"
+        if let date = fmt.date(from: raw) { return date }
+        fmt.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return fmt.date(from: raw)
+    }
+
+    /// 展示时间：今天 HH:mm / 昨天 / 今年 M月d日 / 跨年带年份；解析失败回退服务端原文
+    var displayTime: String {
+        guard let date = timeDate else { return timeText }
+        let cal = Calendar.current
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "zh_CN")
+        fmt.timeZone = .current
+        if cal.isDateInToday(date) {
+            fmt.dateFormat = "HH:mm"
+        } else if cal.isDateInYesterday(date) {
+            fmt.dateFormat = "'昨天' HH:mm"
+        } else if cal.isDate(date, equalTo: Date(), toGranularity: .year) {
+            fmt.dateFormat = "M月d日 HH:mm"
+        } else {
+            fmt.dateFormat = "yyyy年M月d日"
+        }
+        return fmt.string(from: date)
+    }
+
+    /// 官方 read/delete 接口 messageKind 候选：分组值在前、原始 messageType 在后
+    var kindCandidates: [Int] {
+        var seen = Set<Int>()
+        return [kind, rawType].filter { $0 > 0 && seen.insert($0).inserted }
     }
 
     private static func parseAddress(_ extra: [String: Any]) -> String {
@@ -100,15 +177,15 @@ struct InboxMessage: Identifiable, Hashable {
             }
         }
         switch kind {
-        case 1: return "活动"
-        case 2: return "车辆"
-        case 3: return "系统"
-        case 4: return "互动"
+        case 1: return "系统"
+        case 2: return "互动"
+        case 3: return "车辆"
+        case 4: return "交易"
         default: return kind == 0 ? "通知" : "类型\(kind)"
         }
     }
 
-    /// 筛选分组：1 活动 / 2 车辆 / 3 系统 / 4 互动。官方 messageType 如 302、108。
+    /// 官方 messageKind：1 系统 / 2 互动 / 3 车辆 / 4 交易。messageType 不是 kind。
     static func group(_ type: Int) -> Int {
         switch type {
         case 1, 2, 3, 4: return type
