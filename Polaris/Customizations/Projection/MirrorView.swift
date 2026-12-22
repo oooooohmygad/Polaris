@@ -537,7 +537,7 @@ struct MirrorView: View {
                     .frame(width: 52, height: 52)
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(controller.phase.isRunning ? "CarPlay 已连接" : "本机 CarPlay")
+                        Text(controller.isDisplayRunning ? "CarPlay 已连接" : "本机 CarPlay")
                             .font(Theme.headline)
                             .foregroundStyle(Theme.label)
                         Text(launchSubtitle)
@@ -547,9 +547,9 @@ struct MirrorView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
-                    StatusPill(text: controller.phase.label,
+                    StatusPill(text: controller.isSilentReconnecting && !controller.phase.isRunning ? "正在重连…" : controller.phase.label,
                                color: phaseColor,
-                               pulsing: awaitingPicture)
+                               pulsing: awaitingPicture || controller.isSilentReconnecting)
                 }
 
                 startButton
@@ -693,6 +693,7 @@ struct MirrorView: View {
 
     private var issueText: String? {
         if let checkFailure { return checkFailure }
+        if controller.isSilentReconnecting { return nil }
         if let message = controller.phase.userMessage, !message.isEmpty { return message }
         if store.castToZeeho {
             let status = controller.zeehoStatus
@@ -707,7 +708,7 @@ struct MirrorView: View {
 
     private var startButton: some View {
         Button {
-            if controller.phase.isRunning {
+            if controller.isDisplayRunning {
                 showFullscreen = false
                 ProjectionResumePolicy.clearIntent(onlyIfMode: .carPlay)
                 store.noteUserStoppedMirror()
@@ -717,8 +718,8 @@ struct MirrorView: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: controller.phase.isRunning ? "stop.fill" : "play.fill")
-                Text(controller.phase.isRunning ? "停止 CarPlay" : "启动本机 CarPlay")
+                Image(systemName: controller.isDisplayRunning ? "stop.fill" : "play.fill")
+                Text(controller.isDisplayRunning ? "停止 CarPlay" : "启动本机 CarPlay")
                     .font(Theme.headline)
             }
             .foregroundStyle(AppleProColors.onAction)
@@ -727,7 +728,7 @@ struct MirrorView: View {
             .contentShape(Rectangle())
             .background(
                 RoundedRectangle(cornerRadius: BentoTokens.controlRadius, style: .continuous)
-                    .fill(controller.phase.isRunning ? AnyShapeStyle(AppleProColors.danger) : AnyShapeStyle(AppleProColors.action))
+                    .fill(controller.isDisplayRunning ? AnyShapeStyle(AppleProColors.danger) : AnyShapeStyle(AppleProColors.action))
             )
         }
         .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))

@@ -52,11 +52,13 @@ enum ProjectionResumePolicy {
     static let oldSessionCooldownSec: TimeInterval = 11.0
     /// 离车短保活宽限期（秒）：90s 内走回来不掏手机直接自动续投；超过 90s 停保活省电并靠持久化续投
     static let awayKeepAliveGraceSec: TimeInterval = 90.0
-    /// 处于投屏状态（有新鲜续投意图）且手机已离开车机网段时的放宽窗口（秒）。
-    /// 「车机关机 → 手机掉出热点 → 车机再开机」是用户的核心场景，间隔常超过 90s；
-    /// 若 90s 就停保活，进程被 iOS 挂起，车机开机时没有任何代码在跑 → 不重连。
-    /// 这里放宽到 15 分钟（约 0.3% 电量）覆盖该场景，超过窗口再按省电规则释放。
-    static let awayKeepAliveWithIntentSec: TimeInterval = 15.0 * 60.0
+    /// 处于投屏状态且等待投屏核心必要条件（Wi-Fi / 车机开机 / 10930）恢复的最长等待时长（10 分钟）：
+    /// 10 分钟内任一核心条件恢复就绪即在后台无感重启重连；超过 10 分钟仍等不到必要条件，则自动关闭投屏并释放保活省电。
+    static let waitConditionsTimeoutSec: TimeInterval = 10.0 * 60.0
+    /// 处于投屏状态（有新鲜续投意图）且手机已离开车机网段时的放宽窗口（与 10 分钟等待超时对齐）。
+    static let awayKeepAliveWithIntentSec: TimeInterval = 10.0 * 60.0
+    /// 车辆「关机(0) → 开机(1)」沿触发后台无感重启的最小防抖间隔（秒）。
+    static let powerOnRestartDebounceSec: TimeInterval = 6.0
     /// 收到对端断开（peerExited / dashboardExit）后等待 3s 再轻探 10930，精准区分「车机关机」与「按 Back 退主页」
     static let peerExitVerifyDelaySec: TimeInterval = 3.0
     /// 车机输出静默判定（秒）：车机是「纯拉帧」端，正常投屏时持续请求帧。
@@ -239,6 +241,47 @@ enum ProjectionResumePolicy {
     /// 灵动岛独立存活探活失败 N 拍后是否结束活动。
     static func shouldEndCastIsland(deadStreak: Int) -> Bool {
         deadStreak >= islandDeadStreakThreshold
+    }
+
+    /// 车辆从关机(0)切换回开机(1)沿时，若用户已点击开始投屏且手机在车机网段内，
+    /// 触发「后台无感关闭再开启」的干净重连（防抖 6 秒，避免状态抖动连续打断）。
+    static func shouldTriggerSilentRestartOnPowerOnEdge(
+        previousEpoch: UInt64,
+        currentEpoch: UInt64,
+        isProjectionWanted: Bool,
+        onDashboardSubnet: Bool,
+        lastRestartAtUptime: TimeInterval,
+        nowUptime: TimeInterval,
+        minIntervalSec: TimeInterval = powerOnRestartDebounceSec
+    ) -> Bool {
+        guard isProjectionWanted, onDashboardSubnet, currentEpoch > previousEpoch else {
+            return false
+        }
+        if lastRestartAtUptime > 0, nowUptime - lastRestartAtUptime < minIntervalSec {
+            return false
+        }
+        return true
+    }
+
+    /// 维护「等待投屏必要条件恢复」的 10 分钟计时起点：
+    /// 一旦真正出帧/健康推流则清零；条件缺失/断连时锚定首次进入等待的时刻。
+    static func nextWaitStartedAt(
+        currentWaitStartedAt: TimeInterval?,
+        conditionsHealthy: Bool,
+        nowUptime: TimeInterval
+    ) -> TimeInterval? {
+        if conditionsHealthy { return nil }
+        return currentWaitStartedAt ?? nowUptime
+    }
+
+    /// 判断等待投屏必要条件（Wi-Fi / 车机开机 / 10930）是否已超过 10 分钟上限。
+    static func shouldTimeoutWaitingConditions(
+        waitStartedAtUptime: TimeInterval?,
+        nowUptime: TimeInterval,
+        timeoutSec: TimeInterval = waitConditionsTimeoutSec
+    ) -> Bool {
+        guard let started = waitStartedAtUptime else { return false }
+        return nowUptime - started >= timeoutSec
     }
 
     /// 结合当前手机 Wi-Fi 地址与已配置目标地址，推导同网段有效车机 IP。

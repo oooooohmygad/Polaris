@@ -51,13 +51,16 @@ struct PolarisControllerDeviceCard: View {
                     if connected, let session {
                         let readings = session.controllerReadings(now: timeline.date)
                         let temps = session.controllerTemperatures(now: timeline.date)
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                            PolarisDeviceSummaryTile(value: format(readings.speed, "%.1f"), unit: "km/h", label: "车速", color: AppleProColors.charge)
-                            PolarisDeviceSummaryTile(value: format(readings.voltage, "%.1f"), unit: "V", label: "电压", color: Theme.brand)
-                            PolarisDeviceSummaryTile(value: format(readings.current, "%.1f"), unit: "A", label: "电流", color: AppleProColors.action)
-                            PolarisDeviceSummaryTile(value: format(readings.power, "%.0f"), unit: "W", label: "功率", color: AppleProColors.warning)
-                            PolarisDeviceSummaryTile(value: formatTemp(temps.controllerTempC), unit: "℃", label: "控温", color: tempColor(temps.controllerTempC))
-                            PolarisDeviceSummaryTile(value: formatTemp(temps.motorTempC), unit: "℃", label: "电机", color: tempColor(temps.motorTempC))
+                        VStack(spacing: 8) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                                PolarisDeviceSummaryTile(value: format(readings.speed, "%.1f"), unit: "km/h", label: "车速", color: AppleProColors.charge)
+                                PolarisDeviceSummaryTile(value: format(readings.voltage, "%.1f"), unit: "V", label: "电压", color: Theme.brand)
+                                PolarisDeviceSummaryTile(value: format(readings.current, "%.1f"), unit: "A", label: "电流", color: AppleProColors.action)
+                            }
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
+                                PolarisDeviceSummaryTile(value: format(readings.power, "%.0f"), unit: "W", label: "功率", color: AppleProColors.warning)
+                                PolarisDeviceSummaryTile(value: formatTemp(temps.controllerTempC), unit: "℃", label: "控制器温度", color: tempColor(temps.controllerTempC))
+                            }
                         }
                     }
                 }

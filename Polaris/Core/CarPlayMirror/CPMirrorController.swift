@@ -94,6 +94,10 @@ final class CPMirrorController: ObservableObject {
     @Published private(set) var zeehoStatus = "未启用"
     /// 车机关机/Wi-Fi 中断导致投屏被迫停止时置位，车机重新开机连回热点后自动恢复 CarPlay + 仪表投屏
     @Published private(set) var shouldAutoResumeAfterReconnect = false
+    /// 后台正在执行无感重连/等待车机条件就绪：前台 UI 保持「投屏中 / 停止按钮」形态，不闪烁回「未启动」
+    @Published private(set) var isSilentReconnecting = false
+    /// 供前台视图判定是否呈现活跃投屏态（真实运行中 或 后台无感重连守候中）
+    var isDisplayRunning: Bool { phase.isRunning || isSilentReconnecting }
     /// 最近一次因断网/断联停掉 CarPlay 的单调时刻（供 MirrorView 动态计算旧会话剩余冷却，避免多等）
     private(set) var lastAutoResumeDropUptime: TimeInterval = 0
     /// 已收到第一帧 CarPlay 视频（出画后才显示视频区/操作行/按键条）。
@@ -318,6 +322,11 @@ final class CPMirrorController: ObservableObject {
     private var keepAliveHeldForAutoResume = false
     private var resumeAwaySinceUptime: TimeInterval?
     private var resumePortDownSinceUptime: TimeInterval?
+    /// 等待投屏必要条件（Wi-Fi / 车机开机 / 10930）恢复的计时起点；超 10 分钟自动彻底关闭投屏
+    private var waitConditionsStartedAtUptime: TimeInterval?
+    /// 已观测到的车辆「关机(0) → 开机(1)」沿计数器（用于开机沿触发后台无感重连）
+    private var lastObservedPowerOnEpoch: UInt64 = VehiclePowerMonitor.shared.powerSnapshot().powerOnEpoch
+    private var lastPowerEdgeRestartAtUptime: TimeInterval = 0
 
     /// 从持久化续投意图恢复待续投状态（场景 2：App 挂起/被杀重开后在 4 小时有效期内自动续投）。
     func armPersistedAutoResume() {
@@ -360,6 +369,33 @@ final class CPMirrorController: ObservableObject {
         )
         let now = ProcessInfo.processInfo.systemUptime
         let isAppActive = UIApplication.shared.applicationState == .active
+        // 10 分钟等待上限：自投屏断联/进入等待起若连续 10 分钟等不到核心必要条件，彻底关闭投屏
+        waitConditionsStartedAtUptime = ProjectionResumePolicy.nextWaitStartedAt(
+            currentWaitStartedAt: waitConditionsStartedAtUptime,
+            conditionsHealthy: false,
+            nowUptime: now
+        )
+        if ProjectionResumePolicy.shouldTimeoutWaitingConditions(
+            waitStartedAtUptime: waitConditionsStartedAtUptime,
+            nowUptime: now
+        ) {
+            appendLog("等待车机投屏必要条件已超过 10 分钟，自动关闭投屏并释放保活")
+            stop(reason: "等待车机投屏条件超时（10 分钟），已自动关闭投屏", failed: false)
+            return
+        }
+        // 监测权威车辆开机沿（关机 0 → 开机 1）：一旦车机开机，立即重置退避/冷却加快探活重连
+        let powerSnap = VehiclePowerMonitor.shared.powerSnapshot()
+        if powerSnap.powerOnEpoch > lastObservedPowerOnEpoch {
+            lastObservedPowerOnEpoch = powerSnap.powerOnEpoch
+            if onDashNet {
+                appendLog("检测到车辆开机沿 #\(powerSnap.powerOnEpoch)，立即探测 10930 并在后台无感恢复投屏")
+                resumeNextRetryAt = 0
+                resumeLastProbeAt = 0
+                resumeSubnetSince = nil
+                resumeAttempts = 0
+                lastAutoResumeDropUptime = 0
+            }
+        }
         if !onDashNet {
             // 手机不在车机网段：清探测进度，但管理跨会话保活宽限窗（有投屏意图宽限 15 分钟）
             resumeSubnetSince = nil
@@ -565,7 +601,10 @@ final class CPMirrorController: ObservableObject {
         self.castToZeeho = castToZeeho
         self.initiatedByAutoResume = isAutoResume
         self.keepAliveHeldForAutoResume = false
+        self.lastObservedPowerOnEpoch = VehiclePowerMonitor.shared.powerSnapshot().powerOnEpoch
         if !isAutoResume {
+            self.isSilentReconnecting = false
+            self.waitConditionsStartedAtUptime = nil
             // 用户手动开始投屏：仅当处于车机网段或开启极核投屏时才锚定车机续投意图（24h 有效），
             // 避免在家用路由器试用纯本机 CarPlay 时把车机投屏意图与 castToZeeho 冲掉。
             let onDashNet = ProjectionResumePolicy.shouldAutoStartOnCurrentWiFi(
@@ -850,19 +889,21 @@ final class CPMirrorController: ObservableObject {
         peerExitVerifyTaskID = nil
         if !failed {
             shouldAutoResumeAfterReconnect = false
+            isSilentReconnecting = false
+            waitConditionsStartedAtUptime = nil
             initiatedByAutoResume = false
             ProjectionResumePolicy.clearIntent(onlyIfMode: .carPlay)
             resetAutoResumeProgress()
             autoResumeSupervisorTask?.cancel()
             autoResumeSupervisorTask = nil
-        } else if hasFreshIntent {
-            // 用户仍处于投屏状态（意图新鲜存在，由手动开始投屏锚定、未被手动停止清除）：
-            // 车机断电/重启导致的 failed 停止不放弃自动续投，主管继续守候车机回来。
+        } else if hasFreshIntent || initiatedByAutoResume && castToZeeho {
+            // 用户仍处于投屏状态（手动开始投屏后未点停止）：
+            // 后台执行干净的「关闭再开启」守候，前台 UI 保持投屏中不闪烁回未启动；最多等待 10 分钟。
             shouldAutoResumeAfterReconnect = true
-            initiatedByAutoResume = false
-        } else if initiatedByAutoResume && castToZeeho {
-            // 自动恢复尝试在出画前失败（如车机刚启动尚未就绪）：保留自动续投标记继续退避重试
-            shouldAutoResumeAfterReconnect = true
+            isSilentReconnecting = true
+            if waitConditionsStartedAtUptime == nil {
+                waitConditionsStartedAtUptime = ProcessInfo.processInfo.systemUptime
+            }
             initiatedByAutoResume = false
         }
         // 进程级续投主管：stop(failed:) 后视图侧触发不可靠（后台/视图未挂载/被防抖锁死），
@@ -1094,14 +1135,41 @@ final class CPMirrorController: ObservableObject {
         guard startToken == token, phase.isRunning else { return }
         let now = ProcessInfo.processInfo.systemUptime
 
-        // 0) 车辆开关机云端辅助核验：
-        //    极核 PXC 为双向 TCP + 车机主动拉帧，只要车机仍在正常拉帧（silence < 3s），
-        //    绝不因滞后云端 `lockStatus == 0` 踢断正常投屏；仅在真实停帧 >= 3s 且静止且云端关机时提前停流。
+        // 0) 车辆开关机权威状态机：
+        //    - 若观测到「关机(0) → 开机(1)」沿（即使 TCP 仍半开未报停帧，如车机快关快开黑屏），
+        //      且手机仍在车机网段内 → 立即在后台无感执行「关闭再开启」干净重连（前台不闪断）；
+        //    - 仅在真实停帧 >= 3s 且静止且云端关机时提前停流转入后台无感重连。
         if castToZeeho, dashboardActive {
             VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 4.0)
-            let powerState = VehiclePowerMonitor.shared.freshState()
+            let powerSnap = VehiclePowerMonitor.shared.powerSnapshot()
             let clock = dashboardFrameSilence(now: now)
-            if powerState == .poweredOff, clock.sentAny {
+            if powerSnap.powerOnEpoch > lastObservedPowerOnEpoch {
+                let prevEpoch = lastObservedPowerOnEpoch
+                lastObservedPowerOnEpoch = powerSnap.powerOnEpoch
+                if ProjectionResumePolicy.shouldTriggerSilentRestartOnPowerOnEdge(
+                    previousEpoch: prevEpoch,
+                    currentEpoch: powerSnap.powerOnEpoch,
+                    isProjectionWanted: true,
+                    onDashboardSubnet: dashboardNetworkAlive(),
+                    lastRestartAtUptime: lastPowerEdgeRestartAtUptime,
+                    nowUptime: now
+                ) {
+                    lastPowerEdgeRestartAtUptime = now
+                    appendLog("检测到车辆开机沿 #\(powerSnap.powerOnEpoch)，在后台无感执行投屏重连（前台保持投屏态）")
+                    shouldAutoResumeAfterReconnect = true
+                    isSilentReconnecting = true
+                    resumeSawPortDown = true
+                    lastAutoResumeDropUptime = 0
+                    waitConditionsStartedAtUptime = now
+                    stop(
+                        reason: "检测到车机重新开机，正在后台无感恢复投屏",
+                        failed: true,
+                        keepAliveForAutoResume: true
+                    )
+                    return
+                }
+            }
+            if powerSnap.state == .poweredOff, clock.sentAny {
                 if poweredOffSinceUptime == nil { poweredOffSinceUptime = now }
                 let offElapsed = now - (poweredOffSinceUptime ?? now)
                 if ProjectionResumePolicy.shouldStopForVehiclePowerOff(
@@ -1110,11 +1178,13 @@ final class CPMirrorController: ObservableObject {
                     dashboardSilentSec: clock.silence,
                     isMoving: isVehicleMoving()
                 ) {
-                    appendLog("车机已停帧 \(Int(clock.silence ?? 0))s 且云端显示锁车，暂停投屏并守候开机自动重连")
+                    appendLog("车机已停帧 \(Int(clock.silence ?? 0))s 且云端显示锁车，后台暂停推流并守候开机自动重连")
                     shouldAutoResumeAfterReconnect = true
+                    isSilentReconnecting = true
+                    waitConditionsStartedAtUptime = now
                     lastAutoResumeDropUptime = now
                     stop(
-                        reason: "车机已关机，投屏已暂停（开机后自动重连）",
+                        reason: "车机已关机，正在后台守候开机自动重连",
                         failed: true,
                         keepAliveForAutoResume: true
                     )
@@ -1122,6 +1192,10 @@ final class CPMirrorController: ObservableObject {
                 }
             } else {
                 poweredOffSinceUptime = nil
+                if clock.sentAny, let silence = clock.silence, silence < 5.0 {
+                    waitConditionsStartedAtUptime = nil
+                    isSilentReconnecting = false
+                }
             }
         }
 
