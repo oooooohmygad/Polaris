@@ -24,7 +24,7 @@ struct BMSDetailView: View {
     var body: some View {
         Group {
             if panel.isHuangjin {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in detailScroll }
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in detailScroll }
             } else {
                 detailScroll
             }
@@ -608,11 +608,11 @@ struct BMSDetailView: View {
                         settingsGroup("轮询") {
                             VStack(alignment: .leading, spacing: 10) {
                                 Picker("轮询间隔", selection: $bmsStore.pollInterval) {
+                                    Text("0.2 秒").tag(TimeInterval(0.2))
+                                    Text("0.3 秒").tag(TimeInterval(0.3))
                                     Text("0.5 秒").tag(TimeInterval(0.5))
                                     Text("1 秒").tag(TimeInterval(1))
                                     Text("2 秒").tag(TimeInterval(2))
-                                    Text("3 秒").tag(TimeInterval(3))
-                                    Text("5 秒").tag(TimeInterval(5))
                                 }
                                 .pickerStyle(.segmented)
                                 Text("间隔越小数据越实时，耗电也越快。改完立即生效。")

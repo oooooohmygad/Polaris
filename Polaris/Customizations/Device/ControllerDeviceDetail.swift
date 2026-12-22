@@ -12,7 +12,7 @@ struct PolarisControllerOverview: View {
     @State private var scanSettings = false
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+        TimelineView(.periodic(from: .now, by: 0.1)) { timeline in
             let readings = session.controllerReadings(now: timeline.date)
             ScrollView(showsIndicators: false) {
                 AppleProDeviceDetailStack {

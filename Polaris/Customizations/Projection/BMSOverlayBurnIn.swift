@@ -93,12 +93,12 @@ final class BMSOverlayBurnIn: ObservableObject, @unchecked Sendable {
             return
         }
         if refreshTimer == nil {
-            let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
                 guard let card = self else { return }
                 Task { @MainActor in card.autoRefresh() }
             }
             // Allow the system to coalesce timer wakeups without lowering the cadence.
-            timer.tolerance = 0.05
+            timer.tolerance = 0.03
             refreshTimer = timer
             RunLoop.main.add(timer, forMode: .common)
         }

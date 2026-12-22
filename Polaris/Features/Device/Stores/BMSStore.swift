@@ -14,12 +14,21 @@ final class BMSStore: ObservableObject {
     @Published private(set) var lastAck = ""
     @Published private(set) var isPolling = false
     @Published private(set) var logs: [String] = []
-    /// 轮询间隔（秒），「我的 → 保护板设置 / 详情页设置」可改，持久化
-    @Published var pollInterval: TimeInterval = devicePollInterval(
-        key: "device.bms.pollInterval", default: 1.0
-    ) {
+    /// 轮询间隔（秒），「我的 → 保护板设置 / 详情页设置」可改，持久化；默认 0.3s 保证实时响应
+    @Published var pollInterval: TimeInterval = {
+        let key = "device.bms.pollInterval"
+        let migratedKey = "device.bms.pollInterval.fastDefaultV2"
+        if !UserDefaults.standard.bool(forKey: migratedKey) {
+            UserDefaults.standard.set(true, forKey: migratedKey)
+            let existing = UserDefaults.standard.double(forKey: key)
+            if existing <= 0 || abs(existing - 1.0) < 0.001 {
+                UserDefaults.standard.set(0.3, forKey: key)
+            }
+        }
+        return devicePollInterval(key: key, default: 0.3, min: 0.2)
+    }() {
         didSet {
-            let next = setDevicePollInterval(pollInterval, key: "device.bms.pollInterval")
+            let next = setDevicePollInterval(pollInterval, key: "device.bms.pollInterval", min: 0.2)
             if next != pollInterval { pollInterval = next }
         }
     }
@@ -165,7 +174,7 @@ final class BMSStore: ObservableObject {
         }
         isPolling = true
         pollLoop.start(
-            interval: { [weak self] in self?.pollInterval ?? 1.0 },
+            interval: { [weak self] in self?.pollInterval ?? 0.3 },
             bootstrap: { [weak self] in
                 // 彦阳：启动时先探地址 / 协议标志
                 guard let self, self.brand == .yanyang else { return }
@@ -438,11 +447,11 @@ final class BMSStore: ObservableObject {
 
     private var loggedInitialSnapshot = false
 
-    /// 实时帧节流发布：首帧必须立刻上屏，之后 0.3 秒内只认最后一帧。
+    /// 实时帧节流发布：首帧必须立刻上屏，之后 0.15 秒（~6.7 Hz）内只认最后一帧，兼顾丝滑实时性与主线程开销。
     private func publishRealtime(_ snap: BMSRealtime) {
         let now = Date()
         lastValidFrameAt = now
-        if realtime == nil || now.timeIntervalSince(lastRealtimeAt) >= 0.5 {
+        if realtime == nil || now.timeIntervalSince(lastRealtimeAt) >= 0.15 {
             lastRealtimeAt = now
             dashboardRealtimeObservedAt = now
             realtime = snap

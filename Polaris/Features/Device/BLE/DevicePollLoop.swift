@@ -22,7 +22,7 @@ final class DevicePollLoop {
             while !Task.isCancelled {
                 guard let self, self.isRunning else { break }
                 await tick()
-                let seconds = max(0.2, interval())
+                let seconds = max(0.15, interval())
                 try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             }
         }
@@ -40,7 +40,7 @@ final class DevicePollLoop {
 func devicePollInterval(
     key: String,
     default defaultValue: TimeInterval,
-    min: TimeInterval = 0.5,
+    min: TimeInterval = 0.2,
     max: TimeInterval = 10
 ) -> TimeInterval {
     let stored = UserDefaults.standard.double(forKey: key)
@@ -52,7 +52,7 @@ func devicePollInterval(
 func setDevicePollInterval(
     _ value: TimeInterval,
     key: String,
-    min: TimeInterval = 0.5,
+    min: TimeInterval = 0.2,
     max: TimeInterval = 10
 ) -> TimeInterval {
     let clamped = Swift.min(Swift.max(value, min), max)

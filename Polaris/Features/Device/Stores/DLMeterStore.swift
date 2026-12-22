@@ -82,7 +82,7 @@ final class DLMeterStore: ObservableObject {
             let ticket = session
             Task { await self.beginHandshake(ticket: ticket) }
         }
-        pollLoop.start(interval: { 1.0 }, tick: { [weak self] in
+        pollLoop.start(interval: { 0.35 }, tick: { [weak self] in
             await self?.pollOnce()
         })
     }

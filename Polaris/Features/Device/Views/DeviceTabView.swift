@@ -149,7 +149,7 @@ struct DeviceTabView: View {
                     .staggerIn(index + 1)
             }
             #if POLARIS_FULL_RUNTIME
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+            TimelineView(.periodic(from: .now, by: 0.25)) { context in
                 meterGroupCard(now: context.date)
             }
             .staggerIn(mainKinds.count + 1)
@@ -380,7 +380,7 @@ struct DeviceTabView: View {
     private func deviceListCard(_ kind: DeviceKind) -> some View {
         #if POLARIS_FULL_RUNTIME
         if kind == .bms {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+            TimelineView(.periodic(from: .now, by: 0.25)) { context in
                 deviceCard(kind, now: context.date)
             }
         } else {
@@ -739,7 +739,7 @@ struct DeviceTabView: View {
                 }
                 #if POLARIS_FULL_RUNTIME
                 if let controllerName {
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                         let connected = instrumentRuntime.session?.controllerConnected == true
                         let status: (String, Color)? = connected
                             ? ("使用中", AppleProColors.charge)

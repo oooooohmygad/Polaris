@@ -11,7 +11,7 @@ struct PolarisControllerDeviceCard: View {
     let onOpenScan: () -> Void
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+        TimelineView(.periodic(from: .now, by: 0.2)) { timeline in
             let session = instrumentRuntime.session
             let connected = session?.controllerConnected == true
             let active = session?.controllerActive == true

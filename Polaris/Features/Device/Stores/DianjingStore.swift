@@ -39,12 +39,12 @@ final class DianjingStore: ObservableObject {
     @Published private(set) var lastAck = ""
     @Published private(set) var isPolling = false
     @Published private(set) var logs: [String] = []
-    /// 轮询间隔（秒）；默认 500ms
+    /// 轮询间隔（秒）；默认 300ms
     @Published var pollInterval: TimeInterval = devicePollInterval(
-        key: "device.dianjing.pollInterval", default: 0.5, max: 5
+        key: "device.dianjing.pollInterval", default: 0.3, min: 0.2, max: 5
     ) {
         didSet {
-            let next = setDevicePollInterval(pollInterval, key: "device.dianjing.pollInterval", max: 5)
+            let next = setDevicePollInterval(pollInterval, key: "device.dianjing.pollInterval", min: 0.2, max: 5)
             if next != pollInterval { pollInterval = next }
         }
     }
@@ -75,7 +75,7 @@ final class DianjingStore: ObservableObject {
 
     func startPolling() {
         pollLoop.start(
-            interval: { [weak self] in self?.pollInterval ?? 0.5 },
+            interval: { [weak self] in self?.pollInterval ?? 0.3 },
             bootstrap: { [weak self] in
                 guard let self, !self.didBootstrap else { return }
                 self.didBootstrap = true
