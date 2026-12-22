@@ -1782,10 +1782,10 @@ struct ChargerDetailView: View {
                                     .font(Theme.headline)
                                     .foregroundStyle(Theme.label)
                                 Picker("轮询间隔", selection: $store.pollInterval) {
+                                    Text("0.3 秒").tag(TimeInterval(0.3))
                                     Text("0.5 秒").tag(TimeInterval(0.5))
                                     Text("1 秒").tag(TimeInterval(1))
                                     Text("2 秒").tag(TimeInterval(2))
-                                    Text("3 秒").tag(TimeInterval(3))
                                     Text("5 秒").tag(TimeInterval(5))
                                 }
                                 .pickerStyle(.segmented)

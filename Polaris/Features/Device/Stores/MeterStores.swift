@@ -125,7 +125,7 @@ final class BlueBabeMeterStore: ObservableObject {
         isPolling = true
         var tick = 0
         pollLoop.start(
-            interval: { 0.4 },
+            interval: { 0.25 },
             tick: { [weak self] in
                 await self?.pollOnce(readTable2: tick % 10 == 0)
                 tick += 1
@@ -386,7 +386,7 @@ final class ZxMeterStore: ObservableObject {
     func startPolling() {
         isPolling = true
         pollLoop.start(
-            interval: { 1.0 },
+            interval: { 0.35 },
             tick: { [weak self] in await self?.pollOnce() }
         )
     }

@@ -762,12 +762,12 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         if desired.isEmpty {
             stopSilentFallbackScan()
         } else if missingHandle {
-            // 仅在系统清缓存导致 retrievePeripherals 拿不到外设句柄时才补一次短扫兜底；
-            // 已拿到句柄的设备由 CoreBluetooth 原生 pending connect 静默守候，避免抢占蓝牙音频射频。
+            // 仅在系统清缓存导致 retrievePeripherals 拿不到外设句柄时才补一次 3s 短扫兜底；
+            // 已拿到句柄的设备完全由 CoreBluetooth 原生 pending connect 静默守候，
+            // 绝不在切前台/靠近车机时主动全信道扫描，避免抢占 2.4 GHz 射频导致维麦通等蓝牙耳机音乐卡顿。
             scheduleSilentForegroundFallbackScan()
-        } else if triggerForegroundFallbackScan {
-            // 仅设备页手动打开/显式触发时做低频短扫兜底（120s 节流）
-            scheduleSilentForegroundFallbackScan()
+        } else {
+            stopSilentFallbackScan()
         }
     }
 

@@ -86,7 +86,7 @@ struct PolarisBatterySettingsLink: View {
     let onOpen: () -> Void
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
+        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
             let session = instrumentRuntime.session
             let active = session?.nativeBatteryActive == true && session?.nativeBatteryIsMeter == forMeter
             Button {

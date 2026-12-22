@@ -325,15 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.2.6",
-      "build": 27,
-      "tag": "v1.2.6",
-      "name": "Polaris v1.2.6",
-      "ipa": "Polaris-1.2.6.ipa",
+      "version": "1.2.7",
+      "build": 28,
+      "tag": "v1.2.7",
+      "name": "Polaris v1.2.7",
+      "ipa": "Polaris-1.2.7.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 27\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 28\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "修复锁屏/后台充电灵动岛电量不实时更新与断更（前台预持 48kHz/-78dBFS 非零静音保活 + ActivityKit 预算节流）"
+        "修复未点击开始投屏时冷启动自动投屏、消除滞后云端状态误断/阻断投屏重连、加快保护板与控制器刷新频率、减少靠近车机时 BLE 扫描对蓝牙耳机音频干扰"
       ]
     }
   },

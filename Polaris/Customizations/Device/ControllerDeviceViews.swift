@@ -11,7 +11,7 @@ struct PolarisControllerDeviceCard: View {
     let onOpenScan: () -> Void
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+        TimelineView(.periodic(from: .now, by: 0.2)) { timeline in
             let session = instrumentRuntime.session
             let connected = session?.controllerConnected == true
             let active = session?.controllerActive == true
@@ -50,11 +50,14 @@ struct PolarisControllerDeviceCard: View {
                     }
                     if connected, let session {
                         let readings = session.controllerReadings(now: timeline.date)
-                        HStack(spacing: 8) {
+                        let temps = session.controllerTemperatures(now: timeline.date)
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                             PolarisDeviceSummaryTile(value: format(readings.speed, "%.1f"), unit: "km/h", label: "车速", color: AppleProColors.charge)
                             PolarisDeviceSummaryTile(value: format(readings.voltage, "%.1f"), unit: "V", label: "电压", color: Theme.brand)
                             PolarisDeviceSummaryTile(value: format(readings.current, "%.1f"), unit: "A", label: "电流", color: AppleProColors.action)
                             PolarisDeviceSummaryTile(value: format(readings.power, "%.0f"), unit: "W", label: "功率", color: AppleProColors.warning)
+                            PolarisDeviceSummaryTile(value: formatTemp(temps.controllerTempC), unit: "℃", label: "控温", color: tempColor(temps.controllerTempC))
+                            PolarisDeviceSummaryTile(value: formatTemp(temps.motorTempC), unit: "℃", label: "电机", color: tempColor(temps.motorTempC))
                         }
                     }
                 }
@@ -67,6 +70,18 @@ struct PolarisControllerDeviceCard: View {
     private func format(_ value: Double?, _ pattern: String) -> String {
         guard let value, value.isFinite else { return "--" }
         return String(format: pattern, value)
+    }
+
+    private func formatTemp(_ value: Int?) -> String {
+        guard let value else { return "--" }
+        return "\(value)"
+    }
+
+    private func tempColor(_ value: Int?) -> Color {
+        guard let value else { return Theme.secondary }
+        if value >= 95 { return AppleProColors.danger }
+        if value >= 75 { return AppleProColors.warning }
+        return AppleProColors.action
     }
 }
 

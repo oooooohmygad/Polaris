@@ -164,11 +164,10 @@ enum ProjectionResumePolicy {
         return silence >= carPlaySilenceSec && probeElapsed >= carPlayKeyFrameProbeGraceSec
     }
 
-    /// 推流期间是否已通过云端开关机状态实锤「车机已关机」：
-    /// 仅当车辆静止（`isMoving == false`）且云端明确返回 poweredOff 持续达到 `poweredOffConfirmSec`（防单次脏数据），
-    /// 或云端 poweredOff 且仪表已停帧 ≥ 3 秒时返回 true。
-    /// 改装外接控制器车辆（如速牛）骑行中云端 `lockStatus` 可能滞后或常驻 0，只要车辆在移动就绝不误杀；
-    /// 地库无网（unknown）恒为 false，绝不误杀。
+    /// 推流期间是否结合云端开关机状态加速确认「车机已关机」：
+    /// **铁律**：极核 PXC 为双向 TCP + 车机主动拉帧，只要车机仍在正常拉帧（`dashboardSilentSec < 3s`），
+    /// 即使极核云端因同步延迟推来旧的 `lockStatus == 0`，也**绝不断开正在进行的投屏**！
+    /// 仅当车辆静止（`isMoving == false`）且**真实链路已停帧 ≥ 3 秒**且云端同步为关机时，才提前确认关机。
     static func shouldStopForVehiclePowerOff(
         isPoweredOff: Bool,
         poweredOffElapsedSec: TimeInterval?,
@@ -176,23 +175,29 @@ enum ProjectionResumePolicy {
         isMoving: Bool = false
     ) -> Bool {
         guard isPoweredOff, !isMoving else { return false }
-        if let silent = dashboardSilentSec, silent >= 3.0 { return true }
-        guard let elapsed = poweredOffElapsedSec else { return false }
-        return elapsed >= poweredOffConfirmSec
+        guard let silent = dashboardSilentSec, silent >= 3.0 else { return false }
+        return true
     }
 
-    /// 车机重启自动续投前是否因「车辆明确仍处于关机/锁车态」而暂缓发握手：
-    /// - 若车辆正在移动（`isMoving == true`）或 10930 已经历过「离线 → 重新上线」（`sawPortDown == true`，
-    ///   说明车机刚完成冷启动），绝不让滞后/改装车常驻 0 的云端锁车态死锁重连；
-    /// - 仅在 `vehiclePowerStateRaw == 0` 且从未见过 10930 下线（浅休眠残留）且静止时才暂缓；
-    /// - 1（poweredOn）或 -1（unknown，地库无网兜底）：放行，由 10930 轻探活驱动重连。
+    /// 车机重启自动续投前是否因云端锁车态暂缓发握手：
+    /// 极核云端 `lockStatus` 在车机关机→再开机期间普遍存在几十秒级延迟，若以云端 `0` 阻断已经通过
+    /// 本地 TCP `10930` 轻探活确认上线的车机，会导致「再开机不继续投屏」。
+    /// 只要本次会话由用户手动开启了投屏、且本地 `10930` 端口已就绪（并走过稳定等待），即直接放行重连。
     static func shouldDeferAutoResumeForPowerOff(
         vehiclePowerStateRaw: Int,
         sawPortDown: Bool = false,
         isMoving: Bool = false
     ) -> Bool {
-        guard !isMoving, !sawPortDown else { return false }
-        return vehiclePowerStateRaw == 0
+        false
+    }
+
+    /// 断连后的冷却时间：
+    /// - 若已确认 10930 端口掉线（车机已关机/冷启动），车机旧会话已随断电清空，无需死等 11s，
+    ///   端口恢复上线后走 3s 稳定等待即可直接重连；
+    /// - 仅在端口从未掉线（仅流卡死/半开）时等 11s 旧会话超时回收。
+    static func effectiveReconnectCooldownSec(sawPortDown: Bool, attempt: Int) -> TimeInterval {
+        if attempt > 0 { return handshakeRetryBackoffSec(attempt: attempt) }
+        return sawPortDown ? 0.0 : oldSessionCooldownSec
     }
 
     /// 提取 IPv4 的 /24 网段前缀（如 `"192.168.0."`），非合法点分 IPv4 返回空串
@@ -214,17 +219,17 @@ enum ProjectionResumePolicy {
         return localPrefix == subnetPrefix(dashboardIP.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// 是否允许把持久化投屏意图升级成本次自动续投。
+    /// 是否允许把上次进程遗留的持久化投屏意图升级为本次冷启动自动续投。
     ///
-    /// 意图的写入锚点是「用户手动开始投屏」（CPMirrorController.start 非自动恢复分支），
-    /// 清除锚点是「用户手动停止」（stop(failed:false) → clearIntent）。因此「意图新鲜存在」
-    /// 本身就等于「用户处于投屏状态且没有手动收手」——App 重启后允许自动续投：
-    /// 手机靠近车机热点、车机开机、10930 就绪即自动连接并投屏（用户确认的使用方案 2/3）。
-    /// 没有手动开始过投屏 → 没有意图 → 不会误投（原来的「没开自动投屏却自动投屏」问题仍被封住）。
-    /// 不额外要求 `autoStartOnWiFi` 开关：那是「连上此 Wi-Fi 就主动发起」的独立路径，
-    /// 与「我正在投屏、车机重启后要接着投」是两件事。
-    static func shouldArmPersistedAutoResume(hasPersistedIntent: Bool) -> Bool {
-        hasPersistedIntent
+    /// **铁律**：新打开 App 时，用户尚未点击「开始投屏」，绝不能私自用历史残留意图自动向车机投屏；
+    /// 只有当用户显式打开了「连上车机 Wi-Fi 自动开始投屏」开关（`autoStartEnabled == true`）时，
+    /// 才允许冷启动自动恢复。本次 App 运行期间手动点过「开始投屏」后的车机关机→再开机续投，
+    /// 由内存态续投主管接管，不依赖跨重启意图。
+    static func shouldArmPersistedAutoResume(
+        hasPersistedIntent: Bool,
+        autoStartEnabled: Bool = false
+    ) -> Bool {
+        hasPersistedIntent && autoStartEnabled
     }
 
     /// 灵动岛独立存活兜底的连续判定阈值（拍）：

@@ -384,11 +384,15 @@ final class CPMirrorController: ObservableObject {
         }
         // 手机已回到车机 /24 网段（人还在车旁）：不释放跨会话保活，持续守候 10930 就绪
         resumeAwaySinceUptime = nil
-        // 同步刷新车辆开关机状态（不阻断 10930 轻探活；仅当 10930 一直在线未掉过线且云端锁车时才暂缓握手）
+        // 同步刷新车辆开关机状态（仅记日志供排查，绝不阻断 10930 就绪后的自动重连）
         VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 4.0)
         guard now >= resumeNextRetryAt, !resumeProbing else { return }
         let dropAt = lastAutoResumeDropUptime
-        let oldSessionReadyAt = dropAt > 0 ? dropAt + ProjectionResumePolicy.oldSessionCooldownSec : now
+        let cooldown = ProjectionResumePolicy.effectiveReconnectCooldownSec(
+            sawPortDown: resumeSawPortDown,
+            attempt: resumeAttempts
+        )
+        let oldSessionReadyAt = dropAt > 0 ? dropAt + cooldown : now
         guard now >= oldSessionReadyAt else { return }
 
         let elapsed = dropAt > 0 ? max(0, now - dropAt) : 0
@@ -1090,24 +1094,23 @@ final class CPMirrorController: ObservableObject {
         guard startToken == token, phase.isRunning else { return }
         let now = ProcessInfo.processInfo.systemUptime
 
-        // 0) 车辆开关机主动核验（针对「车机关机浅休眠期间热点/10930/拉帧未立即断电」场景）：
-        //    推流期间每 4 秒节流查询一次云端锁车/关机状态；连续 4 秒确认关机（或关机且停帧 >=3s）
-        //    立即停掉极核与 CarPlay 会话（不再发帧、界面退出「投屏中」、收起灵动岛），
-        //    同时保留后台保活并交给进程级主管守候下次开机自动重连。地库无网（.unknown）绝不误杀。
-        if castToZeeho {
+        // 0) 车辆开关机云端辅助核验：
+        //    极核 PXC 为双向 TCP + 车机主动拉帧，只要车机仍在正常拉帧（silence < 3s），
+        //    绝不因滞后云端 `lockStatus == 0` 踢断正常投屏；仅在真实停帧 >= 3s 且静止且云端关机时提前停流。
+        if castToZeeho, dashboardActive {
             VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 4.0)
             let powerState = VehiclePowerMonitor.shared.freshState()
-            if powerState == .poweredOff {
+            let clock = dashboardFrameSilence(now: now)
+            if powerState == .poweredOff, clock.sentAny {
                 if poweredOffSinceUptime == nil { poweredOffSinceUptime = now }
                 let offElapsed = now - (poweredOffSinceUptime ?? now)
-                let dashSilence = dashboardActive ? dashboardFrameSilence(now: now).silence : 3.0
                 if ProjectionResumePolicy.shouldStopForVehiclePowerOff(
                     isPoweredOff: true,
                     poweredOffElapsedSec: offElapsed,
-                    dashboardSilentSec: dashSilence,
+                    dashboardSilentSec: clock.silence,
                     isMoving: isVehicleMoving()
                 ) {
-                    appendLog("检测到车辆已关机（云端确认锁车 \(Int(offElapsed))s），停止推流与 CarPlay 并保持后台守候等待开机自动重连")
+                    appendLog("车机已停帧 \(Int(clock.silence ?? 0))s 且云端显示锁车，暂停投屏并守候开机自动重连")
                     shouldAutoResumeAfterReconnect = true
                     lastAutoResumeDropUptime = now
                     stop(
@@ -1697,10 +1700,9 @@ final class CPMirrorController: ObservableObject {
                     portStillUp = await ProjectionResumePolicy.probeTCPPort(host: ip, port: ProjectionResumePolicy.defaultDashboardPort, timeoutSec: 1.5)
                 }
                 guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
-                VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 2.0)
-                let poweredOff = VehiclePowerMonitor.shared.freshState() == .poweredOff
-                if !networkAlive || !portStillUp || poweredOff {
-                    self.appendLog("断开复检确认车机关机/重启（目标 \(ip):10930 可达=\(portStillUp)，锁车=\(poweredOff)），进入自动续投守候")
+                // 以本地网络与 10930 端口实测为准，不被滞后云端锁车态误导
+                if !networkAlive || !portStillUp {
+                    self.appendLog("断开复检确认车机关机/重启（目标 \(ip):10930 可达=\(portStillUp)，网络=\(networkAlive)），进入自动续投守候")
                     self.scheduleDashboardReconnect(sawPortDown: true)
                     return
                 }
@@ -1734,11 +1736,12 @@ final class CPMirrorController: ObservableObject {
             dashboardDroppedAtUptime = now
         }
 
-        let cooldown = dashboardReconnects == 0
-            ? ProjectionResumePolicy.oldSessionCooldownSec
-            : ProjectionResumePolicy.handshakeRetryBackoffSec(attempt: dashboardReconnects)
+        let cooldown = ProjectionResumePolicy.effectiveReconnectCooldownSec(
+            sawPortDown: sawPortDown,
+            attempt: dashboardReconnects
+        )
         zeehoStatus = dashboardNetworkAlive() ? "等待车机投屏服务就绪…" : "已离车 · 90 秒内回来自动续投"
-        appendLog("仪表链路已断开，\(Int(cooldown)) 秒后起由 10930 轻探活自动续投")
+        appendLog("仪表链路已断开，\(Int(cooldown)) 秒后起由 10930 轻探活自动续投（端口已掉线=\(sawPortDown ? "是" : "否")）")
         startDashboardReturnWatcher(
             token: startToken,
             requireExitReset: false,
@@ -1845,16 +1848,14 @@ final class CPMirrorController: ObservableObject {
                             timeoutSec: 1.5
                         )
                         guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
-                        VehiclePowerMonitor.shared.triggerRefreshIfNeeded(minInterval: 3.0)
-                        let poweredOff = VehiclePowerMonitor.shared.freshState() == .poweredOff
-                        if !stillUp || poweredOff {
+                        if !stillUp {
                             waitingForExitReset = false
                             sawPortDown = true
                             portDownSinceUptime = now
                             self.dashboardReconnects = 0
                             lastLoggedUnreachableTarget = ""
                             self.zeehoStatus = "车机已关机 · 开机后自动续投"
-                            self.appendLog("检测到车机关机（目标 \(targetIP):10930 可达=\(stillUp)，锁车=\(poweredOff)），下次开机将自动恢复投屏")
+                            self.appendLog("检测到车机关机（目标 \(targetIP):10930 无响应），下次开机将自动恢复投屏")
                         }
                     }
                     continue

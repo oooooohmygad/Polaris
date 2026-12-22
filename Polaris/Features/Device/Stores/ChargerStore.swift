@@ -252,12 +252,21 @@ final class ChargerStore: ObservableObject {
     /// 设置块读取中
     @Published private(set) var isReadingSettings = false
 
-    /// 轮询间隔（秒）
-    @Published var pollInterval: TimeInterval = devicePollInterval(
-        key: "device.charger.pollInterval", default: 1.0
-    ) {
+    /// 轮询间隔（秒），默认 0.5s 保证实时响应
+    @Published var pollInterval: TimeInterval = {
+        let key = "device.charger.pollInterval"
+        let migratedKey = "device.charger.pollInterval.fastDefaultV2"
+        if !UserDefaults.standard.bool(forKey: migratedKey) {
+            UserDefaults.standard.set(true, forKey: migratedKey)
+            let existing = UserDefaults.standard.double(forKey: key)
+            if existing <= 0 || abs(existing - 1.0) < 0.001 {
+                UserDefaults.standard.set(0.5, forKey: key)
+            }
+        }
+        return devicePollInterval(key: key, default: 0.5, min: 0.2)
+    }() {
         didSet {
-            let next = setDevicePollInterval(pollInterval, key: "device.charger.pollInterval")
+            let next = setDevicePollInterval(pollInterval, key: "device.charger.pollInterval", min: 0.2)
             if next != pollInterval { pollInterval = next }
         }
     }

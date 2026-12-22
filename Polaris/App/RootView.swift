@@ -138,13 +138,20 @@ struct RootView: View {
         .animation(nil, value: scenePhase)
     }
 
-    /// App 级投屏自动续投武装：只要「投屏意图」还在（用户手动开始过投屏、没手动停止），
-    /// 一启动就交给进程级续投主管守候——不要求用户先进入仪表页。
-    /// 过去武装只发生在 MirrorView.onAppear：从其他标签打开 App 时没有任何守候者，
-    /// 于是「车机关机 → 再开机」永远不会自动连接并投屏（真机反馈）。
+    /// App 冷启动投屏意图核验：
+    /// 未开启「连上车机 Wi-Fi 自动开始投屏」开关时，冷启动绝不自作主张恢复上次遗留意图自动开投
+    /// （同时清理陈旧持久化意图，防止打开 App 还没点「开始投屏」车机就自己开始投屏）；
+    /// 本次会话内手动点「开始投屏」后的车机关机→再开机续投由内存态主管接管。
     private func armProjectionAutoResumeIfNeeded() {
         guard model.isLoggedIn else { return }
-        guard ProjectionResumePolicy.loadIntent(for: .carPlay) != nil else { return }
-        CPMirrorController.shared.armPersistedAutoResume()
+        let autoStartCarPlay = UserDefaults.standard.bool(forKey: "mirror.autoStart.wifi")
+        if ProjectionResumePolicy.shouldArmPersistedAutoResume(
+            hasPersistedIntent: ProjectionResumePolicy.loadIntent(for: .carPlay) != nil,
+            autoStartEnabled: autoStartCarPlay
+        ) {
+            CPMirrorController.shared.armPersistedAutoResume()
+        } else if !autoStartCarPlay {
+            ProjectionResumePolicy.clearIntent(onlyIfMode: .carPlay)
+        }
     }
 }

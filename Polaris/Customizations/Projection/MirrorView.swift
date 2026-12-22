@@ -100,12 +100,9 @@ struct MirrorView: View {
                 if !controller.phase.isRunning,
                    !controller.shouldAutoResumeAfterReconnect,
                    ProjectionSessionGate.shared.owner == nil,
-                   // 意图由「手动开始投屏」锚定、「手动停止」清除（24h 有效）——
-                   // 它存在就说明用户处于投屏状态且没有收手，App 重启后允许自动续投
-                   // （手机靠近车机热点 + 车机开机 + 10930 就绪即自动连接并投屏）。
-                   // 没有手动开始过投屏 → 没有意图 → 不会误投（问题 1 仍被封住）。
                    ProjectionResumePolicy.shouldArmPersistedAutoResume(
-                       hasPersistedIntent: ProjectionResumePolicy.loadIntent(for: .carPlay) != nil
+                       hasPersistedIntent: ProjectionResumePolicy.loadIntent(for: .carPlay) != nil,
+                       autoStartEnabled: store.autoStartOnWiFi
                    ) {
                     controller.armPersistedAutoResume()
                 }
