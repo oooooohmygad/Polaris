@@ -54,11 +54,10 @@ extension ChargerRealtimeTable {
         .init(ChargerRegDef(0x009E, 2, 100, signed: true, "portVoltageZeroPoint", "端口电压零点", "V"), level: 9),
     ]
 
-    private static let customParameters: [ChargerServiceParameter] = (1...16).map { index in
+    private static let customParameters: [ChargerServiceParameter] = (1...16).map { (index: Int) -> ChargerServiceParameter in
         let offset = Int(ChargerSettingsBlock.custom.start) + (index - 1) * 2
-        return ChargerServiceParameter(
-            ChargerRegDef(offset, 2, 1, "customParameter\(index)", "自定义参数 \(index)"), level: 3
-        )
+        let def = ChargerRegDef(offset, 2, 1, "customParameter\(index)", "自定义参数 \(index)")
+        return ChargerServiceParameter(def, level: 3)
     }
 
     private static let factoryParameters: [ChargerServiceParameter] = [

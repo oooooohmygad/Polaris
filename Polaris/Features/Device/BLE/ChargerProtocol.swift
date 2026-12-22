@@ -305,6 +305,12 @@ struct ChargerSettingsBlock {
     static let calibration = ChargerSettingsBlock(key: "calibrationParam", title: "校准参数", start: 0x008A, length: 0x20)
     /// systemParam=02AA0040：系统参数
     static let system = ChargerSettingsBlock(key: "systemParam", title: "系统参数", start: 0x00AA, length: 0x40)
+    /// otherParam=02EA0012：电池激活参数
+    static let activation = ChargerSettingsBlock(key: "otherParam", title: "电池激活参数", start: 0x00EA, length: 0x12)
+    /// customParam=02FC0020：自定义参数
+    static let custom = ChargerSettingsBlock(key: "customParam", title: "自定义参数", start: 0x00FC, length: 0x20)
+    /// factoryParam=021002B6：设备与厂家参数
+    static let factory = ChargerSettingsBlock(key: "factoryParam", title: "设备与厂家参数", start: 0x0210, length: 0xB6)
 }
 
 /// 电源参数段（reportDefine[12] off 0..0x19，13 × uint16）
