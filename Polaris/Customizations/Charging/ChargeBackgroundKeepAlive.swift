@@ -1,26 +1,36 @@
 import AVFoundation
+import CoreLocation
 import Foundation
 import UIKit
 
 #if !WIDGET_EXTENSION
-private final class ChargeAudioPlayingBox: @unchecked Sendable {
-    static let shared = ChargeAudioPlayingBox()
+private final class ChargeKeepAliveStateBox: @unchecked Sendable {
+    static let shared = ChargeKeepAliveStateBox()
     private let lock = NSLock()
-    private var playing = false
+    private var playingAudio = false
+    private var locationActive = false
 
-    func get() -> Bool { lock.withLock { playing } }
-    func set(_ value: Bool) { lock.withLock { playing = value } }
+    func getAudio() -> Bool { lock.withLock { playingAudio } }
+    func setAudio(_ value: Bool) { lock.withLock { playingAudio = value } }
+    func getLocation() -> Bool { lock.withLock { locationActive } }
+    func setLocation(_ value: Bool) { lock.withLock { locationActive = value } }
 }
 
-/// 充电灵动岛后台保活：仅在「车辆充电中（未满 100%）」期间激活极低幅无声音频（mixWithOthers）
-/// + 系统后台任务双保险，防止锁屏/切后台后被 iOS 挂起，使锁屏与灵动岛持续实时刷新至 100%。
+/// 充电灵动岛后台保活：仅在「车辆充电中（未满 100%）」期间维持进程存活，
+/// 使锁屏与灵动岛持续实时刷新至 100%。
+///
+/// 双层保活策略：
+/// - **主方案（iOS 17+ `CLBackgroundActivitySession` + 3km 粗略低功耗定位）**：
+///   与已验证后台稳定运行的 `RideLearningKeepAlive` 同源；不占用音频会话、零干扰蓝牙耳机/维麦通音乐、
+///   且不会被 iOS 26/27 `mediaserverd` 静音检测挂起。仅在充电未满 100% 时激活，不读取/存储/上传任何坐标。
+/// - **兜底方案（未授予位置权限时）**：自动回退为 48 kHz / -78 dBFS 非零静音（`.mixWithOthers`）。
 ///
 /// 边界纪律：
-/// - 未充电、充满 100%、拔枪或退出登录时立刻停播并释放音频会话，平时零耗电；
+/// - 未充电、充满 100%、拔枪或退出登录时立刻停止并释放全部保活资源，平时零耗电；
 /// - 若 CarPlay 投屏保活（CPKeepAlive）正在运行，不抢占或关闭其音频会话；
-/// - 使用 `.playback` + `.mixWithOthers`，绝不打断音乐、导航语音或通话；来电/Siri 中断结束后自动恢复。
+/// - 使用独立 `DispatchSourceTimer`，彻底脱离 SwiftUI `.task` 生命周期，锁屏后仍按 20 秒节拍稳定拉电。
 @MainActor
-final class PolarisChargeBackgroundKeepAlive: ObservableObject {
+final class PolarisChargeBackgroundKeepAlive: NSObject, ObservableObject, CLLocationManagerDelegate {
     static let shared = PolarisChargeBackgroundKeepAlive()
 
     private static let enabledKey = "polaris.charge.backgroundKeepAlive"
@@ -40,71 +50,84 @@ final class PolarisChargeBackgroundKeepAlive: ObservableObject {
 
     /// 线程安全只读快照（供跨模块 AudioSessionCoordinator 查询，绝不阻塞主线程）
     nonisolated static var isAudioKeepAlivePlaying: Bool {
-        ChargeAudioPlayingBox.shared.get()
+        ChargeKeepAliveStateBox.shared.getAudio()
+    }
+
+    /// 线程安全只读快照（供诊断日志导出确认当前是否启用低功耗定位后台保活）
+    nonisolated static var isLocationKeepAliveRunning: Bool {
+        ChargeKeepAliveStateBox.shared.getLocation()
     }
 
     private static func setPlayingAudioFlag(_ value: Bool) {
-        ChargeAudioPlayingBox.shared.set(value)
+        ChargeKeepAliveStateBox.shared.setAudio(value)
+    }
+
+    private static func setLocationFlag(_ value: Bool) {
+        ChargeKeepAliveStateBox.shared.setLocation(value)
     }
 
     @Published private(set) var isActive = false
-    /// 后台定时保活心跳回调：由 `PolarisChargeRefreshModifier` 注册，作为 SwiftUI `.task` 之外的 RunLoop 独立拉电兜底，
-    /// 防止锁屏后 SwiftUI 视图树挂起导致充电灵动岛停更翻黄。
+    /// 后台定时保活心跳回调：由 `PolarisChargeRefreshModifier` 注册，由 `DispatchSourceTimer` 独立驱动，
+    /// 防止锁屏后 SwiftUI 视图树 `.task` 挂起导致充电灵动岛停更。
     var onBackgroundTick: (() -> Void)?
     /// 静音保活播放器此刻是否正在占用音频会话（供 CPKeepAlive / 仪表保活协调释放）
     var isPlayingAudio: Bool { player?.isPlaying == true }
     private var player: AVAudioPlayer? {
         didSet { Self.setPlayingAudioFlag(player?.isPlaying == true) }
     }
-    private var watchdog: Timer?
+    private var locationManager: CLLocationManager?
+    private var backgroundSession: CLBackgroundActivitySession?
+    private var locationKeepAliveActive = false {
+        didSet { Self.setLocationFlag(locationKeepAliveActive) }
+    }
+    private var watchdogSource: DispatchSourceTimer?
     private var bgTask: UIBackgroundTaskIdentifier = .invalid
     private var observing = false
     private var isInterrupted = false
+    private var lastBackgroundTickUptime: TimeInterval = 0
 
-    private init() {}
+    private override init() {
+        super.init()
+    }
 
     func setChargingActive(_ active: Bool) {
         let shouldRun = active && Self.enabled
         if shouldRun {
             guard !isActive else {
-                ensurePlayingIfNeeded()
+                ensureKeepAliveRunning()
                 return
             }
             isActive = true
             isInterrupted = false
             observeIfNeeded()
-            PolarisDiagnosticLog.log("AUDIO", "充电后台保活已启动（前台预持 48kHz 非零静音，锁屏不中断）")
-            // 关键：必须在「前台」就开始播放 48 kHz / -78 dBFS 非零静音（.playback + .mixWithOthers），
-            // 才能让 iOS runningboardd 在用户按下锁屏键之前就持有有效的 audio 后台运行资格；
-            // 过去推迟到 willResignActive 才起播，CoreAudio 来不及出首帧就被挂起，导致 30 秒后电量停止更新、灵动岛翻黄。
-            // 未充电或充满 100% 后立刻停播释放；充电中已在播时直接短路，不重复 setActive，不打断蓝牙音乐。
-            ensurePlayingIfNeeded()
+            ensureKeepAliveRunning()
             startWatchdog()
         } else {
-            guard isActive || player != nil || bgTask != .invalid else { return }
+            guard isActive || player != nil || locationKeepAliveActive || backgroundSession != nil || bgTask != .invalid else { return }
+            let hadAudio = player != nil
             isActive = false
             isInterrupted = false
-            watchdog?.invalidate()
-            watchdog = nil
-            player?.stop()
-            player = nil
+            watchdogSource?.cancel()
+            watchdogSource = nil
+            stopLocationKeepAlive()
+            stopAudioFallback()
             endBackgroundTask()
-            PolarisDiagnosticLog.log("AUDIO", "充电后台保活已关闭")
-            // 若 CarPlay 投屏正在用同一音频会话，绝不把它关掉
-            if !CPKeepAlive.shared.isRunning {
+            PolarisDiagnosticLog.log("CHARGE", "充电后台保活已关闭（释放全部后台资源）")
+            // 仅当本模块确实占过音频兜底且 CarPlay 未运行时才释放音频会话，绝不打断用户音乐
+            if hadAudio && !CPKeepAlive.shared.isRunning {
                 try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             }
         }
     }
 
-    /// 锁屏 / 切后台瞬间同步确认后台保活播放器正在运行，并续期系统后台任务兜底。
+    /// 锁屏 / 切后台瞬间同步确认后台保活运行中，并续期系统后台任务兜底。
     func activateForBackgroundTransition() {
-        guard isActive, !isInterrupted else { return }
+        guard isActive else { return }
         renewBackgroundTaskIfNeeded()
-        ensurePlayingIfNeeded()
+        ensureKeepAliveRunning()
     }
 
-    /// 退后台瞬间申请一份系统后台任务作为音频中断/切换过渡期的兜底续命
+    /// 退后台瞬间申请一份系统后台任务作为状态切换过渡期的兜底续命
     func renewBackgroundTaskIfNeeded() {
         guard isActive else { return }
         if bgTask != .invalid {
@@ -124,14 +147,68 @@ final class PolarisChargeBackgroundKeepAlive: ObservableObject {
         bgTask = .invalid
     }
 
-    private var lastBackgroundTickUptime: TimeInterval = 0
+    private func ensureKeepAliveRunning() {
+        guard isActive else { return }
+        if ensureLocationKeepAliveIfAuthorized() {
+            // 主方案（CLBackgroundActivitySession + 3km 低功耗定位）已生效：释放静音音频避免干扰蓝牙音乐
+            stopAudioFallback()
+            return
+        }
+        // 未授予位置权限时自动回退为 48 kHz 非零静音保活
+        ensureAudioFallbackIfNeeded()
+    }
 
-    private func ensurePlayingIfNeeded() {
+    /// 返回 true 表示已成功持有 `CLBackgroundActivitySession` + 3km 粗略定位后台资格。
+    @discardableResult
+    private func ensureLocationKeepAliveIfAuthorized() -> Bool {
+        let mgr = locationManager ?? makeLocationManager()
+        locationManager = mgr
+        let status = mgr.authorizationStatus
+        guard status == .authorizedWhenInUse || status == .authorizedAlways else {
+            return false
+        }
+        if !locationKeepAliveActive {
+            backgroundSession = CLBackgroundActivitySession()
+            mgr.allowsBackgroundLocationUpdates = true
+            mgr.showsBackgroundLocationIndicator = true
+            mgr.startUpdatingLocation()
+            locationKeepAliveActive = true
+            PolarisDiagnosticLog.log("CHARGE", "充电后台保活已激活（低功耗 CLBackgroundActivitySession · 3km 粗略定位 · 充满 100% 自动停止，state=\(UIApplication.shared.applicationState.rawValue)）")
+        }
+        return true
+    }
+
+    private func makeLocationManager() -> CLLocationManager {
+        let mgr = CLLocationManager()
+        mgr.delegate = self
+        // 最低功耗粗略定位档位：仅用于保持充电后台进程存活，不拉起高精度 GPS 芯片，不保存/上传任何坐标
+        mgr.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+        mgr.distanceFilter = 5000
+        mgr.activityType = .other
+        mgr.pausesLocationUpdatesAutomatically = false
+        return mgr
+    }
+
+    private func stopLocationKeepAlive() {
+        guard locationKeepAliveActive || backgroundSession != nil else { return }
+        locationManager?.stopUpdatingLocation()
+        locationManager?.allowsBackgroundLocationUpdates = false
+        backgroundSession?.invalidate()
+        backgroundSession = nil
+        locationKeepAliveActive = false
+    }
+
+    private func stopAudioFallback() {
+        guard player != nil else { return }
+        player?.stop()
+        player = nil
+    }
+
+    private func ensureAudioFallbackIfNeeded() {
         guard isActive, !isInterrupted else { return }
         // CarPlay 投屏已持有后台音频资格，复用即可，不重复创建播放器
         if CPKeepAlive.shared.isRunning {
-            player?.stop()
-            player = nil
+            stopAudioFallback()
             return
         }
         let session = AVAudioSession.sharedInstance()
@@ -150,8 +227,6 @@ final class PolarisChargeBackgroundKeepAlive: ObservableObject {
             try session.setActive(true)
             let p = try player ?? Self.makeSilentPlayer()
             p.numberOfLoops = -1
-            // 关键：volume 保持 1.0，由波形本身控制为 ±4 LSB（-78 dBFS，人耳与耳机完全听不见）。
-            // 过去 volume=0.005 × ±2 LSB = 0.01 量化成数字全零，被 iOS 26/27 mediaserverd 判假静音挂起！
             p.volume = 1.0
             if !p.isPlaying {
                 p.prepareToPlay()
@@ -159,35 +234,38 @@ final class PolarisChargeBackgroundKeepAlive: ObservableObject {
             player = p
             if !(p.isPlaying || p.play()) {
                 player = nil
-                PolarisDiagnosticLog.log("AUDIO", "充电后台保活启动失败（play 返回 false，state=\(UIApplication.shared.applicationState.rawValue)）")
+                PolarisDiagnosticLog.log("AUDIO", "充电静音兜底启动失败（play 返回 false，state=\(UIApplication.shared.applicationState.rawValue)）")
             } else {
                 Self.setPlayingAudioFlag(true)
-                PolarisDiagnosticLog.log("AUDIO", "充电后台保活已激活（48kHz/-78dBFS 非零静音，state=\(UIApplication.shared.applicationState.rawValue)）")
+                PolarisDiagnosticLog.log("AUDIO", "充电静音兜底已激活（未授权定位，回退 48kHz/-78dBFS 非零静音，state=\(UIApplication.shared.applicationState.rawValue)）")
             }
         } catch {
             player = nil
-            PolarisDiagnosticLog.log("AUDIO", "充电后台保活异常（state=\(UIApplication.shared.applicationState.rawValue)）：\(error.localizedDescription)")
+            PolarisDiagnosticLog.log("AUDIO", "充电静音兜底异常（state=\(UIApplication.shared.applicationState.rawValue)）：\(error.localizedDescription)")
         }
     }
 
+    /// 独立 `DispatchSourceTimer`：锁屏后即便 SwiftUI `.task` 暂停仍按 20 秒节拍可靠触发拉电与灵动岛更新。
     private func startWatchdog() {
-        watchdog?.invalidate()
+        watchdogSource?.cancel()
         lastBackgroundTickUptime = ProcessInfo.processInfo.systemUptime
-        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now() + 5, repeating: .seconds(5), leeway: .seconds(2))
+        timer.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
                 guard let self, self.isActive else { return }
-                self.ensurePlayingIfNeeded()
+                self.ensureKeepAliveRunning()
                 if UIApplication.shared.applicationState != .active {
                     let now = ProcessInfo.processInfo.systemUptime
-                    if now - self.lastBackgroundTickUptime >= 15.0 {
+                    if now - self.lastBackgroundTickUptime >= 20.0 {
                         self.lastBackgroundTickUptime = now
                         self.onBackgroundTick?()
                     }
                 }
             }
         }
-        RunLoop.main.add(timer, forMode: .common)
-        watchdog = timer
+        timer.resume()
+        watchdogSource = timer
     }
 
     private func observeIfNeeded() {
@@ -197,7 +275,7 @@ final class PolarisChargeBackgroundKeepAlive: ObservableObject {
         nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let typeRaw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             Task { @MainActor [weak self] in
-                guard let self, self.isActive, let typeRaw,
+                guard let self, self.isActive, !self.locationKeepAliveActive, let typeRaw,
                       let type = AVAudioSession.InterruptionType(rawValue: typeRaw) else { return }
                 switch type {
                 case .began:
@@ -205,7 +283,7 @@ final class PolarisChargeBackgroundKeepAlive: ObservableObject {
                     self.renewBackgroundTaskIfNeeded()
                 case .ended:
                     self.isInterrupted = false
-                    self.ensurePlayingIfNeeded()
+                    self.ensureAudioFallbackIfNeeded()
                 @unknown default:
                     break
                 }
@@ -214,26 +292,23 @@ final class PolarisChargeBackgroundKeepAlive: ObservableObject {
         nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             let reasonRaw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
             Task { @MainActor [weak self] in
-                guard let self, self.isActive, !self.isInterrupted, !CPKeepAlive.shared.isRunning else { return }
+                guard let self, self.isActive, !self.locationKeepAliveActive, !self.isInterrupted, !CPKeepAlive.shared.isRunning else { return }
                 guard let reasonRaw, let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw) else { return }
-                // 仅当后台保活类别确实被别的组件改出 .playback/.playAndRecord，或旧音频设备断开导致停播时才恢复，
-                // 绝不因蓝牙设备接入/同类 .categoryChange 无条件销毁重建播放器惊扰音频。
                 if reason == .categoryChange {
                     let cat = AVAudioSession.sharedInstance().category
                     guard cat != .playback, cat != .playAndRecord else { return }
-                    self.player?.stop()
-                    self.player = nil
-                    self.ensurePlayingIfNeeded()
+                    self.stopAudioFallback()
+                    self.ensureAudioFallbackIfNeeded()
                 } else if reason == .oldDeviceUnavailable, self.player?.isPlaying != true {
-                    self.ensurePlayingIfNeeded()
+                    self.ensureAudioFallbackIfNeeded()
                 }
             }
         }
         nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.isActive else { return }
+                guard let self, self.isActive, !self.locationKeepAliveActive else { return }
                 self.player = nil
-                self.ensurePlayingIfNeeded()
+                self.ensureAudioFallbackIfNeeded()
             }
         }
         nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -245,7 +320,7 @@ final class PolarisChargeBackgroundKeepAlive: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self, self.isActive else { return }
                 self.renewBackgroundTaskIfNeeded()
-                self.ensurePlayingIfNeeded()
+                self.ensureKeepAliveRunning()
             }
         }
         nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -253,7 +328,7 @@ final class PolarisChargeBackgroundKeepAlive: ObservableObject {
                 guard let self else { return }
                 self.endBackgroundTask()
                 if self.isActive {
-                    self.ensurePlayingIfNeeded()
+                    self.ensureKeepAliveRunning()
                 }
             }
         }
@@ -262,13 +337,36 @@ final class PolarisChargeBackgroundKeepAlive: ObservableObject {
                 guard let self else { return }
                 self.endBackgroundTask()
                 if self.isActive {
-                    self.ensurePlayingIfNeeded()
+                    self.ensureKeepAliveRunning()
                 }
             }
         }
     }
 
-    /// 1 秒 48 kHz 单声道 20 Hz 极低幅正弦 PCM WAV（硬件原生采样率，零磁盘 I/O，不触发蓝牙 A2DP 重采样抖动）
+    // MARK: - CLLocationManagerDelegate（仅借后台保活资格，不读取/保存/上传任何位置坐标）
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        MainActor.assumeIsolated {
+            guard self.isActive else { return }
+            let status = manager.authorizationStatus
+            if status == .authorizedWhenInUse || status == .authorizedAlways {
+                self.ensureKeepAliveRunning()
+            } else if status == .denied || status == .restricted {
+                self.stopLocationKeepAlive()
+                self.ensureAudioFallbackIfNeeded()
+            }
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        // 故意丢弃坐标：仅借系统低功耗 CLBackgroundActivitySession 维持充电轮询存活
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        // 忽略偶发粗略定位错误，不中断后台会话
+    }
+
+    /// 1 秒 48 kHz 单声道 20 Hz 极低幅正弦 PCM WAV（未授予位置权限时的兜底方案）
     private static func makeSilentPlayer() throws -> AVAudioPlayer {
         let sampleRate = 48000
         let count = sampleRate
@@ -296,7 +394,6 @@ final class PolarisChargeBackgroundKeepAlive: ObservableObject {
         appendLE32(UInt32(dataBytes))
         let omega = 2.0 * Double.pi * 20.0 / Double(sampleRate)
         for i in 0..<count {
-            // ±4 LSB（约 -78 dBFS）：人耳及耳机完全听不见，且在 volume=1.0 下保持严格非零 PCM，防止被 iOS 判假静音挂起
             let sample = Int16((sin(Double(i) * omega) * 4.0).rounded())
             appendLE16(UInt16(bitPattern: sample))
         }

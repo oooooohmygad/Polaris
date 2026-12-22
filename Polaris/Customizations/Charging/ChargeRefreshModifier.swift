@@ -91,13 +91,13 @@ struct PolarisChargeRefreshModifier: ViewModifier {
             }
     }
 
-    /// 独立 RunLoop 心跳兜底：若锁屏后 SwiftUI `.task` 暂停，由 `PolarisChargeBackgroundKeepAlive`
-    /// 的 RunLoop 定时器驱动每 ≥15 秒拉一次最新充电数据并更新灵动岛电量。
+    /// 独立 `DispatchSourceTimer` 心跳兜底：锁屏后 SwiftUI `.task` 暂停，由 `PolarisChargeBackgroundKeepAlive`
+    /// 每 20 秒驱动一次拉电并同步灵动岛（100% 或拔枪后自动停止释放）。
     private func wireBackgroundFallbackTimer() {
         PolarisChargeBackgroundKeepAlive.shared.onBackgroundTick = { [weak model] in
             guard let model, model.isLoggedIn, let vin = model.selectedVehicle?.vinNo else { return }
             let now = Date()
-            if let committed = model.lastChargeCommittedAt, now.timeIntervalSince(committed) < 14 {
+            if let committed = model.lastChargeCommittedAt, now.timeIntervalSince(committed) < 15 {
                 return
             }
             Task { @MainActor in
