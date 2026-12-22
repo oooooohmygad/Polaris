@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>zh_CN</string>
+	<key>CFBundleDisplayName</key>
+	<string>Ride智行</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.6.8</string>
+	<key>CFBundleVersion</key>
+	<string>510</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<!-- ProMotion 高刷：不声明此 key 时 iOS 15+ 一律把 App 钳在 60fps（120Hz 机型也是），
+	     声明后系统才允许按需跑到 120。低配真机需回归视频背景+3D 页的 GPU 压力。 -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict/>
+	</dict>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<false/>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleDefault</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIUserInterfaceStyle</key>
+	<string>Automatic</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>读取 GPS 用于核对车速与显示车辆位置，数据不会上传。</string>
+	<key>NSCameraUsageDescription</key>
+	<string>扫描仪表屏幕上的二维码，读取 Wi-Fi 名称与密码自动回填，画面不会保存或上传。</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>iosamap</string>
+		<string>baidumap</string>
+		<string>qqmap</string>
+		<string>comgooglemaps</string>
+	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>从相册选择图片或视频作为车辆页背景，文件只保存在本机。</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>保存记录仪实时画面截图到相册，文件只保存在本机。</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+    </dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>CarPlay 投屏需要访问本地网络，以接收音视频并向车辆仪表发送画面。</string>
+	<!-- iOS 14+：未声明 Bonjour 服务时 NWListener/NetService 会报 -65555 NoAuth，控制口 7000 随即被掐 -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_airplay._tcp</string>
+		<string>_tds-carkit._tcp</string>
+	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>需要连接保护板、大灯等蓝牙设备读取状态，以及连接车机蓝牙钥匙实现解锁与便捷控车。</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>用于连接车辆蓝牙设备（蚂蚁保护板、石栏大灯、控制器）。</string>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>audio</string>
+        <string>location</string>
+        <!-- 锁屏/后台期间继续轮询 BMS 与灯具状态：没有它，叠画数据在锁屏后冻结 -->
+        <string>bluetooth-central</string>
+    </array>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+        <!-- 后台消息刷新：唤醒后拉收件箱、新消息发本地通知（MessageBackgroundRefresh.swift） -->
+        <string>com.qianxu.jihedrive.messagerefresh</string>
+    </array>
+</dict>
+</plist>

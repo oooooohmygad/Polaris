@@ -1,0 +1,856 @@
+import SceneKit
+import SwiftUI
+import UIKit
+
+/// 主视觉背景来源
+enum BackdropSelection: Equatable {
+    case video
+    case photo
+    case theme(VehicleTheme)
+
+    var isDefault: Bool {
+        if case .theme(let theme) = self { return theme.isDefault }
+        return false
+    }
+
+    /// 视频 / 壁纸主题需要和下方页面做渐隐，默认灰底不用
+    var blendsIntoPage: Bool { !isDefault }
+}
+
+/// 车辆主视觉：左右贴边铺满，背景走 `.background` 不参与布局测量
+struct HeroStage: View {
+    let vehicle: Vehicle
+    let selection: BackdropSelection
+    let videoURL: URL?
+    let videoPoster: UIImage?
+    let photo: UIImage?
+    let modelScene: SCNScene?
+    /// 接口给的是 glb 时就地渲染（与安卓版同一套 model-viewer）
+    var modelGLBFile: URL? = nil
+    /// 这台车有官方 3D 时只出 3D，下载完成前也不要用 2D 占位
+    var prefers3D: Bool = false
+    /// 3D 模型下载失败（常见于仪表 Wi-Fi 等无互联网网络）：回落官方车图并提示，点提示可重试
+    var modelGLBFailed: Bool = false
+    var onRetryModel: (() -> Void)? = nil
+    /// 车辆 Tab 是否在前台：不在时暂停背景视频与 3D 渲染，翻页不吃 GPU
+    var screenActive: Bool = true
+    /// 全车灯跟随外观深浅色：深色亮灯，nil 不下发
+    var lightsOn: Bool? = nil
+    /// 深色主题（纯主题状态，与灯光开关解耦）：下发 3D 页切换车道/风线配色
+    var isDark: Bool = false
+    /// 实时电池充电态；列表里的充电标记不再当默认
+    var liveCharging: Bool? = nil
+    /// 电池接口在拉取中（首次进入/切车）：电量区显示骨架而不是 0% 空数据
+    var batteryLoading: Bool = false
+    /// 真实坐垫状态：开→3D 模型坐垫自动打开，关→自动合上
+    var seatOpen: Bool = false
+    /// 状态变化计数，变化时触发 jhSetSeat 下发
+    var seatSyncToken: Int = 0
+    /// 官方胎压接口读数（bar），优先于车辆详情里的字段
+    var tireFrontBar: Double? = nil
+    var tireRearBar: Double? = nil
+    var tireFrontTemp: Double? = nil
+    var tireRearTemp: Double? = nil
+    var topInset: CGFloat = 12
+    var height: CGFloat = 470
+    let onPickVehicle: () -> Void
+    /// 车机仪表壁纸（不是英雄区背景）
+    let onOpenDashboardWallpaper: () -> Void
+    /// 官方消息收件箱
+    var onOpenMessages: (() -> Void)? = nil
+    var unreadCount: Int = 0
+    /// 车辆页动态主题（视频背景）
+    let onOpenTheme: () -> Void
+    let onOpenCushion: () -> Void
+    /// 胎压监测二级页
+    var onOpenTire: (() -> Void)? = nil
+    /// 电量详情
+    var onOpenBattery: (() -> Void)? = nil
+    /// 拖 3D 时通知外层停掉页面滚动
+    var onInteract: ((Bool) -> Void)? = nil
+    /// 多车才显示左上角切换箭头
+    var canSwitchVehicle: Bool = true
+    /// 递增后 3D 回到初始角度并重新显示胎压标注
+    var cameraReset: Int = 0
+    /// 顶栏是否内置于主视觉。首页整页滚动后顶栏由外层固定渲染（不随页面滚走），
+    /// 这里只留等高占位，保证电量区位置不变
+    var showsTopRow: Bool = true
+
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var renderedGLB: URL?
+    @State private var failedGLB: URL?
+    @State private var modelRotated = false
+    @State private var localReset = 0
+    @State private var entrancePlayed = false
+    private var glbVisible: Bool { modelGLBFile != nil && renderedGLB == modelGLBFile }
+    private var renderFailed: Bool { modelGLBFile != nil && failedGLB == modelGLBFile }
+
+    private var onDark: Bool { !selection.isDefault || videoURL != nil }
+
+    private var primary: Color { onDark ? .white : Theme.label }
+    private var secondaryText: Color { onDark ? Color.white.opacity(0.78) : Theme.secondary }
+
+    /// 主题底边伸进内容区的渐隐高度
+    static let pageBlend: CGFloat = 36
+
+    private var charging: Bool { liveCharging == true }
+
+    var body: some View {
+        let tail = selection.blendsIntoPage ? Self.pageBlend : 0
+        return ZStack(alignment: .top) {
+            backdrop
+                .frame(height: height + tail)
+                .mask(alignment: .top) { backdropMask(total: height + tail) }
+                .allowsHitTesting(false)
+
+            bottomWash(tail: tail)
+                .frame(height: height + tail, alignment: .bottom)
+                .allowsHitTesting(false)
+
+            carLayer
+                .frame(height: height)
+                .clipped()
+
+            VStack(spacing: 0) {
+                if showsTopRow {
+                    topRow
+                } else {
+                    // 顶栏外置固定时保留等高占位，电量区起始位置不变
+                    Color.clear.frame(height: 38)
+                }
+                batteryBlock
+                    .padding(.top, 10)
+                statusRow
+                    .padding(.top, 10)
+                Spacer(minLength: 0)
+                    .allowsHitTesting(false)
+                tireBar
+                    .padding(.bottom, selection.blendsIntoPage ? 10 : 6)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, topInset)
+            .background(Color.clear)
+            .frame(height: height)
+            .clipped()
+            .allowsHitTesting(true)
+        }
+        .frame(height: height + tail, alignment: .top)
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
+
+    private func resetCamera() {
+        localReset += 1
+        if modelGLBFile == nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.68) {
+                modelRotated = false
+            }
+        }
+    }
+
+    // MARK: - 背景
+
+    @ViewBuilder
+    private var backdrop: some View {
+        Group {
+            switch selection {
+                case .video:
+                    videoBackdrop(url: videoURL, poster: videoPoster.map { .image($0) } ?? .none, plays: screenActive)
+
+            case .photo:
+                if let photo {
+                    fillImage(photo).overlay(scrim)
+                } else {
+                    placeholderBackdrop.overlay(scrim)
+                }
+
+            case .theme(let theme):
+                if theme.isDefault {
+                    Theme.groupedBackground
+                } else if let remote = theme.videoURL {
+                    // 云端动态主题：封面垫底 + 循环视频（以前只贴了静图）
+                    videoBackdrop(url: remote, poster: .remote(theme.posterURL), plays: screenActive)
+                } else {
+                    themeBackground(theme).overlay(scrim)
+                }
+            }
+        }
+        .clipped()
+    }
+
+    private func backdropMask(total: CGFloat) -> some View {
+        let fadeStart = total > 1 ? min(0.94, max(0.62, height / total)) : 1
+        return LinearGradient(
+            stops: selection.blendsIntoPage
+                ? [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: fadeStart),
+                    .init(color: Color.black.opacity(0.4), location: min(1, fadeStart + 0.2)),
+                    .init(color: .clear, location: 1)
+                ]
+                : [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: 1)
+                ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    @ViewBuilder
+    private func bottomWash(tail: CGFloat) -> some View {
+        if tail > 0 {
+            LinearGradient(
+                stops: [
+                    .init(color: Theme.groupedBackground.opacity(0), location: 0),
+                    .init(color: Theme.groupedBackground.opacity(0.28), location: 0.45),
+                    .init(color: Theme.groupedBackground.opacity(0.72), location: 0.78),
+                    .init(color: Theme.groupedBackground.opacity(0.92), location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: tail + 36)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private enum PosterSource {
+        case none
+        case image(UIImage)
+        case remote(URL?)
+    }
+
+    @ViewBuilder
+    private func videoBackdrop(url: URL?, poster: PosterSource, plays: Bool = true) -> some View {
+        if let url {
+            let fade = selection.blendsIntoPage
+            ZStack {
+                // 淡出区的垫底只能是页面色。自定义视频的 poster 是 0.2s 静帧，
+                // 和正在播的画面轮胎位置对不齐，一旦从底下透出来就是双影。
+                if fade {
+                    Theme.groupedBackground
+                }
+                posterFill(poster)
+                    .mask {
+                        if fade {
+                            // 在视频开始变透明（0.88）之前收干净，淡出区看不到静帧
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0),
+                                    .init(color: .black, location: 0.78),
+                                    .init(color: .clear, location: 0.88)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        } else {
+                            Rectangle().fill(Color.black)
+                        }
+                    }
+                CachedLoopingVideo(url: url, fadeBottom: fade, plays: plays)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                    .allowsHitTesting(false)
+            }
+            .clipped()
+            .overlay(scrim)
+        } else {
+            placeholderBackdrop.overlay(scrim)
+        }
+    }
+
+    @ViewBuilder
+    private func posterFill(_ poster: PosterSource) -> some View {
+        switch poster {
+        case .image(let img):
+            fillImage(img)
+        case .remote(let remote):
+            if let remote {
+                Color.clear.overlay {
+                    CachedRemoteImage(url: remote, contentMode: .fill)
+                }
+                .clipped()
+            } else {
+                Color(hex: 0x0B1A16)
+            }
+        case .none:
+            Color(hex: 0x0B1A16)
+        }
+    }
+
+    private func fillImage(_ image: UIImage) -> some View {
+        Color.clear
+            .overlay {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .allowsHitTesting(false)
+            }
+            .clipped()
+    }
+
+    @ViewBuilder
+    private func themeBackground(_ theme: VehicleTheme) -> some View {
+        if let poster = theme.posterURL {
+            ZStack {
+                LinearGradient(colors: theme.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                Color.clear.overlay {
+                    CachedRemoteImage(url: poster, contentMode: .fill)
+                }
+                .clipped()
+            }
+        } else {
+            LinearGradient(colors: theme.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+
+    private var placeholderBackdrop: some View {
+        LinearGradient(
+            colors: [Color(hex: 0x102A38), Color(hex: 0x1E4A5A), Color(hex: 0x2C6E63)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    /// 只压顶部保证车名可读；中间和车图区域不再铺黑雾
+    private var scrim: some View {
+        LinearGradient(
+            stops: [
+                .init(color: Color(hex: 0x080E18).opacity(0.42), location: 0),
+                .init(color: Color.clear, location: 0.28)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .allowsHitTesting(false)
+    }
+
+    // MARK: - 车 / 3D
+
+    /// 车图和顶栏电量之间留空，避免贴在标题下面
+    private var carTopPad: CGFloat { topInset + 70 }
+    /// 3D 比 2D 更靠上一点，镜头拉近后不要离顶栏太远；下移用 offset，不缩画布
+    private var glbTopPad: CGFloat { topInset + 44 }
+    /// 底部留量给胎压标注；2D 稍紧
+    private var carBottomPad: CGFloat { prefers3D ? 28 : 20 }
+    /// 3D 整体下移，贴近底部胎压标注（画布尺寸不变，车不会被压小）
+    private var glbDropOffset: CGFloat { 14 }
+    private var hasTire: Bool { validBar(frontBar) != nil || validBar(rearBar) != nil }
+    private var has3D: Bool { prefers3D || modelGLBFile != nil || modelScene != nil }
+    private var showTireMarks: Bool { hasTire && (!has3D || !modelRotated) }
+
+    /// 3D 还没就绪时隐藏坐垫按钮，别让它浮在 loading 文案上
+    private var seatButtonHidden: Bool {
+        (modelGLBFile != nil || prefers3D) && !glbVisible
+    }
+
+    @ViewBuilder
+    private var carLayer: some View {
+        ZStack(alignment: .topTrailing) {
+            Group {
+                if modelGLBFile != nil || (prefers3D && modelScene == nil) {
+                    if renderFailed {
+                        modelFallback("3D 模型加载失败，点按重试") {
+                            failedGLB = nil
+                        }
+                    } else if modelGLBFile == nil && modelGLBFailed {
+                        modelFallback("3D 模型下载失败，点按重试（需联网）") {
+                            onRetryModel?()
+                        }
+                    } else {
+                        glbStage
+                    }
+                } else if let modelScene {
+                    VehicleSceneView(
+                        scene: modelScene,
+                        interactive: true,
+                        autoSpin: false,
+                        spinSpeed: 0,
+                        resetToken: cameraReset + localReset,
+                        active: screenActive,
+                        onDrag: { dragging in
+                            if dragging { modelRotated = true }
+                            onInteract?(dragging)
+                        }
+                    )
+                    .padding(.top, glbTopPad)
+                    .padding(.bottom, carBottomPad)
+                    .offset(y: glbDropOffset)
+                    .simultaneousGesture(heroDrag)
+                    .onTapGesture(count: 2) { resetCamera() }
+                } else {
+                    twoDCar
+                        .padding(.top, carTopPad)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, carBottomPad)
+                        .allowsHitTesting(false)
+                }
+            }
+
+            // 坐垫：叠在车图右上，不进顶栏；
+            // 3D 加载中隐藏，避免压在 loading 文案上
+            if !seatButtonHidden {
+                Button(action: onOpenCushion) {
+                    SeatIcon(size: 18, open: seatOpen)
+                        .foregroundStyle(Theme.label)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(Color.white.opacity(0.55))
+                        )
+                        .shadow(color: Color.black.opacity(0.08), radius: 8, y: 2)
+                }
+                .buttonStyle(PressableStyle(scale: 0.94, brightness: 0))
+                .padding(.top, topInset + 126)
+                .padding(.trailing, 30)
+                .accessibilityLabel(seatOpen ? "坐垫已打开" : "打开坐垫")
+                .animation(.easeInOut(duration: 0.2), value: seatOpen)
+            }
+        }
+        .transaction { $0.animation = nil }
+    }
+
+    private var glbStage: some View {
+        Color.clear.overlay {
+            ZStack {
+                if let modelGLBFile {
+                    ModelViewerWebView(
+                        glbFile: modelGLBFile,
+                        reuseKey: "hero-\(vehicle.vinNo)-flat2",
+                        resetToken: cameraReset + localReset,
+                        playEntrance: !entrancePlayed && !reduceMotion,
+                        active: screenActive && scenePhase == .active,
+                        lightsOn: lightsOn,
+                        isDark: isDark,
+                        onDrag: { dragging in
+                            if dragging { modelRotated = true }
+                            onInteract?(dragging)
+                        },
+                        onOrbitChanged: { modelRotated = $0 },
+                        onReady: {
+                            renderedGLB = modelGLBFile
+                            entrancePlayed = true
+                        },
+                        onLoading: { renderedGLB = nil },
+                        onFailure: {
+                            renderedGLB = nil
+                            failedGLB = modelGLBFile
+                            onInteract?(false)
+                        },
+                        seatOpen: seatOpen,
+                        seatToken: seatSyncToken
+                    )
+                    // 保持 WebView 可绘制，首帧就绪后再淡入。
+                    .opacity(glbVisible ? 1 : 0.01)
+                    .simultaneousGesture(heroDrag)
+                    .onTapGesture(count: 2) { resetCamera() }
+                    .allowsHitTesting(glbVisible)
+                }
+                if !glbVisible {
+                    ModelLoadingSkeleton(scale: 0.8)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: glbVisible)
+            .padding(.top, glbTopPad)
+            .padding(.bottom, carBottomPad)
+        }
+        .offset(y: glbDropOffset)
+    }
+
+    private func modelFallback(_ title: String, retry: @escaping () -> Void) -> some View {
+        ZStack(alignment: .topTrailing) {
+            twoDCar
+                .padding(.top, carTopPad)
+                .padding(.horizontal, 4)
+                .padding(.bottom, carBottomPad)
+                .allowsHitTesting(false)
+            Button(action: retry) {
+                Label(title, systemImage: "arrow.clockwise")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Theme.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(.ultraThinMaterial))
+            }
+            .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
+            .padding(.bottom, carBottomPad)
+        }
+    }
+
+    private var twoDCar: some View {
+        Color.clear
+            .overlay(alignment: .bottom) {
+                ZStack(alignment: .bottom) {
+                    Ellipse()
+                        .fill(Color.black.opacity(onDark ? 0.22 : 0.07))
+                        .frame(width: 260, height: 14)
+                        .blur(radius: 6)
+                        .offset(y: 6)
+                    if let url = vehicle.imageURL {
+                        BottomFitVehicleImage(url: url)
+                    } else {
+                        placeholder
+                    }
+                }
+                .padding(.horizontal, 6)
+                .scaleEffect(0.98, anchor: .bottom)
+                .shadow(color: Color.black.opacity(onDark ? 0.28 : 0.10), radius: 16, x: 0, y: 10)
+            }
+            .transaction { $0.animation = nil }
+    }
+
+    private var placeholder: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "bolt.car.fill")
+                .font(.system(size: 54, weight: .regular))
+            Text("暂未获取车辆图片")
+                .font(Theme.caption)
+        }
+        .foregroundStyle(primary.opacity(0.7))
+    }
+
+    // MARK: - 顶部：车名 + 主题(衣服) + 仪表壁纸
+
+    /// 顶栏实际渲染交给 HeroTopBar；整页滚动时可由外层用同一组件固定渲染
+    private var topRow: some View {
+        HeroTopBar(
+            vehicle: vehicle,
+            selection: selection,
+            videoURL: videoURL,
+            canSwitchVehicle: canSwitchVehicle,
+            onPickVehicle: onPickVehicle,
+            onOpenTheme: onOpenTheme,
+            onOpenDashboardWallpaper: onOpenDashboardWallpaper,
+            onOpenMessages: onOpenMessages,
+            unreadCount: unreadCount
+        )
+    }
+
+    // MARK: - 电量（电量% + 续航挤在左侧，短进度条 140×6）
+
+    private var batteryBlock: some View {
+        let energy = charging ? Theme.green : primary
+        let content = VStack(alignment: .leading, spacing: 7) {
+            if batteryLoading, vehicle.soc <= 0 {
+                // 电量接口在拉：骨架占位，不闪 0%
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        SkeletonBar(width: 64, height: 24, radius: 8)
+                        SkeletonBar(width: 92, height: 15, radius: 6)
+                    }
+                    SkeletonBar(height: 6, radius: 3)
+                        .frame(width: 140)
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text("\(soc)")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(energy)
+                        .shadow(color: Color.white.opacity(0.7), radius: 8)
+                        .monospacedDigit()
+                    Text("%")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(charging ? Theme.green.opacity(0.85) : secondaryText)
+                        .padding(.trailing, 9)
+
+                    Text("\(vehicle.rangeKm)")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(primary)
+                        .monospacedDigit()
+                    Text("km")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(secondaryText)
+                }
+
+                ChargingBar(
+                    progress: socRatio,
+                    charging: charging,
+                    track: primary.opacity(0.18),
+                    fill: socColor
+                )
+            }
+        }
+        // 热区只包住内容本身：全宽 frame 移到按钮外，右侧空白不再误触发电池详情
+        .contentShape(Rectangle())
+        .accessibilityLabel("电池详情")
+
+        return HStack(spacing: 0) {
+            if let onOpenBattery {
+                Button(action: onOpenBattery) { content }
+                    .buttonStyle(.plain)
+            } else {
+                content
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var statusRow: some View {
+        HStack(spacing: 10) {
+            signalBars
+
+            if charging {
+                ChargingChip()
+            }
+
+            HStack(spacing: 4) {
+                Image(systemName: vehicle.isLocked ? "lock.fill" : "lock.open.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(vehicle.isLocked ? "已关机" : "已开机")
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundStyle(vehicle.isLocked ? primary.opacity(0.92) : Color(hex: 0xFF9F0A))
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// 四格信号，用 gsmRxLevel 0–5
+    private var signalBars: some View {
+        let level = min(5, max(0, vehicle.signalLevel))
+        let active = onDark ? Color.white : Theme.brand
+        let inactive = onDark ? Color.white.opacity(0.28) : Theme.tertiary.opacity(0.45)
+        return HStack(alignment: .bottom, spacing: 2) {
+            ForEach(0..<4, id: \.self) { index in
+                RoundedRectangle(cornerRadius: 1, style: .continuous)
+                    .fill(index < level ? active : inactive)
+                    .frame(width: 3.5, height: CGFloat(5 + index * 3))
+            }
+        }
+        .accessibilityLabel(vehicle.signalText ?? "信号 \(level)")
+    }
+
+    private var soc: Int { min(max(vehicle.soc, 0), 100) }
+    private var socRatio: CGFloat { CGFloat(soc) / 100 }
+
+    private var socColor: Color {
+        if charging { return Theme.green }
+        if soc <= 15 { return Theme.red }
+        if soc <= 30 { return Theme.orange }
+        return onDark ? .white : Theme.brand
+    }
+
+    // MARK: - 胎压
+
+    @ViewBuilder
+    private var tireBar: some View {
+        if showTireMarks {
+            Button {
+                onOpenTire?()
+            } label: {
+                HStack(spacing: 0) {
+                    tireColumn(title: "前轮", bar: validBar(frontBar), temp: tireFrontTemp)
+                    tireColumn(title: "后轮", bar: validBar(rearBar), temp: tireRearTemp)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.plain)
+            .disabled(onOpenTire == nil)
+        }
+    }
+
+    private func tireColumn(title: String, bar: Double?, temp: Double?) -> some View {
+        let tint = tireTint(bar)
+        return VStack(spacing: 1) {
+            Text(title)
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(tint)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(bar.map { String(format: "%.1f", $0) } ?? "--")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(tint)
+                    .monospacedDigit()
+                Text("bar")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(tint.opacity(0.9))
+                if let temp, temp > -40, temp < 120 {
+                    Text(String(format: "%.0f°", temp))
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(tint.opacity(0.9))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+    }
+
+    private var frontBar: Double? {
+        tireFrontBar ?? vehicle.tireFrontKpa.map { $0 / 100 }
+    }
+
+    private var rearBar: Double? {
+        tireRearBar ?? vehicle.tireRearKpa.map { $0 / 100 }
+    }
+
+    /// 0 / 异常值不当成有效胎压
+    private func validBar(_ value: Double?) -> Double? {
+        guard let value, value > 0.3, value < 6 else { return nil }
+        return value
+    }
+
+    private func tireTint(_ bar: Double?) -> Color {
+        guard let bar else { return onDark ? Color.white.opacity(0.55) : Theme.tertiary }
+        if bar < 1.8 { return Theme.red }
+        if bar < 2.1 || bar > 2.9 { return Theme.orange }
+        return Color(hex: 0xE08A2C)
+    }
+
+    private var heroDrag: some Gesture {
+        DragGesture(minimumDistance: 6)
+            .onChanged { _ in onInteract?(true) }
+            .onEnded { _ in onInteract?(false) }
+    }
+}
+
+/// 车辆页顶栏：车名切换 + 主题 / 仪表壁纸 / 消息。
+/// 首页整页滚动后由外层固定渲染在屏幕顶部，不随内容滚走
+struct HeroTopBar: View {
+    let vehicle: Vehicle
+    let selection: BackdropSelection
+    var videoURL: URL? = nil
+    var canSwitchVehicle: Bool = true
+    let onPickVehicle: () -> Void
+    let onOpenTheme: () -> Void
+    let onOpenDashboardWallpaper: () -> Void
+    var onOpenMessages: (() -> Void)? = nil
+    var unreadCount: Int = 0
+
+    private var onDark: Bool { !selection.isDefault || videoURL != nil }
+    private var primary: Color { onDark ? .white : Theme.label }
+    private var secondaryText: Color { onDark ? Color.white.opacity(0.78) : Theme.secondary }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: onPickVehicle) {
+                HStack(spacing: 5) {
+                    Text(vehicle.name)
+                        .font(.system(size: 19, weight: .heavy))
+                        .foregroundStyle(primary)
+                        .shadow(color: onDark ? Color.black.opacity(0.2) : .clear, radius: 8)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if canSwitchVehicle {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(secondaryText)
+                    }
+                }
+                .frame(minHeight: 36, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle(scale: 0.97, brightness: 0))
+            .disabled(!canSwitchVehicle)
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 8) {
+                // 主题：换装 T 恤（矢量 SF Symbol，替代原先模糊的位图 ThemeShirt）
+                frostedCircle(action: onOpenTheme, label: "主题") {
+                    Image(systemName: "tshirt.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.label)
+                }
+                // 壁纸：车机仪表壁纸
+                frostedCircle(action: onOpenDashboardWallpaper, label: "仪表壁纸") {
+                    Image(systemName: "photo.on.rectangle")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.label)
+                }
+                if let onOpenMessages {
+                    frostedCircle(action: onOpenMessages, label: "消息", badge: unreadCount) {
+                        Image(systemName: unreadCount > 0 ? "bell.badge.fill" : "bell.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.label)
+                    }
+                }
+            }
+        }
+    }
+
+    private func frostedCircle<Content: View>(
+        action: @escaping () -> Void,
+        label: String,
+        badge: Int = 0,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        Button(action: action) {
+            content()
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(Color.white.opacity(0.55)))
+                .shadow(color: Color.black.opacity(0.06), radius: 6, y: 1)
+                .overlay(alignment: .topTrailing) {
+                    if badge > 0 {
+                        Text(badge > 9 ? "9+" : "\(badge)")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Theme.red))
+                            .offset(x: 4, y: -4)
+                    }
+                }
+                .contentShape(Circle())
+                .accessibilityLabel(label)
+        }
+        .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+    }
+}
+
+/// 状态行「充电中」小标
+private struct ChargingChip: View {
+    @State private var pulse = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "bolt.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .scaleEffect(pulse ? 1.15 : 0.9)
+            Text("充电中")
+                .font(.system(size: 11, weight: .semibold))
+        }
+        .foregroundStyle(Theme.green)
+        .shadow(color: Theme.green.opacity(pulse ? 0.55 : 0.15), radius: 6)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+        }
+    }
+}
+
+/// 车图贴底等比缩放，避免 fit 在高框里上下居中留白
+private struct BottomFitVehicleImage: View {
+    let url: URL
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+            } else {
+                Color.clear.frame(height: 1)
+            }
+        }
+        .transaction { $0.animation = nil }
+        .task(id: url.absoluteString) {
+            if let cached = ResourceCache.cachedImage(url) {
+                image = cached
+                return
+            }
+            if let loaded = await ResourceCache.image(for: url) {
+                image = loaded
+            }
+        }
+        .onAppear {
+            if image == nil {
+                image = ResourceCache.cachedImage(url)
+            }
+        }
+    }
+}

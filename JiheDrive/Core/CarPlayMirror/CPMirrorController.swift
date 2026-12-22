@@ -1,0 +1,1336 @@
+import Foundation
+import ImageIO
+import CoreVideo
+import UIKit
+
+/// 线程安全的「最新视频帧」槽：CarPlay 收帧线程写入，仪表拉帧线程取走。
+final class CPFrameBox {
+    private let lock = NSLock()
+    private var frame: Data?
+
+    var latest: Data? {
+        lock.withLock { frame }
+    }
+
+    func store(_ data: Data) {
+        lock.withLock { frame = data }
+    }
+
+    func clear() {
+        lock.withLock { frame = nil }
+    }
+}
+
+/// 投屏总控：本机 CarPlay（CoreAccessories 直连 + RTSP 接收）为核心，
+/// 画面与触控在本地预览即可使用；「投屏到极核仪表」是可开关的输出选项。
+final class CPMirrorController: ObservableObject {
+    /// App 生命周期事件通过当前实例管理 CarPlay 会话。
+    static weak var current: CPMirrorController?
+    static let shared = CPMirrorController()
+
+    init() {
+        Self.current = self
+    }
+
+    enum Phase: Equatable {
+        case idle
+        case identityMissing(String)
+        case starting
+        case transportReady
+        case linkConnected
+        case authenticated
+        case identified
+        case sessionRequested
+        case waitingControl
+        case controlConnected
+        case localStreaming          // 本地画面已通，可预览与操作（核心目标）
+        case streaming               // 本地 + 极核仪表同时投屏
+        case liveFallback(String)    // 引导失败但接收端仍在运行，等待已有/手动会话
+        case stopped(String?)
+        case failed(String)
+
+        var label: String {
+            switch self {
+            case .idle: return "未启动"
+            case .identityMissing: return "缺少配件身份"
+            case .starting: return "正在启动…"
+            case .transportReady: return "配件端点已就绪"
+            case .linkConnected: return "链路已连接"
+            case .authenticated: return "认证已通过"
+            case .identified: return "识别已通过"
+            case .sessionRequested: return "已请求会话"
+            case .waitingControl: return "等待手机回连…"
+            case .controlConnected: return "控制连接已建立"
+            case .localStreaming: return "本机已出画"
+            case .streaming: return "本机 + 仪表投屏中"
+            case .liveFallback: return "连接中断，可重试"
+            case .stopped: return "已停止"
+            case .failed: return "已停止（异常）"
+            }
+        }
+
+        var userMessage: String? {
+            switch self {
+            case .identityMissing(let hint), .failed(let hint), .liveFallback(let hint):
+                return CPUserFacing.explain(hint)
+            case .stopped(let hint):
+                return hint
+            default:
+                return nil
+            }
+        }
+
+        var isRunning: Bool {
+            switch self {
+            case .idle, .identityMissing, .stopped, .failed:
+                return false
+            default:
+                return true
+            }
+        }
+    }
+
+    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var logs: [String] = []
+    /// 本地 CarPlay 与极核输出解耦：关闭后仍保留预览和触控。
+    @Published private(set) var castToZeeho = true
+    @Published private(set) var zeehoStatus = "未启用"
+    /// 已收到第一帧 CarPlay 视频（出画后才显示视频区/操作行/按键条）。
+    @Published private(set) var hasVideo = false
+    /// 极核仪表协商出的投屏规格文案（如「极核 6.2 寸 1024×480 · H.264」）。
+    @Published private(set) var zeehoSpecText = "极核 6.2 寸 1024×480 · H.264"
+    /// 用户选择的仪表车型档案 ID（"auto" = 自动适配）；「我的/投屏页」可改，持久化。
+    @Published private(set) var zeehoModelID: String =
+        UserDefaults.standard.string(forKey: "mirror.zeeho.model") ?? "auto"
+    /// CarPlay 主屏「车辆按钮」被点按（requestUI）：每次点按生成新 UUID，
+    /// 页面层 onChange(of:) 响应后打开车辆信息页。
+    @Published private(set) var carUIRequestID: UUID?
+
+    /// 极核仪表车型选项（与 ZeehoMirrorLink.DisplayProfile 对齐）
+    static let zeehoModels: [(id: String, name: String)] = [
+        ("auto", "自动适配"),
+        ("zeeho62", "极核 6.2 寸"),
+        ("zeeho62New", "极核 6.2 寸(新批次)"),
+        ("zeehoAE6", "极核 AE6"),
+        ("zeehoAE3", "极核 AE3 5 寸"),
+        ("zeehoSEPlus", "极核 SE+ 5/5.5 寸"),
+    ]
+
+    var zeehoModelName: String {
+        Self.zeehoModels.first { $0.id == zeehoModelID }?.name ?? "自动适配"
+    }
+
+    /// 选择仪表车型：立即写偏好并在链路存活时热切换
+    func setZeehoModel(_ id: String) {
+        UserDefaults.standard.set(id, forKey: "mirror.zeeho.model")
+        zeehoModelID = id
+        zeehoLink?.preferredProfile = Self.profile(for: id)
+        appendLog("仪表车型已选：\(Self.zeehoModels.first { $0.id == id }?.name ?? "自动适配")")
+    }
+
+    static func profile(for id: String) -> ZeehoMirrorLink.DisplayProfile? {
+        switch id {
+        case "zeeho62": return .zeeho62
+        case "zeeho62New": return .zeeho62New
+        case "zeehoAE6": return .zeehoAE6
+        case "zeehoAE3": return .zeehoAE3
+        case "zeehoSEPlus": return .zeehoSEPlus
+        default: return nil
+        }
+    }
+
+    /// 生成 CarPlay 主屏车辆按钮图标集：多尺寸标准 PNG（协议上限 192px），
+    /// /info 以 prerendered 形式下发，CarPlay 挑合适尺寸渲染。
+    static func vehicleButtonIconSet() -> [Data] {
+        [48, 96, 120, 180].compactMap { vehicleButtonIconPNG(size: CGFloat($0)) }
+    }
+
+    /// 生成单张正方形图标；scale 固定 1（默认会取屏幕 3x 缩放，尺寸翻三倍
+    /// 全被 192px 上限丢掉）；用 ImageIO 写出标准 PNG，避免 UIImage.pngData()
+    /// 的 CgBI 块导致 /info 的 IHDR 尺寸解析失败——这是图标/名称不显示的根因。
+    static func vehicleButtonIconPNG(size: CGFloat = 128) -> Data? {
+        let pixel = max(1, Int(size.rounded()))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: CGSize(width: pixel, height: pixel),
+                                            format: format).image { context in
+            let rect = CGRect(x: 0, y: 0, width: pixel, height: pixel)
+            if let mark = UIImage(named: "BrandMark") ?? UIImage(named: "AppIcon") {
+                mark.draw(in: rect)
+            } else {
+                UIColor(red: 0.06, green: 0.16, blue: 0.31, alpha: 1).setFill()
+                context.fill(rect)
+                let radius = CGFloat(pixel) * 0.28
+                let width = CGFloat(pixel) * 0.11
+                func ring(_ center: CGPoint, _ color: UIColor) {
+                    let path = UIBezierPath(arcCenter: center, radius: radius,
+                                             startAngle: 0, endAngle: .pi * 2, clockwise: true)
+                    path.lineWidth = width
+                    color.setStroke()
+                    path.stroke()
+                }
+                ring(CGPoint(x: CGFloat(pixel) * 0.40, y: CGFloat(pixel) * 0.54),
+                     UIColor(white: 0.90, alpha: 1))
+                ring(CGPoint(x: CGFloat(pixel) * 0.62, y: CGFloat(pixel) * 0.46),
+                     UIColor(red: 0.25, green: 0.78, blue: 0.95, alpha: 1))
+            }
+        }
+        return Self.standardPNGData(from: image)
+    }
+
+    /// 写出可被协议正确解析的标准 PNG（跳过 Apple CgBI 私有块）。
+    private static func standardPNGData(from image: UIImage) -> Data? {
+        guard let cgImage = image.cgImage else { return image.pngData() }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            data as CFMutableData, "public.png" as CFString, 1, nil
+        ) else { return image.pngData() }
+        CGImageDestinationAddImage(destination, cgImage, [
+            kCGImagePropertyHasAlpha: true,
+        ] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return image.pngData() }
+        return data as Data
+    }
+
+    func clearLogs() {
+        DispatchQueue.main.async { [weak self] in self?.logs.removeAll() }
+    }
+
+    private let videoBox = CPFrameBox()
+    /// 原始视频帧广播：预览层直接订阅，避免依赖转码器自解码。
+    let frameHub = CPVideoFrameHub()
+    /// 兼容性重编码管线（1024×480@25fps/2.5Mbps/Baseline）
+    let transcoder = CPVideoTranscoder()
+    /// 可操作预览窗口服务：画面以 MJPEG 提供给本机弹窗与同网设备，触控/按键回传。
+    let previewServer = CPBrowserServer()
+    /// 系统画中画悬浮窗（可拖动/缩放/覆盖其他 App，离开 App 也能保持）。
+    let pip = CPPictureInPicture()
+
+    /// 投屏时保持屏幕常亮（默认开，历史行为）。关闭后投屏中允许自动锁屏——
+    /// 锁屏期间靠静音音频保活 + 画中画维持会话。
+    static var keepScreenOn: Bool {
+        get {
+            UserDefaults.standard.object(forKey: "mirror.keepScreenOn") == nil
+                ? true : UserDefaults.standard.bool(forKey: "mirror.keepScreenOn")
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "mirror.keepScreenOn")
+            current?.applyIdleTimer(running: current?.phase.isRunning ?? false)
+        }
+    }
+
+    /// 息屏导航期间强制放开自动锁屏（优先级高于 keepScreenOn）。
+    /// 这是 isIdleTimerDisabled 的唯一真源，所有写入点都必须走 applyIdleTimer()，
+    /// 否则投屏启动/回前台会把息屏设置反向覆盖成常亮。
+    private(set) static var screenOffMode = false
+
+    /// 息屏切换入口。当前有投屏实例时立即同步；没有实例时只记状态，
+    /// 等 start() 里带运行态再算。
+    static func setScreenOffMode(_ on: Bool) {
+        screenOffMode = on
+        current?.applyIdleTimer(running: current?.phase.isRunning ?? false)
+    }
+
+    /// 唯一的 isIdleTimerDisabled 写入点：三个条件同时成立才常亮。
+    /// 投屏没在跑 / 用户关了常亮 / 息屏导航中，任一成立都允许自动锁屏。
+    func applyIdleTimer(running: Bool) {
+        UIApplication.shared.isIdleTimerDisabled = running && Self.keepScreenOn && !Self.screenOffMode
+    }
+    private var bootstrap: CPBootstrap?
+    private var bootstrapWatchTask: Task<Void, Never>?
+    /// 整段会话盯 Wi-Fi：断网或切网后自动走停止，避免界面停在「运行中」要手点
+    private var linkWatchTask: Task<Void, Never>?
+    /// 启动后画面未出的自救：10/18 秒各补发一次关键帧请求（停止/再启动偶发黑屏兜底）
+    private var firstFrameWatchTask: Task<Void, Never>?
+    private var networkRestartCount = 0
+    private var receiver: CPReceiver?
+    private var zeehoLink: ZeehoMirrorLink?
+    /// 仪表链路是否已启动（幂等标记：引导阶段与出画兜底都会触发启动，防双重拉起）。
+    private var dashboardActive = false
+    private var feederTask: Task<Void, Never>?
+    private let stateLock = NSLock()
+    private var firstFrameSent = false
+    private var localVideoReceived = false
+    private var pendingControlConnected = false
+    private var dashboardIP: String = ""
+    /// 仪表地址候选（按序探测：上次成功地址 → WiFi 网关 → 设置页地址 → 兜底）
+    private var dashCandidates: [String] = []
+    private var refreshDashboardCandidates: (() -> [String])?
+    /// 探测命中回调：上层按 VIN 记忆上次成功地址
+    var onDashHostResolved: ((String) -> Void)?
+    private var localIP: String = ""
+    private var currentConfiguration: CPInfo.Configuration?
+    private var currentIdentity: CPAccessoryIdentity?
+    private var startToken = UUID()
+
+    private var pipWanted = false
+    /// 会话中断后的自动重连计数（出画即清零，最多 2 次）
+    private var sessionRestarts = 0
+    /// 同一次会话只自动重连一次，防控制连接抖动刷重连
+    private var sessionEndHandled = false
+    /// 仪表链路断开后的退避重连计数（出画即清零，最多 3 次）
+    /// 待执行的退避重连任务：Wi-Fi 掉线/手动重试/停止时要能取消掉
+    private var reconnectWork: DispatchWorkItem?
+    /// 进后台后延迟再决定要不要停会话：Siri 会让静音播放先停、中断通知后到，
+    /// 立刻按「没在播」停掉会把呼叫 Siri 变成结束投屏。
+    private var backgroundHoldWork: DispatchWorkItem?
+    private var dashboardReconnects = 0
+
+    // MARK: - 启动 / 停止
+
+    /// 先起 RTSP 接收端；拿到实际监听端口后再发起 iAP2 引导（端口就绪前发会话会白等）。
+    /// castToZeeho = false 时完全不触碰极核链路，本地 CarPlay 独立运行。
+    func start(dashboardIP: String, localIP: String, castToZeeho: Bool,
+               dashCandidates: [String]? = nil,
+               refreshDashboardCandidates: (() -> [String])? = nil,
+               onDashHostResolved: ((String) -> Void)? = nil) {
+        guard !phase.isRunning else { return }
+        let token = UUID()
+        startToken = token
+        // 息屏开关：统一由 applyIdleTimer 计算，避免覆盖导航息屏模式
+        applyIdleTimer(running: true)
+        // 黑屏修复关键：音频会话必须在前台、虚拟 CarPlay 路由被选中之前激活并全程持有。
+        // 保活日志进投屏日志：锁屏断连时能看到「会话类别被改/恢复失败」这类元凶
+        CPKeepAlive.shared.onLog = { [weak self] in self?.appendLog("[保活] \($0)") }
+        CPKeepAlive.shared.start()
+        // 会话收尾标记：先取旧值再置 false——下次启动若旧值为 false，
+        // 说明上次进程没走到正常停止就被系统击杀（SIGKILL/看门狗无崩溃报告），
+        // 把「无日志闪退」变成日志里可判定的证据
+        let previousCleanExit = UserDefaults.standard.object(forKey: "mirror.session.cleanExit") as? Bool
+        UserDefaults.standard.set(false, forKey: "mirror.session.cleanExit")
+        DispatchQueue.main.async { [weak self] in
+            self?.logs.removeAll(keepingCapacity: true)
+            if previousCleanExit == false {
+                self?.appendLog("[上次会话] 未正常收尾：进程被系统击杀（内存压力/看门狗）或被手动强杀；结合崩溃前内存曲线判定")
+            }
+        }
+        self.dashboardIP = dashboardIP
+        self.dashCandidates = dashCandidates ?? []
+        self.refreshDashboardCandidates = refreshDashboardCandidates
+        self.onDashHostResolved = onDashHostResolved
+        self.localIP = localIP
+        self.castToZeeho = castToZeeho
+        self.localVideoReceived = false
+        self.hasVideo = false
+        self.dashboardActive = false
+        self.pendingControlConnected = false
+        self.startFirstFrameWatch(token: token)
+        // 内存看护：定期把 phys_footprint 写进投屏日志（Jetsam 杀进程没有
+        // 崩溃报告，下次「无日志闪退」时能从日志直接看到内存爬坡曲线）
+        memoryWatchTask?.cancel()
+        memoryWatchTask = MirrorMemoryWatch.start(log: { [weak self] in self?.appendLog($0) },
+                                                  onMemoryPressure: { [weak self] in
+            guard let self else { return }
+            self.transcoder.invalidate()
+            self.requestKeyFrame()
+        })
+        self.transcoder.onKeyframeNeeded = { [weak self] in self?.requestKeyFrame() }
+        // 每次启动前应用最新画面/投屏参数（分辨率/帧率/外观/极核帧率码率编码档）
+        self.transcoder.configureCastSettings()
+        if castToZeeho {
+            // 投屏叠画依赖 BMS 轮询数据：投屏期间保活（用户在投屏页/锁屏也不停）
+            Task { @MainActor in BMSStore.shared.setCastKeepAlive(true) }
+            // 速度叠画依赖 GPS：投屏期间常开（后台定位权限已有）
+            Task { @MainActor in SpeedLocator.shared.start() }
+        }
+        self.applyCarPlayAppearance()
+        self.zeehoStatus = castToZeeho ? "等待连接" : "未启用"
+        setCropMode(UserDefaults(suiteName: MirrorLogStore.appGroupID)?.string(forKey: "mirror.crop") ?? "crop")
+        startPreviewServer()
+
+        let identity: CPAccessoryIdentity
+        do {
+            identity = try CPAccessoryIdentity.load()
+        } catch {
+            appendLog("缺少配件身份：\(error.localizedDescription)")
+            rollbackPartialStart()
+            setPhase(.identityMissing(CPUserFacing.explain(error.localizedDescription)))
+            return
+        }
+
+        var configuration = CPInfo.Configuration.default(deviceID: CPDeviceID.persistent())
+        configuration.name = "Ride智行"
+        configuration.oemIconLabel = "Ride智行"
+        configuration.address = localIP
+        // CarPlay 主屏车辆按钮：多尺寸标准 PNG；点按后 iPhone 发 requestUI，App 弹出车辆信息页
+        let icons = Self.vehicleButtonIconSet()
+        configuration.oemIconSet = icons
+        configuration.oemIconPNG = icons.last
+        if icons.isEmpty {
+            appendLog("车辆按钮图标生成失败，主屏可能不显示 OEM 图标")
+        } else {
+            let sizes = icons.compactMap { CPInfo.vehicleButtonSize(in: $0) }
+            appendLog("车辆按钮图标已就绪：\(sizes.map(String.init).joined(separator: "/"))px · 名称「Ride智行」")
+        }
+        currentConfiguration = configuration
+        currentIdentity = identity
+        setPhase(.starting)
+        startLinkWatch(token: token)
+        appendLog("启动同机 CarPlay（\(configuration.width)×\(configuration.height)@\(configuration.maxFPS)，音频使用 iPhone 当前输出，极核投屏\(castToZeeho ? "开启" : "关闭")）")
+
+        // 1) 极核仪表输出链路（可选）
+        if castToZeeho { installZeehoLink() }
+
+        // 2) CarPlay RTSP 接收端
+        let receiver = CPReceiver()
+        receiver.onLog = { [weak self] in self?.appendLog($0) }
+        // 全量帧：转码器（极核仪表输出）依赖连续解码流，不做任何丢弃。
+        // 但它只服务三处消费者——仪表投屏 / 画中画 / 网页预览；都不在用时
+        // 别白解一路（整条 VT 解码管线跟预览抢 CPU/GPU，预览就发涩）
+        receiver.onVideo = { [weak self] data, codec in
+            guard let self else { return }
+            // H.264 / H.265 都进转码器：极核只要 H.264，HEVC 会在转码器里解码再重编码
+            if self.castToZeeho || self.pip.isActive || self.pipWanted
+                || CPDisplayConfig.autoPiPOnBackground
+                || self.previewServer.hasActiveViewers() {
+                self.transcoder.appendAnnexB(data, codec: codec)
+            }
+        }
+        // 本机预览帧：受接收端背压控制（积压时跳到关键帧），直接吃原始访问单元
+        receiver.onLocalVideo = { [weak self] data, codec in
+            guard let self, self.startToken == token else { return }
+            self.frameHub.publish(.frame(data, codec))
+        }
+        receiver.onVideoStarted = { [weak self] in
+            guard let self, self.startToken == token, self.phase.isRunning,
+                  !self.localVideoReceived else { return }
+            self.localVideoReceived = true
+            self.hasVideo = true
+            self.sessionEndHandled = false
+            self.sessionRestarts = 0
+            self.syncAutoPictureInPicturePolicy()
+            self.appendLog("已收到 CarPlay 视频")
+            self.setPhase(self.zeehoStatus == "投屏中" ? .streaming : .localStreaming)
+            if self.castToZeeho {
+                if self.zeehoLink == nil { self.installZeehoLink() }
+                self.startDashboardLink()
+            }
+        }
+        // CarPlay 主屏「车辆按钮」点按 → 打开 App 内车辆信息页
+        receiver.onCarUIRequested = { [weak self] in
+            DispatchQueue.main.async { [weak self] in self?.carUIRequestID = UUID() }
+        }
+        // 出过画面的控制连接断开 = 会话被系统结束（锁屏收回最典型）：自动重连
+        receiver.onSessionEnded = { [weak self] in
+            guard let self, self.startToken == token else { return }
+            self.handleSessionEnded()
+        }
+        receiver.onControlConnected = { [weak self] in
+            guard let self, self.startToken == token else { return }
+            // 通知引导会话：否则它会在 45 秒后误判为「未收到控制连接」。
+            if let bootstrap = self.bootstrap {
+                bootstrap.didConnectControl()
+            } else {
+                self.pendingControlConnected = true
+            }
+        }
+        receiver.onFailure = { [weak self] reason in
+            guard let self, self.startToken == token else { return }
+            // NoAuth / Bonjour 类失败不应整页判死——TCP 7000 可能仍在听；
+            // 真正无端口时 listen 失败会在启动早期触发，这里降级为告警并允许引导继续。
+            let soft = reason.contains("NoAuth") || reason.contains("-65555")
+                || reason.contains("发现服务") || reason.contains("Bonjour")
+            if soft {
+                self.appendLog("本地接收端告警（不中断引导）：\(reason)")
+                return
+            }
+            self.appendLog("本地接收端失败：\(reason)")
+            self.stop(reason: reason, failed: true)
+        }
+        receiver.onListening = { [weak self] port in
+            guard let self, self.startToken == token, self.receiver === receiver else { return }
+            var live = configuration
+            live.port = port
+            self.currentConfiguration = live
+            self.appendLog("控制端口 \(port) 就绪，等待本机网络后发起 CarPlay 会话")
+            self.startBootstrapWhenNetworkReady(with: live, identity: identity, token: token)
+        }
+        receiver.start(configuration: configuration, identity: identity)
+        self.receiver = receiver
+    }
+
+    /// 启动后画面未出的自救：停止→再启动偶发黑屏时补发关键帧请求；
+    /// 出画后自动退出，不干扰正常会话。
+    private func startFirstFrameWatch(token: UUID) {
+        firstFrameWatchTask?.cancel()
+        firstFrameWatchTask = Task { [weak self] in
+            for wait in [10.0, 18.0] {
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                guard let self, !Task.isCancelled, self.startToken == token else { return }
+                guard self.phase.isRunning, !self.localVideoReceived else { return }
+                self.requestKeyFrame()
+                self.appendLog("启动 \(Int(wait)) 秒仍无画面：已再次请求关键帧（重启会话或导出运行日志定位）")
+            }
+        }
+    }
+
+    /// 用户点停止：reason 为空。异常收尾：failed=true 时首页显示红色原因，并拆掉仪表投屏和本机 CarPlay。
+    func stop(reason: String? = nil, failed: Bool = false) {
+        startToken = UUID()
+        applyIdleTimer(running: false)
+        CPKeepAlive.shared.stop()
+        bootstrapWatchTask?.cancel()
+        bootstrapWatchTask = nil
+        linkWatchTask?.cancel()
+        linkWatchTask = nil
+        firstFrameWatchTask?.cancel()
+        firstFrameWatchTask = nil
+        networkRestartCount = 0
+        sessionEndHandled = false
+        sessionRestarts = 0
+        dashboardReconnects = 0
+        reconnectWork?.cancel()
+        reconnectWork = nil
+        backgroundHoldWork?.cancel()
+        backgroundHoldWork = nil
+        feederTask?.cancel()
+        feederTask = nil
+        previewPumpTask?.cancel()
+        previewPumpTask = nil
+        memoryWatchTask?.cancel()
+        memoryWatchTask = nil
+        previewServer.stop()
+        pip.stop()
+        pipWanted = false
+        bootstrap?.stop()
+        bootstrap = nil
+        receiver?.stop()
+        receiver = nil
+        zeehoLink?.stop()
+        zeehoLink = nil
+        dashboardActive = false
+        videoBox.clear()
+        frameHub.publish(.reset)
+        transcoder.invalidate()
+        stateLock.lock()
+        firstFrameSent = false
+        stateLock.unlock()
+        localVideoReceived = false
+        // 停止后必须清掉「有画面」标记：回后台自动画中画靠它做守卫，
+        // 不清的话停止 CarPlay 后退后台还会弹出冻结在最后一帧的画中画
+        let clearUI = { [weak self] in
+            guard let self else { return }
+            self.hasVideo = false
+        }
+        if Thread.isMainThread { clearUI() } else { DispatchQueue.main.async { clearUI() } }
+        currentConfiguration = nil
+        currentIdentity = nil
+        refreshDashboardCandidates = nil
+        onDashHostResolved = nil
+        zeehoStatus = "未启用"
+        zeehoSpecText = "极核 6.2 寸 1024×480 · H.264"
+        // 停止投屏即解除 BMS 轮询保活（设备页回到自己的 onAppear/onDisappear 管理）
+        Task { @MainActor in BMSStore.shared.setCastKeepAlive(false) }
+        Task { @MainActor in SpeedLocator.shared.stop() }
+        let explained = reason.map(CPUserFacing.explain)
+        if phase.isRunning || failed {
+            setPhase(failed ? .failed(explained ?? "已停止") : .stopped(explained))
+        }
+        appendLog(explained.map { "已停止：\($0)" } ?? "投屏已停止")
+        CastLiveActivityController.sync(hasVideo: false, running: false, dashboard: false, sizeText: "")
+    }
+
+    /// start() 在发会话前失败：收掉已激活的保活，避免身份缺失后音频会话还挂着。
+    private func rollbackPartialStart() {
+        applyIdleTimer(running: false)
+        CPKeepAlive.shared.stop()
+        firstFrameWatchTask?.cancel()
+        firstFrameWatchTask = nil
+        memoryWatchTask?.cancel()
+        memoryWatchTask = nil
+        previewServer.stop()
+        Task { @MainActor in BMSStore.shared.setCastKeepAlive(false) }
+        Task { @MainActor in SpeedLocator.shared.stop() }
+    }
+
+    /// 引导失败后重试（不重启接收端，画面/触控不中断）。重试也带上 IP 盯守。
+    func retryBootstrap() {
+        guard phase.isRunning, var configuration = currentConfiguration,
+              let identity = currentIdentity else { return }
+        if let ip = CPMirrorDiagnostics.localIPv4(), ip != configuration.address {
+            appendLog("本机 IP 已变化（\(configuration.address) → \(ip)），用新地址重试")
+            configuration.address = ip
+            currentConfiguration = configuration
+        }
+        appendLog("重新发起本机 CarPlay 引导…")
+        bootstrap?.stop()
+        bootstrap = nil
+        setPhase(.starting)
+        startBootstrap(with: configuration, identity: identity, token: startToken)
+        startAddressWatch(initialAddress: configuration.address,
+                          configuration: configuration, identity: identity, token: startToken)
+    }
+
+    /// 会话中断后最多重试两次，媒体恢复时清零。
+    private func handleSessionEnded() {
+        guard phase.isRunning, !sessionEndHandled else { return }
+        sessionEndHandled = true
+        localVideoReceived = false
+        hasVideo = false
+        scheduleSessionReconnect()
+    }
+
+    private func scheduleSessionReconnect() {
+        guard sessionRestarts < 2, currentConfiguration != nil, currentIdentity != nil else {
+            stop(reason: "CarPlay 会话被系统中断，自动重连未恢复", failed: true)
+            return
+        }
+        sessionRestarts += 1
+        let attempt = sessionRestarts
+        appendLog("CarPlay 会话已中断，3 秒后第 \(attempt)/2 次自动重连")
+        setPhase(.liveFallback("会话已中断，正在自动重连 \(attempt)/2"))
+        let token = startToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, self.startToken == token, self.phase.isRunning,
+                  !self.localVideoReceived, self.sessionRestarts == attempt,
+                  var configuration = self.currentConfiguration, let identity = self.currentIdentity else { return }
+            guard let ip = CPMirrorDiagnostics.localIPv4() else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                    guard let self, self.startToken == token, self.phase.isRunning,
+                          !self.localVideoReceived, self.sessionRestarts == attempt else { return }
+                    self.scheduleSessionReconnect()
+                }
+                return
+            }
+            if configuration.address != ip {
+                self.releaseDashboard(status: "等待重新连接", log: "Wi-Fi 地址变化，重新查找仪表")
+            }
+            configuration.address = ip
+            self.currentConfiguration = configuration
+            self.localIP = ip
+            self.bootstrap?.stop()
+            self.bootstrap = nil
+            self.startBootstrap(with: configuration, identity: identity, token: token)
+            self.startAddressWatch(initialAddress: configuration.address,
+                                   configuration: configuration, identity: identity, token: token)
+            let giveUpAfter: TimeInterval = attempt >= 2 ? 18 : 15
+            DispatchQueue.main.asyncAfter(deadline: .now() + giveUpAfter) { [weak self] in
+                guard let self, self.startToken == token, self.phase.isRunning,
+                      !self.localVideoReceived, self.sessionRestarts == attempt else { return }
+                self.scheduleSessionReconnect()
+            }
+        }
+    }
+
+    /// 连续丢失 Wi-Fi 地址才停止。地址发生变化时，按新地址恢复会话。
+    private func startLinkWatch(token: UUID) {
+        linkWatchTask?.cancel()
+        linkWatchTask = Task { [weak self] in
+            var everHadIP = !(self?.currentConfiguration?.address ?? "").isEmpty
+            var missingIP = 0
+            var shiftedIP = 0
+            var fallbackSilent = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let self, !Task.isCancelled, self.startToken == token, self.phase.isRunning else { return }
+                let ip = CPMirrorDiagnostics.localIPv4() ?? ""
+                if ip.isEmpty {
+                    shiftedIP = 0
+                    if everHadIP || self.localVideoReceived {
+                        missingIP += 1
+                        if missingIP >= 10 {
+                            await MainActor.run {
+                                guard self.startToken == token, self.phase.isRunning else { return }
+                                self.stop(reason: "Wi-Fi 已断开", failed: true)
+                            }
+                            return
+                        }
+                    }
+                } else {
+                    everHadIP = true
+                    missingIP = 0
+                    let bound = self.currentConfiguration?.address ?? ""
+                    if self.localVideoReceived, !bound.isEmpty, ip != bound {
+                        shiftedIP += 1
+                        if shiftedIP >= 3 {
+                            await MainActor.run {
+                                guard self.startToken == token, self.phase.isRunning else { return }
+                                self.handleSessionEnded()
+                            }
+                            shiftedIP = 0
+                        }
+                    } else {
+                        shiftedIP = 0
+                    }
+                }
+                if case .liveFallback = self.phase, !self.localVideoReceived, !self.sessionEndHandled {
+                    fallbackSilent += 1
+                    if fallbackSilent >= 20 {
+                        await MainActor.run {
+                            guard self.startToken == token, self.phase.isRunning,
+                                  !self.localVideoReceived else { return }
+                            self.stop(reason: "CarPlay 连接异常，已自动停止", failed: true)
+                        }
+                        return
+                    }
+                } else {
+                    fallbackSilent = 0
+                }
+            }
+        }
+    }
+
+    /// 裁剪模式与整屏镜像共用 App Group 设置。
+    func setCropMode(_ value: String) {
+        transcoder.scaleMode = value == "fit" ? .fit : .crop
+    }
+
+    /// 运行中切换极核输出（下次启动也会读取同一状态）。
+    func setCastToZeeho(_ enabled: Bool) {
+        guard castToZeeho != enabled else { return }
+        castToZeeho = enabled
+        // 叠画数据源保活跟随投屏开关
+        Task { @MainActor in BMSStore.shared.setCastKeepAlive(enabled) }
+        if !phase.isRunning { return }
+        if enabled {
+            if zeehoLink == nil { installZeehoLink() }
+            startDashboardLink()
+            // 转码器此前可能被按需解码饿着：先要关键帧才能立刻出画面
+            requestKeyFrame()
+            appendLog("已开启极核仪表投屏")
+        } else {
+            feederTask?.cancel()
+            feederTask = nil
+            zeehoLink?.stop()
+            zeehoLink = nil
+            dashboardActive = false
+            zeehoStatus = "未启用"
+            if case .streaming = phase { setPhase(.localStreaming) }
+            appendLog("已关闭极核仪表投屏，本地 CarPlay 继续运行")
+        }
+        syncCastIsland()
+    }
+
+    // MARK: - 引导与阶段
+
+    /// 本机没有 Wi-Fi IP 时不发 0x4301（空地址 iOS 连不回来，只能干等超时）。
+    /// 等 IP 稳定后发起会话，并继续盯 IP 变化（手机切网/重连后 IP 会变，
+    /// 会话必须用当前地址重发，否则永远停在"等待控制连接"）。
+    private func startBootstrapWhenNetworkReady(with configuration: CPInfo.Configuration,
+                                                identity: CPAccessoryIdentity, token: UUID) {
+        bootstrapWatchTask?.cancel()
+        networkRestartCount = 0
+        if !configuration.address.isEmpty {
+            startBootstrap(with: configuration, identity: identity, token: token)
+            startAddressWatch(initialAddress: configuration.address,
+                              configuration: configuration, identity: identity, token: token)
+            return
+        }
+        appendLog("本机还没有 Wi-Fi IP，等待网络就绪…")
+        let task = Task { [weak self] in
+            var candidate: String?
+            var stable = 0
+            for _ in 0..<40 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard let self, !Task.isCancelled, self.startToken == token else { return }
+                let address = CPMirrorDiagnostics.localIPv4() ?? ""
+                if address != candidate { candidate = address; stable = 0 }
+                stable += 1
+                guard let ip = candidate, !ip.isEmpty, stable >= 2 else { continue }
+                await MainActor.run {
+                    guard self.startToken == token else { return }
+                    var live = configuration
+                    live.address = ip
+                    self.currentConfiguration = live
+                    self.localIP = ip
+                    self.appendLog("本机 IP \(ip)，发起 CarPlay 会话")
+                    self.startBootstrap(with: live, identity: identity, token: token)
+                    self.startAddressWatch(initialAddress: ip,
+                                           configuration: live, identity: identity, token: token)
+                }
+                return
+            }
+            await MainActor.run { [weak self] in
+                self?.appendLog("20 秒内未获取到本机 Wi-Fi IP，请确认已加入 Wi-Fi 后重试")
+            }
+        }
+        bootstrapWatchTask = task
+    }
+
+    /// 会话已发出但画面未通期间，监听本机 IP 变化；只有拿到「另一个非空地址」才重发。
+    /// 家里 Wi-Fi 上 0x4301 常让 iOS 短暂重连热点，en0 会空 1–2 秒——当成换网会把
+    /// 7000 监听拆掉并改发空地址，控制连接永远回不来。
+    private func startAddressWatch(initialAddress: String, configuration: CPInfo.Configuration,
+                                   identity: CPAccessoryIdentity, token: UUID) {
+        bootstrapWatchTask?.cancel()
+        let task = Task { [weak self] in
+            var candidate: String?
+            var stable = 0
+            for _ in 0..<90 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard !Task.isCancelled else { return }
+                guard let self, self.startToken == token, !self.localVideoReceived else { return }
+                let address = CPMirrorDiagnostics.localIPv4() ?? ""
+                if address.isEmpty {
+                    candidate = nil
+                    stable = 0
+                    continue
+                }
+                if address != candidate { candidate = address; stable = 0 }
+                stable += 1
+                guard let ip = candidate, ip != initialAddress, stable >= 3 else { continue }
+                await MainActor.run {
+                    guard self.startToken == token, !self.localVideoReceived,
+                          self.networkRestartCount < 2 else { return }
+                    self.networkRestartCount += 1
+                    self.appendLog("启动期间本机 IP 变化（\(initialAddress) → \(ip)），用新地址重发 CarPlay 会话")
+                    var live = configuration
+                    live.address = ip
+                    self.currentConfiguration = live
+                    self.bootstrap?.stop()
+                    self.bootstrap = nil
+                    self.setPhase(.starting)
+                    self.startBootstrap(with: live, identity: identity, token: token)
+                    self.startAddressWatch(initialAddress: ip, configuration: live,
+                                           identity: identity, token: token)
+                }
+                return
+            }
+        }
+        bootstrapWatchTask = task
+    }
+
+    private func startBootstrap(with configuration: CPInfo.Configuration,
+                                identity: CPAccessoryIdentity, token: UUID) {
+        let bootstrap = CPBootstrap()
+        bootstrap.onLog = { [weak self] in self?.appendLog($0) }
+        bootstrap.onStage = { [weak self] stage in
+            guard let self, self.startToken == token else { return }
+            // 本地画面已通时，不让引导的异步阶段把状态倒退回去。
+            if self.localVideoReceived { return }
+            switch stage {
+            case .transportReady: self.setPhase(.transportReady)
+            case .linkConnected: self.setPhase(.linkConnected)
+            case .authenticated: self.setPhase(.authenticated)
+            case .identified: self.setPhase(.identified)
+            case .sessionRequested: self.setPhase(.waitingControl)
+            case .controlConnected:
+                self.setPhase(.controlConnected)
+                // 等本机收到 CarPlay 画面再连仪表。控制一通就开 10922 协商时还没有帧，
+                // 仪表会在 10 秒后断链，同时抢握手窗口，表现为本地也不出画。
+            case .finished(let message), .failed(let message):
+                // 关键：引导失败不等于本地接收失败——接收端继续监听，预览保持可用。
+                self.appendLog("本机引导未成功：\(message)（本地接收端仍在运行）")
+                self.setPhase(.liveFallback(message))
+            default:
+                break
+            }
+        }
+        self.bootstrap = bootstrap
+        bootstrap.start(configuration: configuration, identity: identity)
+        if pendingControlConnected {
+            pendingControlConnected = false
+            bootstrap.didConnectControl()
+        }
+    }
+
+    // MARK: - 极核链路与喂帧循环
+
+    private func installZeehoLink() {
+        let link = ZeehoMirrorLink()
+        link.preferredProfile = Self.profile(for: zeehoModelID)
+        link.onLog = { [weak self] in self?.appendLog($0) }
+        link.onOutputConfigured = { [weak self, weak link] width, height in
+            guard let self, let link, self.zeehoLink === link else { return }
+            self.transcoder.setOutputSize(width: width, height: height)
+        }
+        link.onState = { [weak self, weak link] state in
+            guard let self, let link, self.zeehoLink === link, self.phase.isRunning else { return }
+            switch state {
+            case .streaming:
+                self.zeehoStatus = "投屏中"
+                self.dashboardReconnects = 0
+                // 探测命中的仪表地址按 VIN 记忆：下次启动第一候选就是它
+                if let host = link.resolvedHost {
+                    self.onDashHostResolved?(host)
+                    self.dashboardIP = host
+                }
+                if self.localVideoReceived { self.setPhase(.streaming) }
+            case .ready:
+                self.zeehoStatus = "协商完成"
+                let reported = link.outputSize
+                self.zeehoSpecText = "\(link.negotiatedName) \(reported.width)×\(reported.height) · H.264"
+            case .failed(let reason):
+                self.zeehoStatus = "失败：\(reason)"
+                // 失败后允许再次拉起（出画兜底 / 手动重试）
+                self.dashboardActive = false
+                if self.phase == .streaming { self.setPhase(.localStreaming) }
+                self.appendLog("仪表链路失败：\(reason)")
+                // 自动重试：Wi-Fi 抖动/被打断后不必等用户点「重试」
+                self.scheduleDashboardReconnect()
+            case .closed:
+                self.zeehoStatus = "已关闭"
+            default:
+                self.zeehoStatus = "连接中"
+            }
+        }
+        zeehoLink = link
+    }
+
+    private func startDashboardLink() {
+        guard castToZeeho else { return }
+        guard localVideoReceived else { return }
+        guard let link = zeehoLink else { return }
+        guard !dashboardActive else { return }
+        dashboardActive = true
+        zeehoStatus = "连接中"
+        let candidates = dashboardHosts()
+        guard !candidates.isEmpty else {
+            dashboardActive = false
+            zeehoStatus = "当前 Wi-Fi 找不到可用的仪表地址"
+            return
+        }
+        appendLog("开始极核仪表投屏（候选：\(candidates.joined(separator: " → "))）")
+        stateLock.lock()
+        firstFrameSent = false
+        stateLock.unlock()
+        link.start(localIP: localIP, targets: candidates)
+        let task = Task.detached { [weak link, weak self] in
+            var first = true
+            var sentFrames = 0
+            var decodeWait: TimeInterval = 0
+            var nextFrameTime: TimeInterval = 0
+            while !Task.isCancelled, let link, !link.isClosed, let self {
+                // 每帧必须套 autoreleasepool：本任务是长驻阻塞循环（Thread.sleep 节流，
+                // 从不 await 挂起），所在协作线程的自动释放池不会排水——每帧产生的
+                // CIImage / CMSampleBuffer / CMBlockBuffer 等 ObjC 自释放对象会全部
+                // 堆积，实测约 1MB/帧 × 25fps ≈ 24MB/s 持续上涨直到 Jetsam 杀进程
+                // （2026-12-01 崩溃日志：1200MB→3020MB，强制回收解码缓存无效）。
+                autoreleasepool {
+                    // 首帧未解出前不要开送，否则仪表收到空流会一直黑屏。
+                    while !Task.isCancelled, !self.transcoder.hasDecodedFrame {
+                        Thread.sleep(forTimeInterval: 0.02)
+                        decodeWait += 0.02
+                        if decodeWait >= 10 {
+                            decodeWait = 0
+                            self.appendLog("等待画面首帧超过 10 秒")
+                        }
+                    }
+                    guard !Task.isCancelled, !link.isClosed else { return }
+
+                    // 先节流，再等 0x72，读到后同任务立即编码回帧。
+                    // 仪表是纯拉帧，绝不主动推流。
+                    let fps = max(self.transcoder.fps, 15)
+                    let remaining = nextFrameTime - ProcessInfo.processInfo.systemUptime
+                    if remaining > 0 {
+                        Thread.sleep(forTimeInterval: min(remaining, 0.04))
+                        return
+                    }
+                    guard link.waitForFrameRequest() else {
+                        // 视频通道尚未回连时 waitForFrameRequest 返回 false，此时会话并未关闭，
+                        // 必须继续等，不能 break —— 否则 feeder 早死，仪表 10 秒无帧就断链。
+                        // （link.isClosed 由循环顶部条件复检，无需在此退出）
+                        Thread.sleep(forTimeInterval: 0.1)
+                        return
+                    }
+                    nextFrameTime = ProcessInfo.processInfo.systemUptime + 1.0 / fps
+                    guard !Task.isCancelled, !link.isClosed else { return }
+
+                    var frame: Data?
+                    for _ in 0..<20 {
+                        frame = self.transcoder.encodeLatest(forceKeyframe: first)
+                        if frame != nil { break }
+                        Thread.sleep(forTimeInterval: 0.05)
+                    }
+                    guard let frame else {
+                        self.requestKeyFrame()
+                        return
+                    }
+                    link.sendVideoFrame(frame, first: first)
+                    sentFrames += 1
+                    if sentFrames % 125 == 0 {
+                        self.appendLog("已向仪表持续送帧 \(sentFrames) 帧")
+                    }
+                    if first {
+                        first = false
+                        self.appendLog("已发送首帧（IDR，带 8 字节前缀）")
+                    }
+                }
+            }
+            // 非主动停止的退出 = 链路被对端/网络断开（锁屏被系统收回 socket 最常见）
+            // 退避重连，不用用户手动点「重试」
+            guard !Task.isCancelled, let self, let link else { return }
+            DispatchQueue.main.async {
+                guard self.zeehoLink === link else { return }
+                self.dashboardLinkDropped()
+            }
+        }
+        feederTask = task
+    }
+
+    /// 仪表链路异常断开后按 2、4、8 秒退避。主会话单独判断 Wi-Fi 是否断开。
+    private func dashboardLinkDropped() {
+        guard phase.isRunning, castToZeeho, dashboardActive else { return }
+        dashboardActive = false
+        zeehoLink?.stop()
+        zeehoLink = nil
+        scheduleDashboardReconnect()
+    }
+
+    /// 排一次退避重连（链路失败回调与 feeder 退出都走这里，计数防重复）。
+    private func scheduleDashboardReconnect() {
+        guard phase.isRunning, castToZeeho, reconnectWork == nil else { return }
+        guard dashboardReconnects < 3 else {
+            // 仪表侧放弃，本机预览和解码继续
+            releaseDashboard(status: "投屏已停止",
+                             log: "仪表投屏自动重连已用尽，已停止仪表输出；本机预览继续")
+            return
+        }
+        dashboardReconnects += 1
+        let delay = [2.0, 4.0, 8.0][min(dashboardReconnects - 1, 2)]
+        let token = startToken
+        appendLog("仪表链路中断，\(Int(delay)) 秒后第 \(dashboardReconnects)/3 次重连")
+        zeehoStatus = "连接中"
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.startToken == token else { return }
+            self.reconnectWork = nil
+            guard self.phase.isRunning, self.castToZeeho, !self.dashboardActive else { return }
+            guard !self.dashboardHosts().isEmpty else {
+                self.scheduleDashboardReconnect()
+                return
+            }
+            self.zeehoLink?.stop()
+            self.installZeehoLink()
+            self.startDashboardLink()
+        }
+        reconnectWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// 只拆仪表输出。本机接收端、预览和触控留着。
+    private func releaseDashboard(status: String, log: String) {
+        reconnectWork?.cancel()
+        reconnectWork = nil
+        feederTask?.cancel()
+        feederTask = nil
+        zeehoLink?.stop()
+        zeehoLink = nil
+        dashboardActive = false
+        zeehoStatus = status
+        if localVideoReceived, phase == .streaming {
+            setPhase(.localStreaming)
+        }
+        appendLog(log)
+    }
+
+    private func dashboardHosts() -> [String] {
+        if let refreshed = refreshDashboardCandidates?() { return refreshed }
+        guard let wifi = CPMirrorDiagnostics.wifiIPv4Configuration() else { return [] }
+        return (dashCandidates.isEmpty ? [dashboardIP] : dashCandidates).filter(wifi.canReach)
+    }
+
+    /// 仪表链路失败后的手动重试：重建链路并重新拉起（幂等标记已由失败回调清零）。
+    func retryDashboardLink() {
+        guard phase.isRunning, castToZeeho else { return }
+        appendLog("手动重试极核仪表投屏")
+        dashboardReconnects = 0
+        reconnectWork?.cancel()
+        reconnectWork = nil
+        feederTask?.cancel()
+        feederTask = nil
+        dashboardActive = false
+        zeehoLink?.stop()
+        zeehoLink = nil
+        installZeehoLink()
+        startDashboardLink()
+    }
+
+    // MARK: - 可操作预览窗口
+
+    /// 预览窗口地址（服务就绪且有本机 IP 时有效）。
+    var previewURL: String? {
+        guard previewServer.port > 0 else { return nil }
+        guard let ip = CPMirrorDiagnostics.localIPv4() else { return nil }
+        return "http://\(ip):\(previewServer.port)"
+    }
+
+    /// 有观看者连接时按 ~15fps 出 JPEG（没有观看者时完全不消耗 CPU）。
+    private var previewPumpTask: Task<Void, Never>?
+    /// 投屏期间内存占用采样任务（stop 时取消）
+    private var memoryWatchTask: Task<Void, Never>?
+
+    private func startPreviewServer() {
+        pip.frameProvider = { [weak self] in self?.transcoder.snapshotForDisplay() }
+        // 新解码帧 → 画中画推帧（GCD 主队列后台仍执行，画中画回后台不冻结）
+        transcoder.onFrameAvailable = { [weak self] in self?.pip.frameAvailable() }
+        pip.onLog = { [weak self] in self?.appendLog($0) }
+        pip.onStopped = { [weak self] in
+            self?.pipWanted = false
+            self?.appendLog("画中画已关闭")
+        }
+        previewServer.onTouch = { [weak self] id, x, y, down in
+            self?.touches([(id: id, x: x, y: y, down: down)])
+        }
+        previewServer.onLog = { [weak self] in self?.appendLog($0) }
+        previewServer.onViewerCountChanged = { [weak self] active in
+            self?.setPreviewPumping(active)
+        }
+        previewServer.start(preferredPort: 8089)
+    }
+
+    private func setPreviewPumping(_ active: Bool) {
+        guard active else {
+            previewPumpTask?.cancel()
+            previewPumpTask = nil
+            return
+        }
+        guard previewPumpTask == nil else { return }
+        previewPumpTask = Task { [weak self] in
+            while !Task.isCancelled {
+                if let jpeg = self?.transcoder.jpegLatest() {
+                    self?.previewServer.publish(jpeg)
+                }
+                try? await Task.sleep(nanoseconds: 66_000_000) // ≈15fps
+            }
+        }
+    }
+
+    // MARK: - 预览触控与按键
+
+    private struct TouchSlot {
+        let id: Int
+        var x: UInt16
+        var y: UInt16
+    }
+
+    private let slotLock = NSLock()
+    private var slots: [TouchSlot?] = [nil, nil] // CarPlay 触控描述符 2 槽
+    /// 会话内首条触控只记一次日志（远程排查「点不动」时确认 HID 已回传）
+    private var didLogFirstTouch = false
+
+    /// 预览区触摸回调（归一化 0…1 坐标）→ 槽位管理 → HID 报告回传。
+    /// 坐标换算：×(尺寸-1) 并取整，落点精确到最末像素。
+    ///
+    /// ⚠️ 抬起语义：down=false 的点视同「不在集合中」，
+    /// 槽位判抬起并回一次 down=false。此前把抬起点又写回槽位并按 down:true
+    /// 上报——手指永不抬起，两个槽位各卡死一次后 CarPlay 彻底不再响应触摸。
+    func touches(_ points: [(id: Int, x: Double, y: Double, down: Bool)]) {
+        guard phase.isRunning else { return }
+        let active = points.filter { $0.down }
+        var report: [CPInfo.TouchContact] = []
+        slotLock.lock()
+        // 抬起：槽内 id 不在本次按下集合中
+        for index in 0..<slots.count {
+            if let slot = slots[index], !active.contains(where: { $0.id == slot.id }) {
+                report.append(CPInfo.TouchContact(slot: index, x: slot.x, y: slot.y, down: false))
+                slots[index] = nil
+            }
+        }
+        for point in active {
+            let x = UInt16(clamping: Int((min(max(point.x, 0), 1) * Double(max(CPDisplayConfig.width - 1, 0))).rounded()))
+            let y = UInt16(clamping: Int((min(max(point.y, 0), 1) * Double(max(CPDisplayConfig.height - 1, 0))).rounded()))
+            if let index = slots.firstIndex(where: { $0?.id == point.id }) {
+                slots[index] = TouchSlot(id: point.id, x: x, y: y)
+            } else if let free = slots.firstIndex(where: { $0 == nil }) {
+                slots[free] = TouchSlot(id: point.id, x: x, y: y)
+            }
+        }
+        for (index, slot) in slots.enumerated() {
+            if let slot {
+                report.append(CPInfo.TouchContact(slot: index, x: slot.x, y: slot.y, down: true))
+            }
+        }
+        slotLock.unlock()
+        if !didLogFirstTouch, report.contains(where: { $0.down }) {
+            didLogFirstTouch = true
+            appendLog("已回传首条触控 HID 报告（\(CPDisplayConfig.width)×\(CPDisplayConfig.height) 坐标系）")
+        }
+        receiver?.touches(report)
+    }
+
+    /// 启动系统画中画悬浮窗（需在用户手势里调用）。
+    func startPictureInPicture() -> Bool {
+        // 先标记想要画中画：转码器解码门控放行，首次启动才拿得到画面
+        pipWanted = true
+        pip.startFeed()
+        requestKeyFrame()
+        let started = pip.start()
+        appendLog(started ? "已请求画中画悬浮窗，就绪后自动弹出" : "画中画暂未就绪（画面输出后才能启动）")
+        return started
+    }
+
+    /// 画中画是否已激活（回后台自动启动前先查重）。
+    var isPictureInPictureActive: Bool { pip.isActive }
+
+    /// 回前台：取消等待系统自动启动的标记。
+    func returnedToForeground() {
+        pip.returnedToForeground()
+    }
+
+    /// 同步「后台自动画中画」策略：允许系统从内联画面自动拉起 + 预热喂帧。
+    func syncAutoPictureInPicturePolicy() {
+        let enabled = CPDisplayConfig.autoPiPOnBackground
+        pip.setAutomatic(enabled && phase.isRunning && hasVideo)
+        if enabled, phase.isRunning, hasVideo {
+            pip.startFeed()
+            requestKeyFrame()
+        }
+    }
+
+    // MARK: - 锁屏与后台
+
+    /// 后台存续资格：静音音频保活、画中画，或音频正被 Siri/通话借走（借走不等于会话死了）。
+    /// 注意画中画不会出现在锁屏上，锁屏真正依赖的是静音音频。
+    var canKeepSessionInBackground: Bool {
+        CPKeepAlive.shared.isInterrupted
+            || CPKeepAlive.shared.isPlaying
+            || pip.canKeepSessionInBackground
+    }
+
+    /// 短暂失活（Siri、控制中心、来电横幅、锁屏的第一下）不停预览、不拆会话。
+    /// 真正进后台才由 enterBackground 处理。这里去抢音频会把 Siri 顶掉并拆掉 CarPlay。
+    func willResignActive() {
+        guard phase.isRunning else { return }
+        if CPDisplayConfig.autoPiPOnBackground { pip.awaitAutomaticStart() }
+        if CPKeepAlive.shared.isInterrupted {
+            appendLog("[保活] 失活时音频被占用（Siri/通话），投屏保持")
+            return
+        }
+        appendLog("[保活] 短暂失活：\(CPKeepAlive.shared.diagnose())")
+    }
+
+    /// 真正进入后台：停本机预览，保活音频继续钉住进程；不因锁屏主动拆 CarPlay。
+    func enterBackground() {
+        guard phase.isRunning else { return }
+        backgroundHoldWork?.cancel()
+        receiver?.setLocalVideoEnabled(false)
+        if !CPDisplayConfig.autoPiPOnBackground, !pip.isActive {
+            pipWanted = false
+            pip.stop()
+        }
+        if CPKeepAlive.shared.isInterrupted {
+            appendLog("[保活] 进后台时 Siri/通话占用音频，投屏保持")
+            scheduleBackgroundHold()
+            return
+        }
+        CPKeepAlive.shared.start()
+        if castToZeeho { requestKeyFrame() }
+        if canKeepSessionInBackground {
+            appendLog("[保活] 已进入后台：\(CPKeepAlive.shared.diagnose())")
+            return
+        }
+        scheduleBackgroundHold()
+    }
+
+    /// 给中断通知一个到达窗口，再补激活保活。不再因为暂时没资格就 stop。
+    private func scheduleBackgroundHold() {
+        backgroundHoldWork?.cancel()
+        let token = startToken
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.startToken == token, self.phase.isRunning else { return }
+            guard UIApplication.shared.applicationState != .active else { return }
+            if CPKeepAlive.shared.isInterrupted || self.canKeepSessionInBackground {
+                self.appendLog("[保活] 后台确认会话仍在：\(CPKeepAlive.shared.diagnose())")
+                return
+            }
+            CPKeepAlive.shared.start()
+            if CPKeepAlive.shared.isInterrupted || self.canKeepSessionInBackground {
+                self.appendLog("[保活] 后台补激活成功：\(CPKeepAlive.shared.diagnose())")
+                return
+            }
+            self.appendLog("[保活] 后台暂未拿到音频资格，会话保持，看门狗继续扶（\(CPKeepAlive.shared.diagnose())）")
+        }
+        backgroundHoldWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+    }
+
+    /// 回前台：恢复本机预览解码与画中画推帧，并要一个关键帧补齐锁屏期间缺的画面。
+    func resumeFromBackground() {
+        backgroundHoldWork?.cancel()
+        backgroundHoldWork = nil
+        guard phase.isRunning else { return }
+        returnedToForeground()
+        receiver?.setLocalVideoEnabled(true)
+        CPKeepAlive.shared.start()
+        // 系统会在非活跃期间收回常亮申请，回前台按用户设置重新申请
+        applyIdleTimer(running: true)
+        requestKeyFrame()
+        if hasVideo {
+            pip.startFeed()
+            // 自动接管开关统一由设置决定，回前台不无条件放开
+            syncAutoPictureInPicturePolicy()
+            pip.sourceMayBeReady()
+        }
+        appendLog("[保活] 回前台：\(CPKeepAlive.shared.diagnose())")
+    }
+
+    /// 设置页「后台保活自检」：把音频会话与后台资格写进投屏日志，导出即可对照。
+    /// 没在投屏时只读状态，不去抢音频会话（否则会打断用户正在听的音乐）。
+    func runKeepAliveCheck() {
+        if phase.isRunning { CPKeepAlive.shared.start() }
+        appendLog("[保活] 自检：\(CPKeepAlive.shared.diagnose())")
+        appendLog("[保活] 后台资格：静音音频 \(CPKeepAlive.shared.isPlaying ? "在播" : "未播")，"
+                  + "画中画 \(pip.canKeepSessionInBackground ? "在" : "不在")")
+        appendLog("[保活] 锁屏要继续镜像，还须在 iPhone「设置 › 通用 › CarPlay › Ride智行」打开「锁定时允许 CarPlay」")
+    }
+
+    /// 显示层/转码器需要重新同步时，请系统立即编码一个关键帧。
+    func requestKeyFrame() { receiver?.requestKeyFrame() }
+
+    /// 应用 CarPlay 白天/夜间外观（跟随系统 = 不覆盖，白天/夜间 = 命令覆盖）。
+    /// 接收端会记住最新状态并对之后新建的媒体会话自动生效。
+    func applyCarPlayAppearance() {
+        let appearance = CPDisplayConfig.appearance
+        guard appearance != .system else { return }
+        receiver?.setNightMode(appearance == .dark)
+    }
+
+    // MARK: - 状态
+
+    private func syncCastIsland() {
+        let output = phase == .streaming ? zeehoLink?.outputSize : nil
+        let size = "\(output?.width ?? CPDisplayConfig.width)×\(output?.height ?? CPDisplayConfig.height)"
+        CastLiveActivityController.sync(
+            hasVideo: hasVideo,
+            running: phase.isRunning,
+            dashboard: output != nil,
+            sizeText: size
+        )
+    }
+
+    private func setPhase(_ value: Phase) {
+        // 已停止/失败后，拒绝迟到回调把状态拽回「连接中/已出画」
+        // （否则停止页会继续显示加载进度 + 预览黑屏）。
+        // 允许 .starting：用户再次点启动要从收尾态进入进度。
+        let apply = { [weak self] in
+            guard let self else { return }
+            if !self.phase.isRunning {
+                switch value {
+                case .idle, .stopped, .failed, .identityMissing, .starting:
+                    break
+                default:
+                    return
+                }
+            }
+            self.phase = value
+            self.syncCastIsland()
+        }
+        if Thread.isMainThread {
+            apply()
+        } else {
+            DispatchQueue.main.async(execute: apply)
+        }
+        // 会话收尾标记：正常停止/失败/缺身份 = 已收尾；其余（运行中）= 未收尾。
+        // 进程被击杀时标记停在 false，下次启动据此判定（见 start() 里的检查）
+        switch value {
+        case .stopped, .failed, .identityMissing:
+            UserDefaults.standard.set(true, forKey: "mirror.session.cleanExit")
+        default:
+            UserDefaults.standard.set(false, forKey: "mirror.session.cleanExit")
+        }
+    }
+
+    func appendLog(_ message: String) {
+        // 调试模式关闭时不产生任何日志（内存/磁盘都不写），零格式化开销
+        guard DebugModeStore.isLoggingEnabled else { return }
+        let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+        MirrorLogStore.append(message)
+        DispatchQueue.main.async { [weak self] in
+            self?.logs.append("[\(stamp)] \(message)")
+            if let logs = self?.logs, logs.count > 200 {
+                self?.logs.removeFirst(logs.count - 200)
+            }
+        }
+    }
+}
