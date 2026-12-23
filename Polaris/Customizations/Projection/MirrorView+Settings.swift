@@ -293,7 +293,7 @@ extension MirrorView {
                         }
                     }
 
-                    chipRow("尺寸", tint: Theme.brand,
+                    chipRow("尺寸",
                             items: BMSOverlayConfig.Size.allCases.map(\.title),
                             currentIndex: BMSOverlayConfig.Size.allCases
                                 .firstIndex(of: speedOverlaySize) ?? 1) { index in
