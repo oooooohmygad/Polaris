@@ -137,7 +137,7 @@ final class CPVideoTranscoder {
     // Swift static initialization is synchronized; decoder, preview and encoder
     // share a thread-safe CIContext instead of racing the instance lazy initializer.
     private var compositor: CIContext { PolarisProjectionRenderResources.compositor }
-    private var lastCodecFailure: TimeInterval = -1000
+    private var codecRecovery = CodecCooldownRecovery()
     // Separate bounded pools for instrument encoding and PiP composition.
     // Core Video reuses a buffer only after its previous consumer releases it.
     private let scaledPool = PolarisRenderBufferPool()
@@ -190,7 +190,7 @@ final class CPVideoTranscoder {
         guard encodeSubmissionLock.try() else { return nil }
         defer { encodeSubmissionLock.unlock() }
         let now = ProcessInfo.processInfo.systemUptime
-        guard now - lastCodecFailure >= 0.5 else { return nil }
+        guard codecRecovery.canRebuild(at: now) else { return nil }
         bufferLock.lock()
         let image = latestBuffer
         bufferLock.unlock()
@@ -219,7 +219,7 @@ final class CPVideoTranscoder {
         } catch {
             encodeLock.unlock()
             invalidateEncoder()
-            lastCodecFailure = ProcessInfo.processInfo.systemUptime
+            codecRecovery.recordFailure(at: ProcessInfo.processInfo.systemUptime)
             MirrorLogStore.append("重编码失败：\(error.localizedDescription)")
             return nil
         }
@@ -257,7 +257,7 @@ final class CPVideoTranscoder {
             sourceFrameRefcon: UnsafeMutableRawPointer(bitPattern: ticket),
             infoFlagsOut: nil)
         guard status == noErr else {
-            lastCodecFailure = ProcessInfo.processInfo.systemUptime
+            codecRecovery.recordFailure(at: ProcessInfo.processInfo.systemUptime)
             // 锁屏/后台期间系统常回收硬件 VTCompressionSession（kVTInvalidSessionErr = -12903）；
             // 必须立即销毁失效编码器，否则重连后复用到死 session 会一直黑屏死循环。
             invalidateEncoder()
@@ -277,7 +277,7 @@ final class CPVideoTranscoder {
         switch result {
         case .success(let data): return data
         case .failure:
-            lastCodecFailure = ProcessInfo.processInfo.systemUptime
+            codecRecovery.recordFailure(at: ProcessInfo.processInfo.systemUptime)
             invalidateEncoder()
             return nil
         case nil: return nil
@@ -573,11 +573,11 @@ final class CPVideoTranscoder {
     private func handleDecodeFailure(_ status: OSStatus, generation: UInt) {
         let now = ProcessInfo.processInfo.systemUptime
         backlogLock.lock()
-        guard decodeBacklog.accepts(generation), now - lastCodecFailure >= 0.5 else {
+        guard decodeBacklog.accepts(generation), codecRecovery.canRebuild(at: now) else {
             backlogLock.unlock()
             return
         }
-        lastCodecFailure = now
+        let shouldLogFailure = codecRecovery.recordFailure(at: now)
         // 硬解连续失败（锁屏/切后台被回收的典型表现）就永久降到软解，避免反复黑屏
         hardwareDecodeFailures += 1
         if preferHardwareDecode, hardwareDecodeFailures >= 3 {
@@ -586,7 +586,9 @@ final class CPVideoTranscoder {
         }
         enqueueDecodeResetLocked()
         backlogLock.unlock()
-        MirrorLogStore.append("解码失败（\(status)），等待关键帧重建")
+        if shouldLogFailure {
+            MirrorLogStore.append("解码失败（\(status)），进入 0.5s 冷却并等待关键帧重建")
+        }
         invalidateEncoder()
         onKeyframeNeeded?()
     }
@@ -598,6 +600,7 @@ final class CPVideoTranscoder {
             backlogLock.unlock()
             return
         }
+        codecRecovery.markRecovered()
         bufferLock.lock()
         latestBuffer = imageBuffer as CVPixelBuffer
         bufferFresh = true

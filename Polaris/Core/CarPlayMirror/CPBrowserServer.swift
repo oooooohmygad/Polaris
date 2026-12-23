@@ -28,6 +28,7 @@ final class CPBrowserServer {
     private var viewers: [UUID: Viewer] = [:]
     private var _port: UInt16 = 0
     private var generation = UUID()
+    private var heldTouchPointers: [Int: (x: Double, y: Double)] = [:]
 
     /// 服务端口（start 成功后有效；首选端口被占用时系统分配）。
     var port: UInt16 {
@@ -58,7 +59,16 @@ final class CPBrowserServer {
             self.stateLock.lock()
             self.viewers.removeAll()
             self._port = 0
+            let stuckTouches = self.heldTouchPointers
+            self.heldTouchPointers.removeAll()
             self.stateLock.unlock()
+            if !stuckTouches.isEmpty {
+                DispatchQueue.main.async { [weak self] in
+                    for (pointer, point) in stuckTouches {
+                        self?.onTouch?(pointer, point.x, point.y, false)
+                    }
+                }
+            }
         }
     }
 
@@ -223,11 +233,20 @@ final class CPBrowserServer {
                                          body: Data())
             connection.send(content: head, completion: .contentProcessed { _ in })
         case ("POST", "/touch"):
-            if let json = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any] {
-                let x = (json["x"] as? NSNumber)?.doubleValue ?? 0
-                let y = (json["y"] as? NSNumber)?.doubleValue ?? 0
+            if let json = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any],
+               let rawX = (json["x"] as? NSNumber)?.doubleValue,
+               let rawY = (json["y"] as? NSNumber)?.doubleValue,
+               let x = InstrumentTouchDecoder.clampNormalized(rawX),
+               let y = InstrumentTouchDecoder.clampNormalized(rawY) {
                 let down = (json["down"] as? NSNumber)?.boolValue ?? false
                 let pointer = (json["id"] as? NSNumber)?.intValue ?? 1
+                stateLock.lock()
+                if down {
+                    heldTouchPointers[pointer] = (x, y)
+                } else {
+                    heldTouchPointers.removeValue(forKey: pointer)
+                }
+                stateLock.unlock()
                 DispatchQueue.main.async { [weak self] in
                     self?.onTouch?(pointer, x, y, down)
                 }
@@ -268,7 +287,16 @@ final class CPBrowserServer {
         guard existed else { return }
         log("浏览器画面流已断开（当前 \(count) 个观看者）")
         if count == 0 {
-            DispatchQueue.main.async { [weak self] in self?.onViewerCountChanged?(false) }
+            stateLock.lock()
+            let stuckTouches = heldTouchPointers
+            heldTouchPointers.removeAll()
+            stateLock.unlock()
+            DispatchQueue.main.async { [weak self] in
+                for (pointer, point) in stuckTouches {
+                    self?.onTouch?(pointer, point.x, point.y, false)
+                }
+                self?.onViewerCountChanged?(false)
+            }
         }
     }
 
