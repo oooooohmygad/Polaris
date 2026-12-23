@@ -136,9 +136,11 @@ final class DashcamFilesStore: ObservableObject {
 struct DashcamFilesView: View {
     @StateObject private var files = DashcamFilesStore()
     @StateObject private var thumbs = DashcamThumbnailStore.shared
+    @StateObject private var downloads = DashcamDownloadCenter.shared
     @State private var filter: DashcamFileFilter = .all
     @State private var playingItem: DashcamFileItem?
     @State private var deleteTarget: DashcamFileItem?
+    @State private var shareItem: DashcamShareItem?
     @Environment(\.dismiss) private var dismiss
 
     private let accent = AppleProColors.action
@@ -169,6 +171,20 @@ struct DashcamFilesView: View {
         .task { await files.load() }
         .sheet(item: $playingItem) { item in
             NavigationStack { DashcamPlayerView(item: item) }
+        }
+        .sheet(item: $shareItem) { item in
+            DashcamShareSheet(url: item.url)
+        }
+        .alert(
+            "提示",
+            isPresented: Binding(
+                get: { !downloads.notice.isEmpty },
+                set: { if !$0 { downloads.notice = "" } }
+            )
+        ) {
+            Button("好", role: .cancel) { downloads.notice = "" }
+        } message: {
+            Text(downloads.notice)
         }
         .confirmationDialog(
             "删除 \(deleteTarget?.name ?? "")？",
@@ -232,6 +248,38 @@ struct DashcamFilesView: View {
         }
         .buttonStyle(PressableStyle(scale: 0.94, brightness: 0))
         .contextMenu {
+            if downloads.localURL(for: item) != nil {
+                Button {
+                    Task { await downloads.saveToAlbum(item) }
+                } label: {
+                    Label("保存到相册", systemImage: "photo.on.rectangle")
+                }
+                if let share = downloads.shareURL(for: item) {
+                    Button {
+                        shareItem = DashcamShareItem(url: share)
+                    } label: {
+                        Label("分享 / 存到文件", systemImage: "square.and.arrow.up")
+                    }
+                }
+            } else if case .downloading = downloads.state(for: item) {
+                Button {
+                    downloads.cancel(item)
+                } label: {
+                    Label("取消下载", systemImage: "xmark.circle")
+                }
+            } else if case .queued = downloads.state(for: item) {
+                Button {
+                    downloads.cancel(item)
+                } label: {
+                    Label("取消排队", systemImage: "xmark.circle")
+                }
+            } else {
+                Button {
+                    downloads.enqueue(item)
+                } label: {
+                    Label("下载到本地", systemImage: "arrow.down.circle")
+                }
+            }
             Button(role: .destructive) {
                 deleteTarget = item
             } label: {
@@ -279,6 +327,23 @@ struct DashcamFilesView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(6)
             }
+            if case .downloading(let received, let total) = downloads.state(for: item) {
+                let text = total > 0 ? "\(min(100, Int(Double(received) / Double(total) * 100)))%" : "\(max(1, received / 1024))KB"
+                Text(text)
+                    .scaledFont(11, weight: .bold, design: .monospaced)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.black.opacity(0.65), in: Capsule())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .padding(6)
+            } else if downloads.localURL(for: item) != nil {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(AppleProColors.charge)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .padding(6)
+            }
         }
     }
 
@@ -297,9 +362,16 @@ struct DashcamFilesView: View {
     }
 }
 
+/// 分享面板 Identifiable 包装
+private struct DashcamShareItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
 /// 回放页：.ts 自研解封装回放 / .mp4 下载后 AVPlayer / 照片直接预览
 struct DashcamPlayerView: View {
     let item: DashcamFileItem
+    @StateObject private var downloads = DashcamDownloadCenter.shared
 
     var body: some View {
         Group {
@@ -314,6 +386,17 @@ struct DashcamPlayerView: View {
         .background(Theme.groupedBackground)
         .navigationTitle(item.name)
         .navigationBarTitleDisplayMode(.inline)
+        .alert(
+            "提示",
+            isPresented: Binding(
+                get: { !downloads.notice.isEmpty },
+                set: { if !$0 { downloads.notice = "" } }
+            )
+        ) {
+            Button("好", role: .cancel) { downloads.notice = "" }
+        } message: {
+            Text(downloads.notice)
+        }
     }
 }
 
@@ -384,10 +467,13 @@ struct DashcamPhotoPlayer: View {
     }
 }
 
-/// .ts 回放：自研解封装，边下边解边播
+/// .ts 回放：自研解封装，边下边解边播 + 全屏 + 下载/相册/分享
 struct DashcamTSPlayerView: View {
     let item: DashcamFileItem
     @StateObject private var playback = DashcamTSPlayback()
+    @StateObject private var downloads = DashcamDownloadCenter.shared
+    @State private var showFullscreen = false
+    @State private var shareItem: DashcamShareItem?
 
     var body: some View {
         VStack(spacing: 14) {
@@ -413,6 +499,17 @@ struct DashcamTSPlayerView: View {
                     .foregroundStyle(.white.opacity(0.85))
                     .padding(20)
                 }
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        DashcamFullscreenOrientation.expandButton(isFullscreen: false) {
+                            showFullscreen = true
+                        }
+                        .disabled(!playback.started)
+                    }
+                }
+                .padding(8)
             }
             .padding(.horizontal, 14)
 
@@ -437,6 +534,30 @@ struct DashcamTSPlayerView: View {
                         .foregroundStyle(Theme.tertiary)
                 }
                 Spacer()
+                Button {
+                    if downloads.localURL(for: item) != nil {
+                        Task { await downloads.saveToAlbum(item) }
+                    } else {
+                        downloads.enqueue(item)
+                    }
+                } label: {
+                    Label(downloads.localURL(for: item) != nil ? "存相册" : "下载",
+                          systemImage: "square.and.arrow.down")
+                        .scaledFont(12, weight: .semibold)
+                        .foregroundStyle(Theme.brand)
+                        .frame(minHeight: 44)
+                }
+                if let share = downloads.shareURL(for: item) {
+                    Button {
+                        shareItem = DashcamShareItem(url: share)
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.brand)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("分享视频")
+                }
             }
             .padding(.horizontal, 20)
 
@@ -457,21 +578,58 @@ struct DashcamTSPlayerView: View {
         .onDisappear {
             playback.stop()
         }
+        .fullScreenCover(isPresented: $showFullscreen) {
+            DashcamTSFullscreenView(playback: playback)
+        }
+        .sheet(item: $shareItem) { target in
+            DashcamShareSheet(url: target.url)
+        }
     }
 
-    private static func timeString(_ seconds: Double) -> String {
+    fileprivate static func timeString(_ seconds: Double) -> String {
         let total = Int(max(0, seconds))
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 }
 
-/// .mp4/.mov：下载到本地临时文件后 AVPlayer 播放（可拖动，带下载进度）
+/// .ts 回放全屏（横屏黑底）：共享 playback 对象
+struct DashcamTSFullscreenView: View {
+    @ObservedObject var playback: DashcamTSPlayback
+
+    var body: some View {
+        DashcamFullscreenScaffold {
+            DashcamLiveView(decoder: playback.decoder, isLive: playback.started)
+        } controls: {
+            HStack(spacing: 14) {
+                Button {
+                    playback.togglePause()
+                } label: {
+                    Image(systemName: playback.playing ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 32))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(playback.playing ? "暂停播放" : "继续播放")
+                Text("已播 \(DashcamTSPlayerView.timeString(playback.elapsed))")
+                    .scaledFont(12, weight: .semibold, design: .monospaced)
+                    .foregroundStyle(.white.opacity(0.9))
+                Spacer()
+            }
+        }
+    }
+}
+
+/// .mp4/.mov：AVPlayer 直读远端或 DashcamHTTPChunkStream 分块下载到本地后播放 + 全屏/相册/分享
 struct DashcamDownloadPlayer: View {
     let item: DashcamFileItem
+    @StateObject private var downloads = DashcamDownloadCenter.shared
     @State private var player: AVPlayer?
     @State private var progress: Double = 0
     @State private var error: String?
     @State private var localURL: URL?
+    @State private var showFullscreen = false
+    @State private var shareItem: DashcamShareItem?
+    @State private var stream: DashcamHTTPChunkStream?
 
     var body: some View {
         VStack(spacing: 14) {
@@ -480,7 +638,47 @@ struct DashcamDownloadPlayer: View {
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .background(Color.black)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(alignment: .bottomTrailing) {
+                        DashcamFullscreenOrientation.expandButton(isFullscreen: false) {
+                            showFullscreen = true
+                        }
+                        .padding(8)
+                    }
                     .padding(.horizontal, 14)
+                HStack(spacing: 12) {
+                    Button {
+                        if downloads.localURL(for: item) != nil {
+                            Task { await downloads.saveToAlbum(item) }
+                        } else if let localURL {
+                            Task {
+                                let err = await DashcamPhotoSaver.saveMedia(localURL)
+                                downloads.notice = err ?? "已保存到相册"
+                            }
+                        } else {
+                            downloads.enqueue(item)
+                        }
+                    } label: {
+                        Label("保存到相册", systemImage: "square.and.arrow.down")
+                            .scaledFont(13, weight: .semibold)
+                            .foregroundStyle(AppleProColors.onAction)
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 44)
+                            .background(Theme.brand, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    if let target = localURL ?? downloads.shareURL(for: item) {
+                        Button {
+                            shareItem = DashcamShareItem(url: target)
+                        } label: {
+                            Label("分享", systemImage: "square.and.arrow.up")
+                                .scaledFont(13, weight: .semibold)
+                                .foregroundStyle(Theme.brand)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 44)
+                                .background(Theme.surfaceAlt, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
             } else if let error {
                 VStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle")
@@ -508,10 +706,37 @@ struct DashcamDownloadPlayer: View {
             await downloadAndPlay()
         }
         .onDisappear {
+            stream?.cancel()
+            stream = nil
             player?.pause()
             if let localURL {
                 try? FileManager.default.removeItem(at: localURL)
             }
+        }
+        .fullScreenCover(isPresented: $showFullscreen) {
+            if let player {
+                VideoPlayer(player: player)
+                    .background(Color.black.ignoresSafeArea())
+                    .overlay(alignment: .topLeading) {
+                        Button {
+                            showFullscreen = false
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 44, height: 44)
+                                .background(Color.black.opacity(0.5), in: Circle())
+                        }
+                        .buttonStyle(PressableStyle(scale: 0.9, brightness: 0))
+                        .accessibilityLabel("关闭全屏")
+                        .padding(12)
+                    }
+                    .onAppear { DashcamFullscreenOrientation.setLandscape(true) }
+                    .onDisappear { DashcamFullscreenOrientation.setLandscape(false) }
+            }
+        }
+        .sheet(item: $shareItem) { target in
+            DashcamShareSheet(url: target.url)
         }
     }
 
@@ -521,110 +746,50 @@ struct DashcamDownloadPlayer: View {
             error = "无效的文件地址"
             return
         }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 30
         let target = FileManager.default.temporaryDirectory
             .appendingPathComponent("dashcam-" + item.name)
-        let downloader = DashcamDownloadDelegate(destination: target) { fraction in
-            Task { @MainActor in progress = fraction }
-        }
-        do {
-            let fileURL = try await downloader.download(request)
-            localURL = fileURL
-            let avPlayer = AVPlayer(url: fileURL)
-            player = avPlayer
-            avPlayer.play()
-        } catch let downloadError as DashcamDownloadError {
-            self.error = downloadError.errorDescription ?? "下载失败"
-        } catch {
-            self.error = "下载失败：\(error.localizedDescription)"
-        }
-    }
-}
-
-/// mp4 下载错误（文案与原先的内联提示保持一致）。
-private enum DashcamDownloadError: LocalizedError {
-    case httpStatus(Int)
-    case incomplete
-
-    var errorDescription: String? {
-        switch self {
-        case .httpStatus(let code): return "设备返回 HTTP \(code)"
-        case .incomplete: return "下载未完成"
-        }
-    }
-}
-
-/// 把下载字节写盘交给 URLSession 的后台 delegate 线程：主线程只接收按 1% 节流的进度，
-/// 不再逐字节 `write` / 逐字节刷新 `@State`。
-private final class DashcamDownloadDelegate: NSObject, URLSessionDownloadDelegate {
-    private let destination: URL
-    private let onProgress: (Double) -> Void
-    private var continuation: CheckedContinuation<URL, Error>?
-    private var result: Result<URL, Error>?
-    private var lastPercent = -1
-    private var session: URLSession?
-    private var task: URLSessionDownloadTask?
-
-    init(destination: URL, onProgress: @escaping (Double) -> Void) {
-        self.destination = destination
-        self.onProgress = onProgress
-    }
-
-    func download(_ request: URLRequest) async throws -> URL {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
-                self.continuation = continuation
-                let session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
-                self.session = session
-                let task = session.downloadTask(with: request)
-                self.task = task
-                task.resume()
-                if Task.isCancelled { task.cancel() }
-            }
-        } onCancel: {
-            task?.cancel()
-        }
-    }
-
-    // MARK: URLSessionDownloadDelegate
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
-                    didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
-                    totalBytesExpectedToWrite: Int64) {
-        guard totalBytesExpectedToWrite > 0 else { return }
-        let fraction = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
-        let percent = min(100, Int(fraction * 100))
-        guard percent != lastPercent else { return }
-        lastPercent = percent
-        onProgress(fraction)
-    }
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
-                    didFinishDownloadingTo location: URL) {
-        if let http = downloadTask.response as? HTTPURLResponse, http.statusCode != 200 {
-            result = .failure(DashcamDownloadError.httpStatus(http.statusCode))
+        try? FileManager.default.removeItem(at: target)
+        let httpStream = DashcamHTTPChunkStream()
+        self.stream = httpStream
+        let expected = item.sizeBytes
+        FileManager.default.createFile(atPath: target.path, contents: nil)
+        guard let output = try? FileHandle(forWritingTo: target) else {
+            error = "无法创建临时文件"
+            self.stream = nil
             return
         }
+        defer {
+            try? output.close()
+            self.stream = nil
+        }
         do {
-            try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.moveItem(at: location, to: destination)
-            result = .success(destination)
+            let status = try await httpStream.open(url: url, timeout: 30)
+            guard status == 200 else {
+                httpStream.cancel()
+                error = "设备返回 HTTP \(status)"
+                return
+            }
+            var received: Int64 = 0
+            while let chunk = try await httpStream.nextChunk() {
+                if Task.isCancelled { httpStream.cancel(); return }
+                try output.write(contentsOf: chunk)
+                received += Int64(chunk.count)
+                if expected > 0 {
+                    progress = min(1.0, Double(received) / Double(expected))
+                }
+            }
+            guard received > 0 else {
+                error = "下载未完成"
+                return
+            }
         } catch {
-            result = .failure(error)
+            httpStream.cancel()
+            self.error = "下载失败：\(error.localizedDescription)"
+            return
         }
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        session.finishTasksAndInvalidate()
-        guard let continuation else { return }
-        self.continuation = nil
-        if let error {
-            continuation.resume(throwing: error)
-        } else if let result {
-            continuation.resume(with: result)
-        } else {
-            continuation.resume(throwing: DashcamDownloadError.incomplete)
-        }
+        localURL = target
+        let avPlayer = AVPlayer(url: target)
+        player = avPlayer
+        avPlayer.play()
     }
 }

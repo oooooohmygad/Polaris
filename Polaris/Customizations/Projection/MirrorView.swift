@@ -53,6 +53,10 @@ struct MirrorView: View {
     /// 叠画是否处于「手动拖拽放置」状态：拖拽写入 customPoint 后四角预设不再高亮，
     /// 避免「按钮亮着左上、卡片却停在中间」的视觉冲突；点四角任一即回到预设态。
     @State var bmsOverlayCustom = BMSOverlayConfig.customPoint != nil
+    // 速度浮窗（本地状态驱动 UI；写入 UserDefaults 持久化）
+    @State var speedOverlayEnabled = SpeedOverlayConfig.enabled
+    @State var speedOverlayPosition = SpeedOverlayConfig.position
+    @State var speedOverlaySize = SpeedOverlayConfig.size
     // ↑ 标注 internal（无 private）的成员被 MirrorView+Settings.swift 扩展使用，勿改回 private
 
     var body: some View {

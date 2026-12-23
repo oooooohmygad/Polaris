@@ -9,6 +9,7 @@ struct ChargerDetailView: View {
     @ObservedObject var store: ChargerStore
     @State private var showDiagnostics = false
     @State private var showSettings = false
+    @State private var showService = false
     @State private var showParams = false
     @State private var showPassword = false
     @State private var hwPasswordDraft = ""
@@ -142,6 +143,7 @@ struct ChargerDetailView: View {
         }
         .sheet(isPresented: $showDiagnostics) { diagnosticsSheet }
         .sheet(isPresented: $showSettings) { settingsSheet }
+        .sheet(isPresented: $showService) { ChargerServiceView(store: store) }
         .sheet(isPresented: $showParams) { paramsSheet }
         .sheet(isPresented: $showPassword) { passwordSheet }
         .confirmationDialog(
@@ -1814,6 +1816,38 @@ struct ChargerDetailView: View {
                                     .foregroundStyle(Theme.tertiary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
+                        }
+
+                        AppleCard(padding: 14) {
+                            Button {
+                                showSettings = false
+                                Task {
+                                    try? await Task.sleep(nanoseconds: 250_000_000)
+                                    showService = true
+                                }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "wrench.and.screwdriver.fill")
+                                        .scaledFont(15, weight: .semibold)
+                                        .foregroundStyle(Theme.brand)
+                                        .frame(width: 28, height: 28)
+                                        .background(Theme.brand.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("工程维护与云授权")
+                                            .font(Theme.headline)
+                                            .foregroundStyle(Theme.label)
+                                        Text("激活/校准/厂家参数、盲充组别名、云端 9 级授权")
+                                            .font(Theme.caption)
+                                            .foregroundStyle(Theme.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .scaledFont(12, weight: .semibold)
+                                        .foregroundStyle(Theme.tertiary)
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
