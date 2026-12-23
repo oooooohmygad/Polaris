@@ -33,7 +33,7 @@ struct AntBMSAccount: Codable, Equatable {
 @MainActor
 final class AntBMSAccountStore: ObservableObject {
     static let shared = AntBMSAccountStore()
-    private static let storageKey = "jihe.antbms.account"
+    private static let storageKey = "polaris.antbms.account"
 
     @Published var account: AntBMSAccount? {
         didSet { persist() }

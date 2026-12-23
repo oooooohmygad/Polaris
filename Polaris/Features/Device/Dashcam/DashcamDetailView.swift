@@ -14,6 +14,7 @@ struct DashcamDetailView: View {
     @State private var showFiles = false
     @State private var showSettings = false
     @State private var showLogs = false
+    @State private var showLiveFullscreen = false
 
     private let accent = AppleProColors.action
     private var connected: Bool { store.isConnected }
@@ -85,6 +86,9 @@ struct DashcamDetailView: View {
                 .navigationTitle("通信日志")
                 .navigationBarTitleDisplayMode(.inline)
             }
+        }
+        .fullScreenCover(isPresented: $showLiveFullscreen) {
+            DashcamLiveFullscreenView(store: store)
         }
         .onAppear {
             if ssidField.isEmpty {
@@ -186,6 +190,13 @@ struct DashcamDetailView: View {
                         }
                     }
                     Spacer()
+                    HStack {
+                        Spacer()
+                        DashcamFullscreenOrientation.expandButton(isFullscreen: false) {
+                            showLiveFullscreen = true
+                        }
+                        .disabled(!store.liveActive)
+                    }
                 }
                 .padding(10)
             }
@@ -463,7 +474,36 @@ struct DashcamDetailView: View {
         }
     }
 
-    private static func timeString(_ seconds: Int) -> String {
+    fileprivate static func timeString(_ seconds: Int) -> String {
         String(format: "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
+    }
+}
+
+/// 实时画面全屏（横屏黑底铺满）：共享 store.decoder，直播流不中断
+struct DashcamLiveFullscreenView: View {
+    @ObservedObject var store: DashcamStore
+
+    var body: some View {
+        DashcamFullscreenScaffold {
+            DashcamLiveView(decoder: store.decoder, isLive: store.liveActive)
+        } controls: {
+            HStack(spacing: 10) {
+                if store.recording, let seconds = store.recordSeconds {
+                    Text(DashcamDetailView.timeString(seconds))
+                        .scaledFont(11, weight: .bold, design: .monospaced)
+                        .foregroundStyle(AppleProColors.onAction)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(AppleProColors.danger, in: Capsule())
+                }
+                Text("实时 \(String(format: "%.0f", store.liveFPS)) fps")
+                    .scaledFont(11, weight: .bold, design: .monospaced)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.black.opacity(0.45), in: Capsule())
+                Spacer()
+            }
+        }
     }
 }

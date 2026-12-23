@@ -120,6 +120,7 @@ extension MirrorView {
                     AppleProSectionLabel(title: "画面与叠画")
                     displayConfigCard
                     bmsOverlaySettingsCard
+                    speedOverlaySettingsCard
                 }
             }
             .background(Theme.groupedBackground)
@@ -233,6 +234,78 @@ extension MirrorView {
                     }
                     .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
                     .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    /// 投屏速度浮窗设置：开关 / 角落位置 / 尺寸
+    private var speedOverlaySettingsCard: some View {
+        AppleCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    Image(systemName: "speedometer")
+                        .scaledFont(13, weight: .semibold)
+                        .foregroundStyle(AppleProColors.onAction)
+                        .frame(width: 28, height: 28)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.brand))
+                    Text("速度浮窗")
+                        .scaledFont(15, weight: .bold)
+                        .foregroundStyle(Theme.label)
+                    Spacer(minLength: 8)
+                    Toggle("", isOn: $speedOverlayEnabled)
+                        .labelsHidden()
+                        .tint(Theme.brand)
+                        .accessibilityLabel("速度浮窗")
+                        .onChange(of: speedOverlayEnabled) { _, value in
+                            SpeedOverlayConfig.enabled = value
+                            if value, controller.phase.isRunning {
+                                SpeedLocator.shared.start()
+                            } else {
+                                SpeedLocator.shared.stop()
+                            }
+                        }
+                }
+
+                if speedOverlayEnabled {
+                    HStack(spacing: 8) {
+                        ForEach(BMSOverlayConfig.Position.allCases) { pos in
+                            let selected = speedOverlayPosition == pos
+                            Button {
+                                speedOverlayPosition = pos
+                                SpeedOverlayConfig.position = pos
+                            } label: {
+                                VStack(spacing: 4) {
+                                    Image(systemName: pos.icon)
+                                        .scaledFont(15, weight: .semibold)
+                                    Text(pos.title)
+                                        .scaledFont(11, weight: .semibold)
+                                }
+                                .foregroundStyle(selected ? AppleProColors.onAction : Theme.label)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(selected ? Theme.brand : Theme.surfaceAlt)
+                                )
+                            }
+                            .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
+                        }
+                    }
+
+                    chipRow("尺寸",
+                            items: BMSOverlayConfig.Size.allCases.map(\.title),
+                            currentIndex: BMSOverlayConfig.Size.allCases
+                                .firstIndex(of: speedOverlaySize) ?? 1) { index in
+                        let value = BMSOverlayConfig.Size.allCases[index]
+                        speedOverlaySize = value
+                        SpeedOverlayConfig.size = value
+                    }
+
+                    Text("基于 GPS 实时车速烧录到投屏画面，锁屏期间保持更新。")
+                        .scaledFont(11)
+                        .foregroundStyle(Theme.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

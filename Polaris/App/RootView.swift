@@ -71,6 +71,22 @@ struct RootView: View {
             }
             #endif
         }
+        .onChange(of: model.isLoggedIn ? model.selectedVehicle?.vinNo : nil, initial: true) { previous, vin in
+            guard vin != nil || previous != nil else { return }
+            CarKeyStore.shared.selectVehicle(vin: vin)
+        }
+        .onChange(of: scenePhase == .active && model.isLoggedIn ? model.selectedVehicle?.vinNo : nil, initial: true) { _, vin in
+            guard let vin else { return }
+            let key = CarKeyStore.shared
+            key.selectVehicle(vin: vin)
+            key.reconnectRememberedVehicle()
+        }
+        .onChange(of: model.bluetoothMetadataVIN) { _, vin in
+            guard scenePhase == .active, model.isLoggedIn,
+                  WidgetSnapshot.sameVin(vin, model.selectedVehicle?.vinNo) else { return }
+            let key = CarKeyStore.shared
+            if !key.hasRememberedVehicle { key.reconnectRememberedVehicle() }
+        }
         .task(id: model.isLoggedIn) {
             guard model.isLoggedIn else { return }
             LocationPermissionRequester.shared.request()

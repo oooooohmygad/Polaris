@@ -35,6 +35,7 @@ final class AppModel: ObservableObject {
     /// 切车 / 首次进入时详情没回来前不闪空数据
     @Published private(set) var detailLoading = false
     @Published private(set) var detailVehicle: Vehicle?
+    @Published private(set) var bluetoothMetadataVIN: String?
     @Published var selectedVin: String? {
         didSet {
             UserDefaults.standard.set(selectedVin, forKey: Self.vinKey)
@@ -384,6 +385,7 @@ final class AppModel: ObservableObject {
             guard let parsed = Vehicle(json: json) else { return }
             guard selectedVin == nil || WidgetSnapshot.sameVin(selectedVin, vin) else { return }
             detailVehicle = parsed
+            updateCarKeyInfo(json, vin: vin)
             applyLockHold()
             if let current = selectedVehicle {
                 VehiclePowerMonitor.shared.sync(vin: current.vinNo, isLocked: current.isLocked)
@@ -395,6 +397,17 @@ final class AppModel: ObservableObject {
             // 同上
         } catch {
             // 细节接口失败不影响主流程，页面回落到列表字段
+        }
+    }
+
+    private func updateCarKeyInfo(_ json: [String: Any], vin: String) {
+        guard WidgetSnapshot.sameVin(selectedVehicle?.vinNo, vin) else { return }
+        let store = CarKeyStore.shared
+        store.selectVehicle(vin: vin)
+        store.updateVehicleInfo(json, vin: vin)
+        if let address = json["bluetoothAddress"] as? String, !address.isEmpty,
+           bluetoothMetadataVIN != vin {
+            bluetoothMetadataVIN = vin
         }
     }
 

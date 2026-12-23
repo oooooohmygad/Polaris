@@ -958,4 +958,48 @@ final class ChargerStore: ObservableObject {
     func clearToast() {
         controlToast = nil
     }
+
+    var isChargerConnected: Bool { ble?.isConnected(.charger) == true }
+
+    /// 写入任意原始字节（用于 gbk-char 盲充组别名等 16 字节长字段）
+    func writeRawParameter(register: UInt16, bytes: [UInt8], name: String) async {
+        guard let ble, ble.isConnected(.charger) else {
+            controlToast = "请先连接设备"
+            return
+        }
+        pendingWriteName = name
+        let frame = ChargerProtocol.frame(funcCode: 0x22, register: register, data: bytes, address: address)
+        do {
+            try await ble.write(frame, kind: .charger)
+            appendLog("写入 \(name)：\(frame.hexString)")
+        } catch {
+            pendingWriteName = nil
+            controlToast = "写入失败：\(error.localizedDescription)"
+            appendLog("写入 \(name) 失败：\(error.localizedDescription)")
+        }
+    }
+
+    /// 写入已解析的授权码字节（例如云端下发的 9 级 12 字节授权码）
+    func writeAuthCodeBytes(_ bytes: [UInt8], level: Int) async {
+        guard let ble, ble.isConnected(.charger) else {
+            authError = "请先连接设备"
+            return
+        }
+        let register: UInt16
+        switch level {
+        case 5: register = 0x016A
+        case 9: register = 0x0176
+        default: register = 0x014A
+        }
+        pendingAuthLevel = level
+        authError = nil
+        let frame = ChargerProtocol.frame(funcCode: ChargerCommandConfig.authFunc, register: register, data: bytes, address: address)
+        do {
+            try await ble.write(frame, kind: .charger)
+            appendLog("云端授权校验（\(level) 级）：\(frame.hexString)")
+        } catch {
+            pendingAuthLevel = nil
+            authError = error.localizedDescription
+        }
+    }
 }

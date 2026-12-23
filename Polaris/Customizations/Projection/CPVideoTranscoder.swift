@@ -614,8 +614,9 @@ final class CPVideoTranscoder {
         let sourceWidth = CVPixelBufferGetWidth(image)
         let sourceHeight = CVPixelBufferGetHeight(image)
         let snap = BMSOverlayBurnIn.shared.currentSnapshot()
+        let speedSnap = SpeedOverlayBurnIn.shared.currentSnapshot()
         // 尺寸已匹配且无叠画：直接复用原缓冲，避免多余 GPU 拷贝
-        if sourceWidth == width, sourceHeight == height, snap == nil {
+        if sourceWidth == width, sourceHeight == height, snap == nil, speedSnap == nil {
             return image
         }
         let buffer = try scaledPool.acquire(width: width, height: height)
@@ -658,13 +659,16 @@ final class CPVideoTranscoder {
         return buffer
     }
 
-    /// 统一烧入管线（仪表投屏 / 画中画 / 网页预览共用）：只叠 BMS 卡片。
+    /// 统一烧入管线（仪表投屏 / 画中画 / 网页预览共用）：BMS 卡片 + 速度浮窗。
     static func burnIn(_ base: CIImage,
                        snapshot: BMSOverlayBurnIn.Snapshot?,
                        canvasWidth: CGFloat, canvasHeight: CGFloat) -> CIImage {
-        guard let snapshot else { return base }
-        return BMSOverlayBurnIn.composite(base: base, canvasWidth: canvasWidth,
-                                          canvasHeight: canvasHeight, snapshot: snapshot)
+        var composed = base
+        if let snapshot {
+            composed = BMSOverlayBurnIn.composite(base: composed, canvasWidth: canvasWidth,
+                                                  canvasHeight: canvasHeight, snapshot: snapshot)
+        }
+        return SpeedOverlayBurnIn.composite(base: composed, canvasWidth: canvasWidth, canvasHeight: canvasHeight)
     }
 
     // MARK: - 编码

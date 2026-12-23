@@ -43,6 +43,10 @@ struct VehicleView: View {
     @State private var showTire = false
     @State private var showBattery = false
     @State private var showSettings = false
+    @State private var show3D = false
+    @State private var showVehicleDetail = false
+    @State private var showCarKey = false
+    @StateObject private var carKey = CarKeyStore.shared
     @State var showReplay = false
     @State private var showMessages = false
     @State private var showCushionConfirm = false
@@ -194,6 +198,22 @@ struct VehicleView: View {
         }
         .sheet(isPresented: $showSettings) {
             if let vehicle = model.selectedVehicle { VehicleSettingsView(vehicle: vehicle) }
+        }
+        .sheet(isPresented: $show3D) {
+            if let vehicle = model.selectedVehicle { Vehicle3DSheet(vehicle: vehicle) }
+        }
+        .sheet(isPresented: $showVehicleDetail) {
+            if let vehicle = model.selectedVehicle { VehicleDetailView(vehicle: vehicle) }
+        }
+        .sheet(isPresented: $showCarKey) {
+            NavigationStack {
+                CarKeyDetailView()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("完成") { showCarKey = false }
+                        }
+                    }
+            }
         }
         .sheet(isPresented: $showMessages) {
             MessageInboxView(store: messages)
@@ -553,6 +573,7 @@ struct VehicleView: View {
             AppleProSectionLabel(title: "车辆信息")
             duoCards(vehicle)
             ridingCard(vehicle)
+            quickToolStrip(vehicle)
 
             if let error = model.errorMessage {
                 SoftBanner(text: error, icon: "wifi.exclamationmark", tone: AppleProColors.warning)
@@ -642,6 +663,52 @@ struct VehicleView: View {
                 }
             }
         }
+    }
+
+    private func quickToolStrip(_ vehicle: Vehicle) -> some View {
+        HStack(spacing: 9) {
+            quickToolChip(icon: "cube.transparent", title: "3D 看车", active: false) {
+                show3D = true
+            }
+            quickToolChip(icon: "doc.text.magnifyingglass", title: "车辆档案", active: false) {
+                showVehicleDetail = true
+            }
+            quickToolChip(
+                icon: "key.radiowaves.forward.fill",
+                title: carKey.phase == .ready ? "钥匙已连" : "蓝牙钥匙",
+                active: carKey.phase == .ready
+            ) {
+                showCarKey = true
+            }
+        }
+    }
+
+    private func quickToolChip(
+        icon: String,
+        title: String,
+        active: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .scaledFont(13, weight: .semibold)
+                    .foregroundStyle(active ? AppleProColors.charge : AppleProColors.action)
+                Text(title)
+                    .scaledFont(12, weight: .semibold)
+                    .foregroundStyle(Theme.label)
+                    .lineLimit(1) // impeccable-disable line-limit-one: concise 4-char chip label with minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 44)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(active ? AppleProColors.charge.opacity(0.45) : Theme.separator.opacity(0.45), lineWidth: 0.6)
+            }
+        }
+        .buttonStyle(PressableStyle(scale: 0.96, brightness: 0))
     }
 
     private func sideActionCard(
