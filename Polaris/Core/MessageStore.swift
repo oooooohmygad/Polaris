@@ -165,6 +165,14 @@ final class MessageStore: ObservableObject {
         ))
     }
 
+    /// 全部已读：按当前已加载消息涉及的分类调用 `markRead(kind:)`
+    func markAllRead() async {
+        let kinds = Set(items.filter(\.unread).map(\.kind)).sorted()
+        for kind in kinds {
+            await markRead(kind: kind)
+        }
+    }
+
     /// 清空当前分类：官方没有批量删除，逐条 GET delete?messageKind&messageId
     func delete(kind: Int) async {
         let targets = items.filter { $0.kind == kind }
@@ -184,6 +192,14 @@ final class MessageStore: ObservableObject {
         error = nil
         Self.saveArchive(items)
         applyBadge()
+    }
+
+    /// 清空全部消息：按分类逐批调用 `delete(kind:)`
+    func deleteAll() async {
+        let kinds = Set(items.map(\.kind)).sorted()
+        for kind in kinds {
+            await delete(kind: kind)
+        }
     }
 
     private func readOne(_ item: InboxMessage) async {
