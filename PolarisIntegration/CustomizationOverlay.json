@@ -51,6 +51,16 @@
   "policy": "Keep originals separately tracked, compile exactly one local implementation, fail closed on base drift; review upstream changes and ports explicitly. Do not claim full project isolation until remaining inherited seams are migrated.",
   "local_modules": [
     {
+      "path": "Polaris/Customizations/Projection/KeyframeRecovery.swift",
+      "owner": "local",
+      "role": "lockscreen VideoToolbox cooldown, keyframe request coalescing and pull stall recovery contracts"
+    },
+    {
+      "path": "Polaris/Customizations/Projection/InstrumentTouch.swift",
+      "owner": "local",
+      "role": "instrument touch bounds clamping, two-slot tracking and release-on-disconnect decoder"
+    },
+    {
       "path": "Polaris/Customizations/Projection/ProjectionPerformanceContracts.swift",
       "owner": "local",
       "role": "pure projection cache identities and codec queue contracts"

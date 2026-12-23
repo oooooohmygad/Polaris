@@ -75,3 +75,7 @@ swiftc -swift-version 5 Polaris/Features/Dashboard/ProjectionResumePolicy.swift 
 # BMS protocol fragmentation, CRC guard, bogus header resync and cell-merge contracts.
 swiftc -swift-version 5 Polaris/Features/Device/BLE/YanyangProtocol.swift Polaris/Features/Device/BLE/DalyProtocol.swift Polaris/Features/Device/BLE/JbdProtocol.swift PolarisIntegration/Tests/BMSProtocolRecoveryTests.swift -o "$WORK/bms-protocol-recovery"
 "$WORK/bms-protocol-recovery"
+
+# CarWithin lockscreen keyframe recovery, VideoToolbox cooldown and instrument touch clamping contracts.
+swiftc -swift-version 5 Polaris/Customizations/Projection/KeyframeRecovery.swift Polaris/Customizations/Projection/InstrumentTouch.swift PolarisIntegration/Tests/CarWithinRecoveryTests.swift -o "$WORK/carwithin-recovery"
+"$WORK/carwithin-recovery"

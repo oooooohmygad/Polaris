@@ -186,6 +186,9 @@ enum InstrumentDisplayCatalog {
         Entry(id: "hondaNWG150", title: "五羊本田 NWG150", group: "本田",
               width: 800, height: 480, fps: 24, family: .pxc,
               gateway: "192.168.49.1", implemented: false, baseModelRawValue: "5inch"),
+        Entry(id: "hondaNWZ150", title: "五羊本田 NWZ150", group: "本田",
+              width: 1024, height: 600, fps: 30, family: .easyConn,
+              gateway: "192.168.49.1", implemented: false, baseModelRawValue: "7inch"),
 
         // 赛科龙（宗申）
         Entry(id: "zongshenRT150E", title: "赛科龙 RT150E 5 寸竖屏", group: "赛科龙",
