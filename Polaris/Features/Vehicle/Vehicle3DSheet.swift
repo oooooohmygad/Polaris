@@ -245,13 +245,12 @@ struct Vehicle3DSheet: View {
                         autoRotate: false,
                         resetToken: resetToken,
                         lightsOn: lightsOn,
-                        isDark: stageDark,
                         onReady: { renderedGLB = glbFile },
-                        onLoading: { renderedGLB = nil },
-                        onFailure: {
+                        onLoadFailed: {
                             renderedGLB = nil
                             renderFailed = true
                         },
+                        onLoading: { renderedGLB = nil },
                         seatOpen: seatOpen,
                         seatToken: seatToken,
                         onSeatDebug: { text in seatDebug = text },
