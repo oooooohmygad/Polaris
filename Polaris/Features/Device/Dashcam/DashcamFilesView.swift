@@ -9,6 +9,7 @@ struct DashcamFileItem: Identifiable, Hashable {
     let name: String
     let path: String
     var folder: String = "loop"
+    var sizeBytes: Int64 = 0
 
     var id: String { path }
 

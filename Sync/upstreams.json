@@ -325,15 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.3.0",
-      "build": 31,
-      "tag": "v1.3.0",
-      "name": "Polaris v1.3.0",
-      "ipa": "Polaris-1.3.0.ipa",
+      "version": "1.3.1",
+      "build": 32,
+      "tag": "v1.3.1",
+      "name": "Polaris v1.3.1",
+      "ipa": "Polaris-1.3.1.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 31\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 32\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "修复未点击开始投屏时冷启动自动投屏、消除滞后云端状态误断/阻断投屏重连、加快保护板与控制器刷新频率、减少靠近车机时 BLE 扫描对蓝牙耳机音频干扰"
+        "同步极核上游 b510 核心修复与新功能（网络重试与防掉线、后台消息刷新、本富充电器、陆行/速牛计量、记录仪 HTTP 流/下载/全屏、3D 车况与速度浮窗等，排除私有密钥/第三方云端服务/打赏码）"
       ]
     }
   },

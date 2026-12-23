@@ -11,6 +11,8 @@ struct BMSDetailView: View {
     @ObservedObject private var zxStore = ZxMeterStore.shared
     @ObservedObject private var blueStore = BlueBabeMeterStore.shared
     @ObservedObject private var dlStore = DLMeterStore.shared
+    @ObservedObject private var luXingStore = LuXingMeterStore.shared
+    @ObservedObject private var suniuStore = SuniuMeterStore.shared
 
     @State private var showSettings = false
     @ObservedObject private var debugMode = DebugModeStore.shared
@@ -75,6 +77,12 @@ struct BMSDetailView: View {
         case .dlMeter:
             dlStore.attach(ble)
             dlStore.startPolling()
+        case .luxingMeter:
+            luXingStore.attach(ble)
+            luXingStore.startPolling()
+        case .suniuMeter:
+            suniuStore.attach(ble)
+            suniuStore.startPolling()
         }
     }
 
@@ -98,6 +106,14 @@ struct BMSDetailView: View {
             if ble.isConnected(.meterDL) { return }
             dlStore.stopPolling()
             dlStore.deactivate()
+        case .luxingMeter:
+            if ble.isConnected(.meterLuXing) { return }
+            luXingStore.stopPolling()
+            luXingStore.deactivate()
+        case .suniuMeter:
+            if ble.isConnected(.meterSuniu) { return }
+            suniuStore.stopPolling()
+            suniuStore.deactivate()
         }
     }
 
@@ -107,6 +123,8 @@ struct BMSDetailView: View {
         case .zxMeter: return zxStore.isPolling
         case .blueBabe: return blueStore.isPolling
         case .dlMeter: return dlStore.isPolling
+        case .luxingMeter: return luXingStore.isPolling
+        case .suniuMeter: return suniuStore.isPolling
         }
     }
 
@@ -120,6 +138,10 @@ struct BMSDetailView: View {
             if isPolling { blueStore.stopPolling() } else { blueStore.startPolling() }
         case .dlMeter:
             if isPolling { dlStore.stopPolling() } else { dlStore.startPolling() }
+        case .luxingMeter:
+            if isPolling { luXingStore.stopPolling() } else { luXingStore.startPolling() }
+        case .suniuMeter:
+            if isPolling { suniuStore.stopPolling() } else { suniuStore.startPolling() }
         }
     }
 
@@ -129,6 +151,8 @@ struct BMSDetailView: View {
         case .zxMeter: return zxStore.logs
         case .blueBabe: return blueStore.logs
         case .dlMeter: return dlStore.logs
+        case .luxingMeter: return luXingStore.logs
+        case .suniuMeter: return suniuStore.logs
         }
     }
 
@@ -592,6 +616,8 @@ struct BMSDetailView: View {
         case .zxMeter: ZxMeterDetailView(store: zxStore)
         case .blueBabe: BlueBabeMeterDetailView(store: blueStore)
         case .dlMeter: DLMeterDetailView(store: dlStore)
+        case .luxingMeter: LuXingMeterDetailView(store: luXingStore)
+        case .suniuMeter: SuniuMeterDetailView(store: suniuStore)
         case .bms: EmptyView()
         }
     }

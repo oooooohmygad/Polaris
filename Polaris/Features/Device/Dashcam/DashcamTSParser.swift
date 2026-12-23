@@ -157,7 +157,7 @@ final class DashcamThumbnailStore: ObservableObject {
     @Published private(set) var thumbs: [String: UIImage] = [:] // key: 文件名
     @Published private(set) var loadingKeys: Set<String> = []
 
-    private var inflight = Set<String>()
+    private var tasks: [String: Task<Void, Never>] = [:]
     private let cacheDir: URL? = {
         guard let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
             .appendingPathComponent("dashcam-thumbs", isDirectory: true) else { return nil }
@@ -179,15 +179,21 @@ final class DashcamThumbnailStore: ObservableObject {
         return nil
     }
 
+    /// 播放器/下载开始时调用：排队/在途的缩略图下载全部取消，给文件流让路
+    func cancelPending() {
+        for task in tasks.values { task.cancel() }
+        tasks.removeAll()
+        loadingKeys.removeAll()
+    }
+
     private func requestGenerate(_ item: DashcamFileItem) {
-        guard !inflight.contains(item.name), let url = item.streamURL else { return }
-        inflight.insert(item.name)
+        guard tasks[item.name] == nil, let url = item.streamURL else { return }
         loadingKeys.insert(item.name)
         let name = item.name
         let isPhoto = item.isPhoto
-        Task {
+        tasks[name] = Task {
             defer {
-                inflight.remove(name)
+                tasks.removeValue(forKey: name)
                 loadingKeys.remove(name)
             }
             let image: UIImage?

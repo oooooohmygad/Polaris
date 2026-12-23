@@ -18,6 +18,8 @@ struct PolarisApp: App {
         ResourceCache.bootstrap()
         CPAccessoryIdentity.prepareImportDirectory()
         UNUserNotificationCenter.current().delegate = NotificationGate.shared
+        // 后台消息刷新任务（BGAppRefreshTask，免 entitlement）
+        MessageBackgroundRefresh.register()
         // 崩溃留痕：异常退出写 crash-report.txt，下次启动并入投屏日志
         MirrorCrashCatcher.install()
     }

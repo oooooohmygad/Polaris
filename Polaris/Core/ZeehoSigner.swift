@@ -45,6 +45,9 @@ enum ZeehoSigner {
         UUID().uuidString.lowercased()
     }
 
+    /// 统一 UA：官方形态 `ZEEHO/<版本> CFNetwork/<版本> Darwin/<版本>`。
+    static let userAgent = "ZEEHO/2.6.15 CFNetwork/3896.200.61 Darwin/27.2.0"
+
     static func appInfoHeader() -> String {
         "MOBILE|unknown|0|ZEEHO_APP|2.6.15|unknown|unknown|0*0|\(uuid())|unknown|unknown"
     }

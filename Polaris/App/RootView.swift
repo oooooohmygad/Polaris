@@ -7,7 +7,7 @@ struct RootView: View {
     @StateObject private var wallpaperStore = WallpaperStore()
     @StateObject private var videoStore = VideoBackdropStore()
     @StateObject private var appearance = AppearanceStore()
-    @StateObject private var messages = MessageStore()
+    @StateObject private var messages = MessageStore.shared
     @StateObject private var seatLinkage = SeatLinkageStore()
     @StateObject private var updater = AppUpdateService.shared
     /// 共享 BLE 管理器：开机就尝试回连已记忆的设备，不必先进入设备页。
@@ -108,6 +108,7 @@ struct RootView: View {
                 BMSStore.shared.ensureConnectedPolling(ble)
             } else if phase == .background {
                 PolarisDiagnosticLog.log("APP", "应用进入后台（background）")
+                MessageBackgroundRefresh.schedule()
             }
         }
         // 蓝牙恢复可用后回连。用 task(id:) 而不是 onChange：

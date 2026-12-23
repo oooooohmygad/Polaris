@@ -127,7 +127,8 @@ final class ZeehoClient {
                 "/v1.0/mine/cfmotoservermine/user/access_token_v2",
                 query: query,
                 body: nil,
-                isLogin: true
+                isLogin: true,
+                dropsSession: false
             ) else { return false }
             let code = Self.codeString(response["code"])
             guard code.isEmpty || code == "10000" else { return false }
@@ -230,6 +231,7 @@ final class ZeehoClient {
         request.setValue(sign.timestamp, forHTTPHeaderField: "timestamp")
         request.setValue(sign.nonce, forHTTPHeaderField: "nonce")
         request.setValue(ZeehoSigner.appInfoHeader(), forHTTPHeaderField: "x-app-info")
+        request.setValue(ZeehoSigner.userAgent, forHTTPHeaderField: "User-Agent")
         if let token, !token.isEmpty {
             request.setValue("bearer \(token)", forHTTPHeaderField: "Authorization")
         }
@@ -334,7 +336,8 @@ final class ZeehoClient {
         body: [String: Any]?,
         isLogin: Bool,
         allowAuthRetry: Bool = true,
-        fresh: Bool = false
+        fresh: Bool = false,
+        dropsSession: Bool = true
     ) async throws -> [String: Any] {
         let (url, queryString) = Self.makeURL(path: path, query: query)
 
@@ -344,56 +347,77 @@ final class ZeehoClient {
             bodyString = String(data: data, encoding: .utf8) ?? "{}"
         }
 
-        // 签名与发送必须使用同一串 body，服务端按收到的原文重算
-        let sign = ZeehoSigner.sign(query: queryString, bodyJSON: bodyString)
-
-        var request = URLRequest(url: url)
-        request.httpMethod = method
-        request.timeoutInterval = 15
-        // Only opt-in live telemetry reads bypass URLSession's local response cache.
-        if fresh && method == "GET" {
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-        }
-        request.setValue("*/*", forHTTPHeaderField: "Accept")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
-        request.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Content-Type")
-        request.setValue("2", forHTTPHeaderField: "interfaceversion")
-        request.setValue(sign.sign, forHTTPHeaderField: "Cfmoto-X-Sign")
-        request.setValue(sign.appParam, forHTTPHeaderField: "Cfmoto-X-Param")
-        request.setValue("0", forHTTPHeaderField: "Cfmoto-X-Sign-Type")
-        request.setValue(sign.sign, forHTTPHeaderField: "signature")
-        request.setValue(ZeehoSigner.appId, forHTTPHeaderField: "appid")
-        request.setValue(sign.timestamp, forHTTPHeaderField: "timestamp")
-        request.setValue(sign.nonce, forHTTPHeaderField: "nonce")
-        request.setValue(ZeehoSigner.appInfoHeader(), forHTTPHeaderField: "x-app-info")
-
-        if isLogin {
-            request.setValue("Basic bWNrOjEyMzQ1Ng==", forHTTPHeaderField: "Authorization")
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        } else {
-            if let token, !token.isEmpty {
-                request.setValue("bearer \(token)", forHTTPHeaderField: "Authorization")
+        // 签名与发送必须使用同一串 body；430/429 重试时在闭包内换新 nonce/timestamp 重签
+        func makeRequest() -> URLRequest {
+            let sign = ZeehoSigner.sign(query: queryString, bodyJSON: bodyString)
+            var request = URLRequest(url: url)
+            request.httpMethod = method
+            request.timeoutInterval = 15
+            if fresh && method == "GET" {
+                request.cachePolicy = .reloadIgnoringLocalCacheData
+                request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            } else if method == "GET" {
+                request.cachePolicy = .reloadIgnoringLocalCacheData
             }
-            if let userId, !userId.isEmpty {
-                request.setValue(userId, forHTTPHeaderField: "user_id")
-            }
-        }
+            request.setValue("*/*", forHTTPHeaderField: "Accept")
+            request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+            request.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Content-Type")
+            request.setValue("2", forHTTPHeaderField: "interfaceversion")
+            request.setValue(sign.sign, forHTTPHeaderField: "Cfmoto-X-Sign")
+            request.setValue(sign.appParam, forHTTPHeaderField: "Cfmoto-X-Param")
+            request.setValue("0", forHTTPHeaderField: "Cfmoto-X-Sign-Type")
+            request.setValue(sign.sign, forHTTPHeaderField: "signature")
+            request.setValue(ZeehoSigner.appId, forHTTPHeaderField: "appid")
+            request.setValue(sign.timestamp, forHTTPHeaderField: "timestamp")
+            request.setValue(sign.nonce, forHTTPHeaderField: "nonce")
+            request.setValue(ZeehoSigner.appInfoHeader(), forHTTPHeaderField: "x-app-info")
+            request.setValue(ZeehoSigner.userAgent, forHTTPHeaderField: "User-Agent")
 
-        if (method == "POST" || method == "PUT"), !bodyString.isEmpty {
-            request.httpBody = Data(bodyString.utf8)
+            if isLogin {
+                request.setValue("Basic bWNrOjEyMzQ1Ng==", forHTTPHeaderField: "Authorization")
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            } else {
+                if let token, !token.isEmpty {
+                    request.setValue("bearer \(token)", forHTTPHeaderField: "Authorization")
+                }
+                if let userId, !userId.isEmpty {
+                    request.setValue(userId, forHTTPHeaderField: "user_id")
+                }
+            }
+
+            if (method == "POST" || method == "PUT"), !bodyString.isEmpty {
+                request.httpBody = Data(bodyString.utf8)
+            }
+            return request
         }
 
         let data: Data
         let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            // 上层切车/关页面会取消请求，原样抛出，避免被当成网络错误弹给用户
-            if error is CancellationError { throw error }
-            if let urlError = error as? URLError, urlError.code == .cancelled { throw CancellationError() }
-            throw ZeehoError.network(error.localizedDescription)
+        var attempt = 0
+        var current = makeRequest()
+        var result: (Data, URLResponse)?
+        while true {
+            do {
+                result = try await session.data(for: current)
+            } catch {
+                // 上层切车/关页面会取消请求，原样抛出，避免被当成网络错误弹给用户
+                if error is CancellationError { throw error }
+                if let urlError = error as? URLError, urlError.code == .cancelled { throw CancellationError() }
+                throw ZeehoError.network(error.localizedDescription)
+            }
+            let status = (result?.1 as? HTTPURLResponse)?.statusCode ?? 0
+            if (status == 430 || status == 429), attempt == 0 {
+                attempt += 1
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard !Task.isCancelled else { throw CancellationError() }
+                current = makeRequest()
+                continue
+            }
+            break
         }
+        guard let ok = result else { throw ZeehoError.network("无结果") }
+        data = ok.0
+        response = ok.1
 
         guard let http = response as? HTTPURLResponse else {
             throw ZeehoError.decoding("无响应")
@@ -406,11 +430,14 @@ final class ZeehoClient {
 
         let code = Self.codeString(dict["code"])
         if code == "401" {
-            // access_token 服务端过期（约 10 天）：先续期再重试一次，续不回来才清会话
+            // access_token 服务端过期：先续期再重试一次；刷新请求自身失败绝不能清会话
             if !isLogin, allowAuthRetry, await refreshAccessToken() {
-                return try await send(method, path, query: query, body: body, isLogin: isLogin, allowAuthRetry: false, fresh: fresh)
+                return try await send(
+                    method, path, query: query, body: body,
+                    isLogin: isLogin, allowAuthRetry: false, fresh: fresh, dropsSession: dropsSession
+                )
             }
-            clearSession()
+            if dropsSession { clearSession() }
             throw ZeehoError.unauthorized
         }
         if http.statusCode >= 400 {
@@ -422,6 +449,10 @@ final class ZeehoClient {
         return dict
     }
 
+    /// query 值编码白名单：RFC 3986 非保留字符 + 冒号原样（避免日期 `.` 被编成 `%2E` 触发 430）
+    private static let queryAllowed = CharacterSet.alphanumerics
+        .union(CharacterSet(charactersIn: "-._~:"))
+
     private static func makeURL(path: String, query: [String: String]) -> (URL, String) {
         var components = URLComponents(string: host + path)!
         guard !query.isEmpty else {
@@ -429,7 +460,7 @@ final class ZeehoClient {
         }
         let queryString = query.keys.sorted().map { key -> String in
             let value = query[key] ?? ""
-            let encoded = value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? value
+            let encoded = value.addingPercentEncoding(withAllowedCharacters: queryAllowed) ?? value
             return "\(key)=\(encoded)"
         }.joined(separator: "&")
         components.percentEncodedQuery = queryString
