@@ -1,8 +1,8 @@
 import Foundation
 
 /// 陆行计量模块（EM2APP / EM02 广播）：标准 Modbus FC03 直读，免认证免服务器。
-/// 一次一条请求在途，0.3s 节拍轮询 4 个寄存器块轮转，3 秒无应答判超时并跳块
-/// （节奏与 carwithin BMSReadOnlyProtocol 一致）。
+/// 一次一条请求在途：1s 节拍，每拍顺序读完 4 个寄存器块（每块等应答，单块 0.8s 超时跳过），
+/// Modbus 从机一次只处理一条请求，不能四块并发连发。
 /// 显示原则（用户指令）：陆行没有的数据（SOH / 运行时间 / MOS 开关 / 均衡 / 告警）
 /// 一律不显示，不摆 "--" 占位。
 @MainActor
@@ -18,10 +18,8 @@ final class LuXingMeterStore: ObservableObject {
     private let pollLoop = DevicePollLoop()
     private var rxBuffer: [UInt8] = []
 
-    /// 轮询状态：一次一条请求在途
-    private var step = 0
-    private var pending: Int? // 在途块期望的应答数据字节数
-    private var sentAt: TimeInterval = 0
+    /// 当前在途块期望的应答数据字节数（nil = 没有在途请求）
+    private var pending: Int?
 
     /// 中继板 / 循环次数缓存（15 秒内有效，过期对外直接返回 nil = 不显示）
     private var relayCache: LuXingMeterProtocol.RelayInfo?
@@ -52,7 +50,8 @@ final class LuXingMeterStore: ObservableObject {
 
     func startPolling() {
         isPolling = true
-        pollLoop.start(interval: { 0.3 }, tick: { [weak self] in
+        // 统一轮询节拍 1.0s（2026-12-24）：同一拍内顺序读完 4 块，实时数据每拍刷新
+        pollLoop.start(interval: { 1.0 }, tick: { [weak self] in
             await self?.pollOnce()
         })
     }
@@ -75,27 +74,36 @@ final class LuXingMeterStore: ObservableObject {
 
     private func pollOnce() async {
         guard let ble, ble.isConnected(.meterLuXing) else { return }
-        let now = Date().timeIntervalSinceReferenceDate
-        // 在途超时：跳到下一块（参考实现 timedOut 同款行为）
-        if let expected = pending {
-            if now - sentAt < 3 { return }
-            pending = nil
+        // 一拍内按顺序读完 4 块：每块发出后等它的应答再发下一块。
+        // 不能四块一起连发——Modbus 从机单请求串行处理，一次只应答一条（同速牛 b475 实锤）。
+        let cycleStart = Date().timeIntervalSinceReferenceDate
+        let cycleDeadline = cycleStart + 1.2
+        for block in LuXingMeterProtocol.blocks {
+            guard isPolling, !Task.isCancelled, ble.isConnected(.meterLuXing) else { return }
+            guard Date().timeIntervalSinceReferenceDate < cycleDeadline else { return }
             rxBuffer = []
-            lastError = "陆行读取超时（\(expected) 字节块无应答），跳下一块"
-            step = (step + 1) % LuXingMeterProtocol.blocks.count
+            pending = block.bytes
+            do {
+                try await ble.write(LuXingMeterProtocol.readFrame(address: block.address, registers: block.registers),
+                                    kind: .meterLuXing)
+            } catch {
+                pending = nil
+                lastError = error.localizedDescription
+                appendLog("发送失败：\(error.localizedDescription)")
+                return
+            }
+            // 等应答：正常几十 ms 回来；单块最多等 0.8s，整拍最多 1.2s
+            let deadline = min(Date().timeIntervalSinceReferenceDate + 0.8, cycleDeadline)
+            while pending != nil, !Task.isCancelled, isPolling,
+                  Date().timeIntervalSinceReferenceDate < deadline {
+                try? await Task.sleep(nanoseconds: 20_000_000)
+            }
+            if pending != nil {
+                pending = nil
+                rxBuffer = []
+                lastError = "陆行读取超时（\(block.bytes) 字节块无应答），已跳过"
+            }
         }
-        let block = LuXingMeterProtocol.blocks[step]
-        do {
-            try await ble.write(LuXingMeterProtocol.readFrame(address: block.address, registers: block.registers),
-                                kind: .meterLuXing)
-        } catch {
-            lastError = error.localizedDescription
-            appendLog("发送失败：\(error.localizedDescription)")
-            return
-        }
-        pending = block.bytes
-        sentAt = now
-        rxBuffer = []
     }
 
     private func feed(_ data: Data) {
@@ -103,12 +111,11 @@ final class LuXingMeterStore: ObservableObject {
         if rxBuffer.count > 4096 { rxBuffer.removeFirst(rxBuffer.count - 4096) }
         let now = Date().timeIntervalSinceReferenceDate
         for frame in LuXingMeterProtocol.extractFrames(from: &rxBuffer) {
-            // 只处理在途请求的应答：超时跳块后迟到的旧应答直接丢弃（对齐参考实现 pending 语义）
+            // 只处理在途请求的应答：上一块超时后迟到的旧应答直接丢弃（对齐参考实现 pending 语义）
             guard let expected = pending else { continue }
             if frame.exception {
                 complete()
-                step = (step + 1) % LuXingMeterProtocol.blocks.count
-                lastError = "陆行读取异常（码 \(frame.data.first ?? 0)），继续读下一块"
+                lastError = "陆行读取异常（码 \(frame.data.first ?? 0)）"
                 appendLog(lastError!)
                 continue
             }
@@ -119,7 +126,6 @@ final class LuXingMeterStore: ObservableObject {
 
     private func handleBlock(_ d: [UInt8], now: TimeInterval) {
         complete()
-        step = (step + 1) % LuXingMeterProtocol.blocks.count
         switch d.count {
         case 178:
             // 设备信息块：只用于确认通信，不解码（参考实现同款）

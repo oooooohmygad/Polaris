@@ -590,6 +590,7 @@ final class CPMirrorController: ObservableObject {
         if SpeedOverlayConfig.enabled {
             SpeedLocator.shared.start()
         }
+        SpeedOverlayBurnIn.shared.setPipelineActive(true)
         // 会话收尾标记：先取旧值再置 false——下次启动若旧值为 false，
         // 说明上次进程没走到正常停止就被系统击杀（SIGKILL/看门狗无崩溃报告），
         // 把「无日志闪退」变成日志里可判定的证据
@@ -873,6 +874,7 @@ final class CPMirrorController: ObservableObject {
             CPKeepAlive.shared.stop()
         }
         SpeedLocator.shared.stop()
+        SpeedOverlayBurnIn.shared.setPipelineActive(false)
         bootstrapWatchTask?.cancel()
         bootstrapWatchTask = nil
         linkWatchTask?.cancel()

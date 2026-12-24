@@ -48,7 +48,8 @@ final class MirrorStore: NSObject, ObservableObject, CLLocationManagerDelegate {
         super.init()
         locationManager.delegate = self
         recheckIdentity()
-        detectSSID()
+        // 不在初始化时无条件检测 SSID：避免冷启动误触发定位授权/CNCopyCurrentNetworkInfo；
+        // 改为进入投屏页、点刷新、启动投屏或自动投屏看护时按需调用。
     }
 
     // MARK: - 自动投屏（连上已存 Wi-Fi 自动启动）

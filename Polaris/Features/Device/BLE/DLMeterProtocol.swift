@@ -1,8 +1,12 @@
 import Foundation
 import CommonCrypto
 
-/// 达锂计量模块（广播厂商标记 dlkjmk）。
-/// 帧头 5A A5，发出前每个不超过 4 字节的字段做字节翻转，功能码 00 明文，其余整帧 AES-128-CBC 零填充。
+/// 电岭计量模块（广播厂商标记 dlkjmk）——服务器协商通道（官方小程序 vendor.js 逆向实锤 + 真机日志实锤）。
+/// 帧格式（wire 实测）：请求 A5 5A 00 40，应答 5A A5 00 40；≤4 字节字段字节翻转（LE），
+/// content ≤4 字节也翻转（功能码 05/06 除外），校验和 = 全字节和 16 位 LE。
+/// 功能码 00（密钥交换）明文，其余整帧 AES-128-CBC（key=共享密钥前16，iv=后16，零填充）。
+/// 密钥协商必须走电岭服务器（get_link_key → fc00 → get_shared_key）：设备 fc00 应答的 64 字节
+/// 是只有服务器能解的不透明数据（真机验证非 P-256 曲线点），本地无法算出共享密钥，token 不可省。
 enum DLMeterProtocol {
     static let appID = "wx2cc6591df42a48a9"
     static let apiBase = "https://bmssoc2.p.hiiyun.com/api/"
@@ -34,13 +38,39 @@ enum DLMeterProtocol {
         var addr: String
     }
 
+    /// 保护板数据（功能码 0x17「读取保护板数据」应答，官方 vendor.js FC17 解析 re/ne 移植）。
+    /// 完整帧 142 字节（前 32 字节蓝牙名）；精简帧 110 字节（缺名字头，字段整体前移 32 字节）。
+    /// 0x05 实时参数里没有的单体电压/最高最低/压差/MOS 开关/均衡/温度探针，全在这包里。
+    struct ProtectionBoard {
+        var isBound = false
+        var dataAvailable = false
+        var name = ""
+        var chargeMOS = false
+        var dischargeMOS = false
+        var balanceMOS = false
+        var seriesCount = 0
+        var totalCapacity: Double = 0
+        var remainCapacity: Double = 0
+        var totalVoltage: Double = 0
+        var current: Double = 0
+        var power: Double = 0
+        var soc: Double?
+        var temperatures: [Int] = []
+        var maxCellVoltage: Double = 0
+        var minCellVoltage: Double = 0
+        var avgCellVoltage: Double = 0
+        var voltageDiff: Double = 0
+        var cycleCount: Int = 0
+        var cellVoltages: [Double] = []
+    }
+
     /// 组一帧。`key` 为 32 字节共享密钥（前 16 字节 AES key，后 16 字节 IV）；功能码 00 不加密。
     static func build(function: UInt8, content: Data, sn: UInt16, key: Data?) -> Data {
         let payload = (function == 0x0B || function == 0x0D || function == 0x17) ? Data() : content
         let fields: [[UInt8]] = [
             [0x5A, 0xA5],
             [0x00],
-            [0x04],
+            [0x40],   // 真机实测 wire 版本字节为 0x40（设备对 0x40 版本帧实锤回话）
             [function],
             be16(sn),
             be16(1),
@@ -71,26 +101,25 @@ enum DLMeterProtocol {
         return encrypted
     }
 
-    /// 从缓冲头部取出一帧。明文帧头是 A5 5A；加密帧必须凑齐 16 字节倍数才能解。
-    /// 返回 nil 表示还要等后续通知。
-    static func takeFrame(_ buffer: Data, key: Data?) -> (frame: Frame, consumed: Int)? {
+    /// 从缓冲头部取出一帧。明文帧头请求方向 A5 5A、应答方向 5A A5；加密帧必须凑齐 16 字节倍数才能解。
+    /// 返回 nil 表示还要等后续通知。统一按 [UInt8] 处理：Data 从头部 removeFirst 后会转成绝对索引的
+    /// slice 表示，再按 buffer[0] 取就越界闪退（b493 实锤）。
+    static func takeFrame(_ raw: Data, key: Data?) -> (frame: Frame, consumed: Int)? {
+        let buffer = [UInt8](raw)
         if buffer.count >= 13, buffer[0] == 0xA5 && buffer[1] == 0x5A || buffer[0] == 0x5A && buffer[1] == 0xA5 {
-            let size = declaredSize(buffer)
+            let size = Int(UInt16(buffer[11]) | (UInt16(buffer[12]) << 8))
             let total = 15 + size
-            guard buffer.count >= total else { return nil }
-            let slice = buffer.prefix(total)
-            if let frame = parseWire(Data(slice)) { return (frame, total) }
+            guard size > 0, size <= 2048, buffer.count >= total else { return nil }
+            if let frame = parseWire(Data(buffer[..<total])) { return (frame, total) }
         }
         guard let key, key.count >= 32 else { return nil }
         let aligned = buffer.count - (buffer.count % 16)
         guard aligned >= 16 else { return nil }
         var length = 16
         while length <= min(aligned, 512) {
-            let chunk = buffer.prefix(length)
-            if let plain = aes(encrypt: false, data: Data(chunk), key: key.prefix(16), iv: key.dropFirst(16).prefix(16)),
-               plain.count >= 13,
-               let frame = parseWire(plain) {
-                return (frame, length)
+            if let plain = aes(encrypt: false, data: Data(buffer[..<length]), key: key.prefix(16), iv: key.dropFirst(16).prefix(16)),
+               plain.count >= 13 {
+                if let frame = parseWire(plain) { return (frame, length) }
             }
             length += 16
         }
@@ -114,6 +143,126 @@ enum DLMeterProtocol {
             params[id] = interpret(id: id, value: value)
         }
         return params
+    }
+
+    /// 解析 0x17（保护板数据）应答内容。长度不足 110 字节返回 nil。
+    static func parseProtectionBoard(_ content: Data) -> ProtectionBoard? {
+        let bytes = [UInt8](content)
+        if bytes.count >= 142 { return parseFullBoard(Array(bytes.prefix(142))) }
+        if bytes.count >= 110 { return parsePartialBoard(Array(bytes.prefix(110))) }
+        return nil
+    }
+
+    private static func parseFullBoard(_ b: [UInt8]) -> ProtectionBoard {
+        var p = ProtectionBoard()
+        let nameBytes = b[0..<32].prefix { $0 != 0 }
+        p.name = String(bytes: nameBytes, encoding: .ascii)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        applyBoardStatus(&p, status: b[32])
+        p.seriesCount = Int(b[33])
+        p.totalCapacity = Double(le32(b, 34)) / 10
+        p.remainCapacity = Double(le32(b, 38)) / 10
+        p.totalVoltage = Double(le16(b, 42)) / 10
+        p.current = Double(le16Signed(b, 44)) / 10
+        p.power = Double(le32Signed(b, 46))
+        let socRaw = Double(le16(b, 50))
+        let tempeCount = min(Int(b[52]), 9)
+        var temperatures: [Int] = []
+        for i in 0..<tempeCount where 53 + i < 142 {
+            temperatures.append(Int(Int8(bitPattern: b[53 + i])))
+        }
+        p.maxCellVoltage = Double(scaledMV(le16(b, 62), threshold: 10000)) / 1000
+        p.minCellVoltage = Double(scaledMV(le16(b, 64), threshold: 10000)) / 1000
+        p.avgCellVoltage = Double(scaledMV(le16(b, 66), threshold: 10000)) / 1000
+        p.voltageDiff = Double(le16(b, 68)) / 1000
+        p.cycleCount = Int(le32(b, 74))
+        let cells = min(Int(b[33]), 32)
+        for i in 0..<cells {
+            let offset = 78 + 2 * i
+            guard offset + 1 < 142 else { break }
+            let mv = scaledMV(le16(b, offset), threshold: 10000)
+            p.cellVoltages.append(Double(mv) / 1000)
+        }
+        p.temperatures = temperatures
+        p.soc = p.dataAvailable ? socRaw : nil
+        fillDerivedBoard(&p)
+        return p
+    }
+
+    private static func parsePartialBoard(_ b: [UInt8]) -> ProtectionBoard {
+        var p = ProtectionBoard()
+        applyBoardStatus(&p, status: b[0])
+        p.seriesCount = Int(b[1])
+        p.totalCapacity = Double(le32(b, 2)) / 10
+        p.remainCapacity = Double(le32(b, 6)) / 10
+        p.totalVoltage = Double(le16(b, 10)) / 10
+        p.current = Double(le16Signed(b, 12)) / 10
+        p.power = Double(le32Signed(b, 14))
+        let socRaw = Double(le16(b, 18))
+        let tempCount = min(Int(b[20]), 8)
+        var temperatures: [Int] = []
+        for i in 0..<tempCount where 21 + i < 46 {
+            let byte = b[21 + i]
+            if byte != 0 { temperatures.append(Int(Int8(bitPattern: byte))) }
+        }
+        var cells: [Double] = []
+        for i in 0..<32 {
+            let offset = 46 + 2 * i
+            guard offset + 1 < 110 else { break }
+            let raw = le16(b, offset)
+            if raw == 0 { continue }
+            cells.append(Double(scaledMV(raw, threshold: 3500)) / 1000)
+        }
+        p.temperatures = temperatures
+        p.cellVoltages = cells
+        p.soc = p.dataAvailable ? socRaw : nil
+        fillDerivedBoard(&p)
+        return p
+    }
+
+    private static func applyBoardStatus(_ p: inout ProtectionBoard, status: UInt8) {
+        p.isBound = status & 0x01 != 0
+        p.dataAvailable = p.isBound && status & 0x02 != 0
+        p.chargeMOS = p.dataAvailable && status & 0x04 != 0
+        p.dischargeMOS = p.dataAvailable && status & 0x08 != 0
+        p.balanceMOS = p.dataAvailable && status & 0x10 != 0
+    }
+
+    /// 官方单位约定：单体电压字段返回 mV（部分固件是 ×13.4 的放大值），压差字段本身是 mV
+    private static func scaledMV(_ raw: Int, threshold: Int) -> Int {
+        raw > threshold ? Int((Double(raw) / 13.4).rounded()) : raw
+    }
+
+    private static func fillDerivedBoard(_ p: inout ProtectionBoard) {
+        guard p.dataAvailable, !p.cellVoltages.isEmpty else { return }
+        if p.maxCellVoltage <= 0 { p.maxCellVoltage = p.cellVoltages.max() ?? 0 }
+        if p.minCellVoltage <= 0 { p.minCellVoltage = p.cellVoltages.min() ?? 0 }
+        if p.avgCellVoltage <= 0 {
+            p.avgCellVoltage = p.cellVoltages.reduce(0, +) / Double(p.cellVoltages.count)
+        }
+        if p.voltageDiff <= 0 {
+            p.voltageDiff = max(0, p.maxCellVoltage - p.minCellVoltage)
+        }
+    }
+
+    private static func le16(_ b: [UInt8], _ offset: Int) -> Int {
+        Int(b[offset]) | (Int(b[offset + 1]) << 8)
+    }
+
+    private static func le16Signed(_ b: [UInt8], _ offset: Int) -> Int {
+        let value = le16(b, offset)
+        return value >= 0x8000 ? value - 0x10000 : value
+    }
+
+    private static func le32(_ b: [UInt8], _ offset: Int) -> UInt32 {
+        UInt32(b[offset])
+            | (UInt32(b[offset + 1]) << 8)
+            | (UInt32(b[offset + 2]) << 16)
+            | (UInt32(b[offset + 3]) << 24)
+    }
+
+    private static func le32Signed(_ b: [UInt8], _ offset: Int) -> Int {
+        Int(Int32(bitPattern: le32(b, offset)))
     }
 
     static func hexData(_ text: String) -> Data {
@@ -180,24 +329,17 @@ enum DLMeterProtocol {
 
     // MARK: - 内部
 
-    private static func declaredSize(_ data: Data) -> Int {
-        guard data.count >= 13 else { return 0 }
-        if data[0] == 0xA5 && data[1] == 0x5A {
-            return Int(UInt16(data[11]) | (UInt16(data[12]) << 8))
-        }
-        return Int(UInt16(data[12]) | (UInt16(data[11]) << 8))
-    }
-
     private static func parseWire(_ data: Data) -> Frame? {
         guard data.count >= 15 else { return nil }
-        let little = data[0] == 0xA5 && data[1] == 0x5A
-        let big = data[0] == 0x5A && data[1] == 0xA5
+        let bytes = [UInt8](data)
+        let little = bytes[0] == 0xA5 && bytes[1] == 0x5A
+        let big = bytes[0] == 0x5A && bytes[1] == 0xA5
         guard little || big else { return nil }
-        let function = data[4]
-        let size = declaredSize(data)
+        let function = bytes[4]
+        let size = Int(UInt16(bytes[11]) | (UInt16(bytes[12]) << 8))
         let total = 15 + size
-        guard size >= 0, data.count >= total else { return nil }
-        var content = Data(data[13..<(13 + size)])
+        guard bytes.count >= total else { return nil }
+        var content = Data(bytes[13 ..< (13 + size)])
         if function != 0x05 && function != 0x06 && content.count <= 4 {
             content.reverse()
         }
@@ -216,7 +358,8 @@ enum DLMeterProtocol {
             return .number(Double(signed(value)) / 10)
         case 0x15, 0x16:
             return .number(Double(unsigned(value)) / 10)
-        case 0x17:
+        // 官方 parameter-manager：0x17 模块温度、0x1A 第二路温度，都是有符号单字节
+        case 0x17, 0x1A:
             let raw = Int(value.first ?? 0)
             return .number(Double(raw > 127 ? raw - 256 : raw))
         case 0x24:
