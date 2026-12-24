@@ -323,13 +323,13 @@ final class DLMeterStore: ObservableObject {
             power: (voltage != nil) ? (voltage! * liveCurrent) : board?.power,
             temperature: value(0x17) ?? board?.temperatures.first.map(Double.init),
             cellCount: value(0x09).map { Int($0) } ?? board?.seriesCount,
-            voltageDiff: board?.voltageDiff,
-            highestCell: board?.maxCellVoltage,
-            lowestCell: board?.minCellVoltage,
             remainCapacity: remain ?? board?.remainCapacity,
             remainMileage: nil,
             statusText: status,
-            updatedAt: Date()
+            updatedAt: Date(),
+            voltageDiff: board?.voltageDiff,
+            highestCell: board?.maxCellVoltage,
+            lowestCell: board?.minCellVoltage
         )
     }
 
