@@ -45,26 +45,41 @@ enum CommunityTask {
         }
     }
 
-    /// 实际发帖内容：自定义优先，为空回落默认
+    /// 实际发帖内容：自定义优先，为空回落默认。
+    /// 必须同步进 App Group：小组件是独立进程，读不到 App 的 UserDefaults.standard，
+    /// 否则自定义文案后小组件判断「今日社区是否完成」仍按默认文案找残留帖。
     static var postContent: String {
-        let saved = UserDefaults.standard.string(forKey: postContentKey) ?? ""
-        let trimmed = saved.trimmingCharacters(in: .whitespacesAndNewlines)
+        let suite = UserDefaults(suiteName: WidgetSnapshot.suiteName)
+        var raw = suite?.string(forKey: postContentKey)
+        if raw == nil, let legacy = UserDefaults.standard.string(forKey: postContentKey) {
+            suite?.set(legacy, forKey: postContentKey)
+            suite?.synchronize()
+            raw = legacy
+        }
+        let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? defaultPostContent : trimmed
     }
 
     /// 保存自定义帖子内容；空文本视为清除自定义
     static func setPostContent(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let suite = UserDefaults(suiteName: WidgetSnapshot.suiteName)
         if trimmed.isEmpty {
             UserDefaults.standard.removeObject(forKey: postContentKey)
+            suite?.removeObject(forKey: postContentKey)
         } else {
             UserDefaults.standard.set(trimmed, forKey: postContentKey)
+            suite?.set(trimmed, forKey: postContentKey)
         }
+        suite?.synchronize()
     }
 
     /// 清除自定义，恢复默认文案
     static func resetPostContent() {
         UserDefaults.standard.removeObject(forKey: postContentKey)
+        let suite = UserDefaults(suiteName: WidgetSnapshot.suiteName)
+        suite?.removeObject(forKey: postContentKey)
+        suite?.synchronize()
     }
 
     static func todayKey() -> String {

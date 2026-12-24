@@ -234,7 +234,7 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     private var silentScanTimeoutWork: DispatchWorkItem?
     private var lastSilentFallbackAt: Date = .distantPast
     /// handlerKey → (kind, charFilter?, handler)；通知按外设所属 kind（及可选短特征过滤）精确分发
-    private var dataHandlers: [String: (kind: DeviceKind, charFilter: String?, handler: (Data) -> Void)] = [:]
+    private var dataHandlers: [String: (kind: DeviceKind, charFilter: String?, handler: (String, Data) -> Void)] = [:]
     /// 定向读取等待者（外设 UUID → 短特征键 → 排队等待者，如本富充电器 FF12/FF14/FF19/FF25/FF29）
     private var charValueWaiters: [UUID: [String: [CharValueWaiter]]] = [:]
 
@@ -417,12 +417,16 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     }
 
     func registerDataHandler(_ key: String, kind: DeviceKind, handler: @escaping (Data) -> Void) {
+        dataHandlers[key] = (kind, nil, { _, data in handler(data) })
+    }
+
+    func registerDataHandlerWithCharacteristic(_ key: String, kind: DeviceKind, handler: @escaping (String, Data) -> Void) {
         dataHandlers[key] = (kind, nil, handler)
     }
 
     /// 按短特征 UUID 过滤通知（如本富充电器 FF11 实时 / FF13 校准）
     func registerDataHandler(_ key: String, kind: DeviceKind, charFilter: String, handler: @escaping (Data) -> Void) {
-        dataHandlers[key] = (kind, charFilter.uppercased(), handler)
+        dataHandlers[key] = (kind, charFilter.uppercased(), { _, data in handler(data) })
     }
 
     /// 兼容旧调用：按常见 key 推断 kind
@@ -1407,6 +1411,30 @@ final class DeviceBLEManager: NSObject, ObservableObject {
             .map { "\(Self.shortUUIDKey($0.uuid))[\(propTags($0))]" }
             .joined(separator: " ")
         log("\(kind.shortTitle) 服务特征：\(summary)")
+    }
+
+    static func uqLampLink(in service: CBService?) -> (write: CBCharacteristic, notify: CBCharacteristic)? {
+        guard let service, shortUUIDKey(service.uuid) == "FFE0",
+              let chars = service.characteristics,
+              let write = chars.first(where: {
+                  shortUUIDKey($0.uuid) == "FFE1" && $0.properties.contains(.writeWithoutResponse)
+              }),
+              let notify = chars.first(where: {
+                  shortUUIDKey($0.uuid) == "FFE2" && ($0.properties.contains(.notify) || $0.properties.contains(.indicate))
+              }) else { return nil }
+        return (write, notify)
+    }
+
+    @MainActor
+    func lampLinkSummary() -> String? {
+        guard let session = sessionByKind[.lamp], session.connectionState == .connected,
+              let notify = session.activeNotify, let write = activeWriteCharacteristic(session) else { return nil }
+        let service = notify.service.map { Self.shortUUIDKey($0.uuid) } ?? "未知服务"
+        let usesNoResponse = write.properties.contains(.writeWithoutResponse)
+            && (lampTransport(session) == .uq || lampTransport(session) == .compact)
+        let writeMode = usesNoResponse ? "无应答写" : "带应答写"
+        let notifyState = notify.isNotifying ? "已订阅" : "未订阅"
+        return "\(service) / \(Self.shortUUIDKey(write.uuid)) \(writeMode) / \(Self.shortUUIDKey(notify.uuid)) \(notifyState)"
     }
 
     private func lampTransport(_ session: Session) -> LampTransport? {
@@ -2533,7 +2561,7 @@ extension DeviceBLEManager: CBPeripheralDelegate {
         resumeCharWaiter(deviceID: session.device.id, charKey: charKey, data: data)
         for entry in dataHandlers.values where entry.kind == kind {
             if let filter = entry.charFilter, filter != charKey { continue }
-            entry.handler(data)
+            entry.handler(charKey, data)
         }
     }
 

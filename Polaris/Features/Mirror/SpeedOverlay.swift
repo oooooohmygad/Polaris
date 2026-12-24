@@ -92,23 +92,55 @@ final class SpeedOverlayBurnIn: ObservableObject, @unchecked Sendable {
     private var lastRender: TimeInterval = 0
     private var lockedSnapshot: Snapshot?
     private let lock = NSLock()
+    private var timer: Timer?
+    private var pipelineActive = false
     private static let renderBaseWidth: CGFloat = 140
     private static let sizeKey = "mirror.speedOverlay.size"
 
-    init() {
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
+    init() {}
+
+    /// 仅在投屏管线运行中且速度浮窗开启时创建 1s 刷新 Timer（零后台常驻开销）。
+    @MainActor
+    func setPipelineActive(_ active: Bool) {
+        guard pipelineActive != active else { return }
+        pipelineActive = active
+        syncTimer()
+    }
+
+    /// 设置开关切换时同步 Timer 与快照。
+    @MainActor
+    func synchronizeEnabled() {
+        syncTimer()
     }
 
     @MainActor
-    private func refresh() {
-        guard SpeedOverlayConfig.enabled else {
+    private func syncTimer() {
+        guard pipelineActive, SpeedOverlayConfig.enabled else {
+            timer?.invalidate()
+            timer = nil
             cachedKey = ""
             lock.lock()
             lockedSnapshot = nil
             lock.unlock()
+            return
+        }
+        guard timer == nil else {
+            refresh()
+            return
+        }
+        let next = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+        next.tolerance = 0.1
+        RunLoop.main.add(next, forMode: .common)
+        timer = next
+        refresh()
+    }
+
+    @MainActor
+    private func refresh() {
+        guard pipelineActive, SpeedOverlayConfig.enabled else {
+            syncTimer()
             return
         }
         let speed = Int(SpeedLocator.shared.speedKmh.rounded())

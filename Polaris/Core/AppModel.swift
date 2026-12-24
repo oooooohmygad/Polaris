@@ -83,7 +83,8 @@ final class AppModel: ObservableObject {
         Self.warmCachedHeroModels(preferring: self.selectedVin)
     }
 
-    /// 启动就按磁盘车模预热 WKWebView，进车辆页不必再解析一遍 GLB。
+    /// 启动/列表就绪后按磁盘车模预热 WKWebView：当前选中车立刻预热，其余车错峰串行，
+    /// 避免并行预热抢占 CPU/GPU 拖慢当前车加载。
     static func warmCachedHeroModels(preferring vin: String?) {
         let pinned = HeroAssetCache.pinnedGLBs()
         let ordered = pinned.sorted { a, b in
@@ -93,8 +94,38 @@ final class AppModel: ObservableObject {
             }
             return a.vin < b.vin
         }
-        for item in ordered.prefix(3) {
-            ModelViewerWebView.warmVehicle(vin: item.vin, glbFile: item.file)
+        let items = Array(ordered.prefix(3))
+        Task { @MainActor in
+            guard let first = items.first else { return }
+            ModelViewerWebView.warmVehicle(vin: first.vin, glbFile: first.file)
+            guard items.count > 1 else { return }
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            for item in items.dropFirst() {
+                ModelViewerWebView.warmVehicle(vin: item.vin, glbFile: item.file)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
+    /// 列表就绪后后台串行预取 GLB（当前车优先），下载完预热 WebView。
+    static func prefetchHeroModels(_ vehicles: [Vehicle], preferring preferredVin: String?) {
+        let candidates = vehicles.prefix(3).sorted { a, b in
+            if let preferredVin {
+                if a.vinNo == preferredVin { return true }
+                if b.vinNo == preferredVin { return false }
+            }
+            return a.vinNo < b.vinNo
+        }
+        let jobs: [(vin: String, url: URL)] = candidates.compactMap { vehicle in
+            guard vehicle.isGLBModel, let url = vehicle.model3DURL, HeroAssetCache.glb(for: vehicle.vinNo) == nil else { return nil }
+            return (vehicle.vinNo, url)
+        }
+        Task { @MainActor in
+            for job in jobs {
+                if let file = try? await GLBModelStore.localFile(for: job.url, vin: job.vin) {
+                    ModelViewerWebView.warmVehicle(vin: job.vin, glbFile: file)
+                }
+            }
         }
     }
 
@@ -176,9 +207,8 @@ final class AppModel: ObservableObject {
             errorMessage = nil
             didLoadOnPathReady = true
             prefetchModelsInBackground()
-            if let vin = selectedVin, let file = HeroAssetCache.glb(for: vin) {
-                ModelViewerWebView.warmVehicle(vin: vin, glbFile: file)
-            }
+            Self.prefetchHeroModels(vehicles, preferring: selectedVin)
+            Self.warmCachedHeroModels(preferring: selectedVin)
         } catch let error as ZeehoError {
             if case .unauthorized = error {
                 isLoggedIn = false
@@ -317,9 +347,8 @@ final class AppModel: ObservableObject {
             hasCompletedInitialVehicleLoad = true
             isLoggedIn = true
             prefetchModelsInBackground()
-            if let vin = selectedVin, let file = HeroAssetCache.glb(for: vin) {
-                ModelViewerWebView.warmVehicle(vin: vin, glbFile: file)
-            }
+            Self.prefetchHeroModels(vehicles, preferring: selectedVin)
+            Self.warmCachedHeroModels(preferring: selectedVin)
         } catch {
             client.clearSession()
             throw error

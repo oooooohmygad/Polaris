@@ -18,6 +18,8 @@ final class DLMeterStore: ObservableObject {
     @Published private(set) var hardwareVersion = ""
     @Published private(set) var softwareVersion = ""
     @Published private(set) var params: [Int: DLParam] = [:]
+    /// 保护板数据（功能码 0x17 / FC17）：含单体电压/最高最低/压差/MOS 开关/均衡/温度探针。
+    @Published private(set) var protectionBoard: DLMeterProtocol.ProtectionBoard?
     @Published private(set) var lastError: String?
     @Published private(set) var isPolling = false
     @Published private(set) var logs: [String] = []
@@ -34,6 +36,9 @@ final class DLMeterStore: ObservableObject {
     private var sn: UInt16 = 0
     private var session = 0
     private var sawRealtime = false
+    private var pollTick = 0
+    private var boardDetectTask: Task<Void, Never>?
+    private let boardDetectLimit = 5
     private var dashboardConnection = UUID()
     private var attachedConnectionToken: UUID?
     private var isHandlerAttached = false
@@ -98,6 +103,7 @@ final class DLMeterStore: ObservableObject {
         hardwareVersion = ""
         softwareVersion = ""
         params = [:]
+        protectionBoard = nil
         lastError = nil
         logs = []
         resetLink()
@@ -191,6 +197,8 @@ final class DLMeterStore: ObservableObject {
                 appendLog("实时数据已开始")
             }
             lastError = nil
+        case 0x17:
+            handleProtectionBoard(frame.content)
         default:
             break
         }
@@ -231,15 +239,57 @@ final class DLMeterStore: ObservableObject {
             appendLog("设备校验通过，开始读实时数据")
             try? await send(function: 0x02, content: Data(), encrypted: true)
             try? await send(function: 0x03, content: Data(), encrypted: true)
+            startBoardDetection(ticket: ticket)
         } catch {
             fail(error.localizedDescription.isEmpty ? "当前非正版设备" : error.localizedDescription, ticket: ticket)
         }
     }
 
+    private func handleProtectionBoard(_ content: Data) {
+        if content.isEmpty {
+            if protectionBoard == nil {
+                protectionBoard = DLMeterProtocol.ProtectionBoard()
+                appendLog("保护板未绑定（FC17 空应答）")
+            }
+            return
+        }
+        guard let board = DLMeterProtocol.parseProtectionBoard(content) else {
+            appendLog("FC17 长度异常（\(content.count)B），忽略")
+            return
+        }
+        let firstBind = protectionBoard?.isBound != true && board.isBound
+        protectionBoard = board
+        if firstBind {
+            appendLog("已识别保护板：\(board.seriesCount) 串，单体 \(board.cellVoltages.count) 节")
+        }
+        publish()
+    }
+
+    private func startBoardDetection(ticket: Int) {
+        boardDetectTask?.cancel()
+        boardDetectTask = Task { [weak self] in
+            var attempts = 0
+            while let owner = self, !Task.isCancelled,
+                  owner.session == ticket, owner.phase == .ready,
+                  owner.protectionBoard == nil, attempts < owner.boardDetectLimit {
+                attempts += 1
+                try? await owner.send(function: 0x17, content: Data(), encrypted: true)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            if let owner = self, owner.session == ticket, owner.protectionBoard == nil {
+                owner.protectionBoard = DLMeterProtocol.ProtectionBoard()
+            }
+        }
+    }
+
     private func pollOnce() async {
         guard phase == .ready, ble?.isConnected(.meterDL) == true else { return }
+        pollTick += 1
         do {
             try await send(function: 0x05, content: Data(), encrypted: true)
+            if protectionBoard?.isBound == true, pollTick % 2 == 0 {
+                try await send(function: 0x17, content: Data(), encrypted: true)
+            }
         } catch {
             lastError = error.localizedDescription
         }
@@ -263,19 +313,23 @@ final class DLMeterStore: ObservableObject {
         else if abs(liveCurrent) > 0.05 { status = "放电中" }
         else if talking { status = "正在通信" }
         else { status = "未通信" }
+        let board = protectionBoard?.isBound == true ? protectionBoard : nil
         snapshot = MeterSnapshot(
             id: "dl",
             source: .dl,
-            soc: soc,
-            totalVoltage: voltage,
+            soc: soc ?? board?.soc,
+            totalVoltage: voltage ?? board?.totalVoltage,
             current: liveCurrent,
-            power: (voltage != nil) ? (voltage! * liveCurrent) : nil,
-            temperature: value(0x17),
-            cellCount: value(0x09).map { Int($0) },
-            remainCapacity: remain,
+            power: (voltage != nil) ? (voltage! * liveCurrent) : board?.power,
+            temperature: value(0x17) ?? board?.temperatures.first.map(Double.init),
+            cellCount: value(0x09).map { Int($0) } ?? board?.seriesCount,
+            remainCapacity: remain ?? board?.remainCapacity,
             remainMileage: nil,
             statusText: status,
-            updatedAt: Date()
+            updatedAt: Date(),
+            voltageDiff: board?.voltageDiff,
+            highestCell: board?.maxCellVoltage,
+            lowestCell: board?.minCellVoltage
         )
     }
 
@@ -307,6 +361,10 @@ final class DLMeterStore: ObservableObject {
         sn = 0
         rxBuffer.removeAll()
         sawRealtime = false
+        pollTick = 0
+        boardDetectTask?.cancel()
+        boardDetectTask = nil
+        protectionBoard = nil
         snapshot = nil
     }
 

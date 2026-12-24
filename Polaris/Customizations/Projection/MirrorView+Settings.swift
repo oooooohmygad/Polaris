@@ -264,6 +264,8 @@ extension MirrorView {
                             } else {
                                 SpeedLocator.shared.stop()
                             }
+                            SpeedOverlayBurnIn.shared.setPipelineActive(controller.phase.isRunning)
+                            SpeedOverlayBurnIn.shared.synchronizeEnabled()
                         }
                 }
 

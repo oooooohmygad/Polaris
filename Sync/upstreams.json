@@ -325,15 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.3.3",
-      "build": 34,
-      "tag": "v1.3.3",
-      "name": "Polaris v1.3.3",
-      "ipa": "Polaris-1.3.3.ipa",
+      "version": "1.3.4",
+      "build": 35,
+      "tag": "v1.3.4",
+      "name": "Polaris v1.3.4",
+      "ipa": "Polaris-1.3.4.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 34\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 35\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "吸收 CarWithin 关键更新：锁屏 VideoToolbox 冷却与关键帧恢复状态机、仪表触控越界钳制与断线释放、五羊本田 NWZ150 预设（NinebotDash 最新 commit 仅限 Android BLE MTU，无 iOS 变更）"
+        "同步极核上游 b511-b527 安全更新：按需版速度浮窗定时器、MirrorStore 延迟 detectSSID、CommunityTask 发帖内容同步 App Group、AppModel 多车串行预热/预取、电岭计量 FC17 保护板数据解析与 takeFrame 防崩溃修复、陆行计量串行轮询修复、MeterSnapshot 单体极值修复与 BLE UQ 灯具诊断助手（排除上游私有 RemoteConfig）"
       ]
     }
   },

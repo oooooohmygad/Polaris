@@ -43,8 +43,8 @@ extension MeterSnapshot {
         rt.power = Int((power ?? 0).rounded())
         rt.cellCount = cellCount ?? 0
         rt.voltageDiff = voltageDiff ?? 0
-        rt.highestCell = 0
-        rt.lowestCell = 0
+        rt.highestCell = highestCell ?? 0
+        rt.lowestCell = lowestCell ?? 0
         if let temperature { rt.temperatures = [Int(temperature.rounded())] }
         rt.remainingCapacity = remainCapacity ?? 0
         rt.flowOverride = statusText
