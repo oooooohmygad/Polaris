@@ -37,8 +37,10 @@ struct SettingsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: AppleProPageLayout.sectionSpacing) {
                     accountCard
-                    AppleProSectionLabel(title: "签到与积分")
-                    SigninPanel(store: signin, onMore: { pageSheet = .signin })
+                    if model.isLoggedIn {
+                        AppleProSectionLabel(title: "签到与积分")
+                        SigninPanel(store: signin, onMore: { pageSheet = .signin })
+                    }
                     settingsGroup
                     logoutButton
                         .padding(.top, 16)
@@ -50,7 +52,7 @@ struct SettingsView: View {
         }
         .animation(nil, value: appearance.resolvedScheme)
         .task(id: activeMainTab) {
-            guard activeMainTab == .settings else { return }
+            guard activeMainTab == .settings, model.isLoggedIn else { return }
             try? await Task.sleep(nanoseconds: 120_000_000)
             guard !Task.isCancelled, activeMainTab == .settings else { return }
             async let sign: Void = signin.refresh()
@@ -58,7 +60,7 @@ struct SettingsView: View {
             _ = await (sign, profile)
         }
         .onChange(of: scenePhase) { _, phase in
-            guard phase == .active, activeMainTab == .settings else { return }
+            guard phase == .active, activeMainTab == .settings, model.isLoggedIn else { return }
             Task { await signin.refresh() }
         }
         .sheet(item: $pageSheet) { item in
@@ -135,6 +137,8 @@ struct SettingsView: View {
     private var settingsGroup: some View {
         VStack(spacing: AppleProPageLayout.sectionSpacing) {
             AppleProSettingsGroup(title: "车辆与诊断") {
+                platformSection
+                HairLine()
                 modelSection
                 #if POLARIS_FULL_RUNTIME
                 HairLine()
@@ -163,6 +167,39 @@ struct SettingsView: View {
             : "已关闭：模型坐垫不跟随真实坐垫，仅 3D 看车内手动开关时才会动。"
     }
 
+    // MARK: - 车辆平台（为极核 → 小牛迁移预留）
+
+    private var platformSection: some View {
+        Menu {
+            ForEach(VehiclePlatformKind.allCases) { kind in
+                Button {
+                    model.selectPlatform(kind)
+                    if kind == .localOnly && !model.isLoggedIn {
+                        model.enterLocalOnlyMode()
+                    }
+                } label: {
+                    if model.activePlatform == kind {
+                        Label("\(kind.displayName) · \(kind.isImplemented ? "当前" : "待接入")", systemImage: "checkmark")
+                    } else {
+                        Label("\(kind.displayName) · \(kind.isImplemented ? "可用" : "预留")", systemImage: kind == .localOnly ? "antenna.radiowaves.left.and.right" : "cloud")
+                    }
+                }
+            }
+        } label: {
+            AppleProSettingsRow(
+                title: "云端平台",
+                subtitle: "\(model.activePlatform.displayName) · \(model.activePlatform.statusSummary)",
+                symbol: "arrow.left.arrow.right.circle.fill"
+            ) {
+                Image(systemName: "chevron.up.chevron.down")
+                    .scaledFont(12, weight: .semibold)
+                    .foregroundStyle(Theme.tertiary)
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 6)
+    }
+
     // MARK: - 调试与日志
     #if POLARIS_FULL_RUNTIME
     private var diagnosticLogsSection: some View {
@@ -183,11 +220,11 @@ struct SettingsView: View {
                     avatarView(profile)
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(profile?.nickName.isEmpty == false ? profile!.nickName : "极核骑手")
+                        Text(model.isLocalOnlyMode ? "本地设备模式" : (profile?.nickName.isEmpty == false ? profile!.nickName : "极核骑手"))
                             .font(Theme.headline)
                             .foregroundStyle(Theme.label)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(profileSubtitle(profile))
+                        Text(model.isLocalOnlyMode ? "无需云端登录 · 本地外设与投屏可用" : profileSubtitle(profile))
                             .font(Theme.footnote)
                             .foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -195,7 +232,10 @@ struct SettingsView: View {
 
                     Spacer(minLength: 0)
 
-                    StatusPill(text: "已登录", color: AppleProColors.charge)
+                    StatusPill(
+                        text: model.isLocalOnlyMode ? "本地模式" : "已登录",
+                        color: model.isLocalOnlyMode ? AppleProColors.action : AppleProColors.charge
+                    )
                 }
 
                 HairLine()
@@ -269,35 +309,57 @@ struct SettingsView: View {
     }
 
     private var logoutButton: some View {
-        Button {
-            logoutConfirm = true
-        } label: {
-            Text("退出登录")
-                .scaledFont(17, weight: .semibold)
-                .foregroundStyle(AppleProColors.danger)
-                .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-                        .fill(Theme.surface)
-                )
-                .shadow(color: Theme.cardShadow, radius: 24, x: 0, y: 4)
-        }
-        .confirmationDialog(
-            "退出登录？",
-            isPresented: $logoutConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("退出并返回登录", role: .destructive) {
-                withAnimation(Motion.gated(Motion.spring)) {
-                    model.logout()
+        Group {
+            if model.isLocalOnlyMode && !model.isLoggedIn {
+                Button {
+                    withAnimation(Motion.gated(Motion.spring)) {
+                        model.exitLocalOnlyMode()
+                    }
+                } label: {
+                    Text("登录云端账号")
+                        .scaledFont(17, weight: .semibold)
+                        .foregroundStyle(Theme.brand)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(
+                            RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
+                                .fill(Theme.surface)
+                        )
+                        .shadow(color: Theme.cardShadow, radius: 24, x: 0, y: 4)
                 }
+                .buttonStyle(PressableStyle(scale: 0.99, brightness: 0))
+            } else {
+                Button {
+                    logoutConfirm = true
+                } label: {
+                    Text("退出登录")
+                        .scaledFont(17, weight: .semibold)
+                        .foregroundStyle(AppleProColors.danger)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(
+                            RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
+                                .fill(Theme.surface)
+                        )
+                        .shadow(color: Theme.cardShadow, radius: 24, x: 0, y: 4)
+                }
+                .confirmationDialog(
+                    "退出登录？",
+                    isPresented: $logoutConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button("退出并返回登录", role: .destructive) {
+                        withAnimation(Motion.gated(Motion.spring)) {
+                            model.logout()
+                        }
+                    }
+                    Button("取消", role: .cancel) {}
+                } message: {
+                    Text("会退出当前账号并返回登录页；车辆投屏与后台任务会停止。")
+                }
+                .buttonStyle(PressableStyle(scale: 0.99, brightness: 0))
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("会退出当前账号并返回登录页；车辆投屏与后台任务会停止。")
         }
-        .buttonStyle(PressableStyle(scale: 0.99, brightness: 0))
     }
 
     private var authorRewardSection: some View {
