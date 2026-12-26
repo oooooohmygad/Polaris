@@ -89,12 +89,13 @@ final class AppModel: ObservableObject {
         let loggedIn = client.isLoggedIn
         self.isLoggedIn = loggedIn
         let savedLocalOnly = UserDefaults.standard.bool(forKey: Self.localOnlyKey)
-        self.isLocalOnlyMode = !loggedIn && savedLocalOnly
+        let initialLocalOnly = !loggedIn && savedLocalOnly
+        self.isLocalOnlyMode = initialLocalOnly
         if let rawPlatform = UserDefaults.standard.string(forKey: Self.activePlatformKey),
            let parsed = VehiclePlatformKind(rawValue: rawPlatform) {
             self.activePlatform = loggedIn && parsed == .localOnly ? .zeeho : parsed
         } else {
-            self.activePlatform = self.isLocalOnlyMode ? .localOnly : .zeeho
+            self.activePlatform = initialLocalOnly ? .localOnly : .zeeho
         }
         let saved = UserDefaults.standard.string(forKey: Self.vinKey)
         self.selectedVin = (saved?.isEmpty == false) ? saved : nil
