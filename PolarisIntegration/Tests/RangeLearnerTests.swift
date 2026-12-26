@@ -12,6 +12,7 @@ struct RangeLearnerTests {
         testMicroSegmentSOCDoesNotPoisonPackWh()
         testV3MigrationPurgesCloudContaminationAndPreservesPureLocal()
         testNominalVoltageAndBatterySettingsChemistry()
+        testPowertrainFingerprintAutoRelearnAndArchiveRestore()
         print("POLARIS v3 range learner contracts passed")
     }
 
@@ -252,5 +253,86 @@ struct RangeLearnerTests {
         let pAuto = autoLearner.learningProgress()
         precondition(pAuto.packEnergySource == .batterySettings(voltageV: 72, capacityAh: 32, chemistry: "三元锂"))
         precondition(approx(pAuto.estimatedPackWh ?? 0, 2304.0, tol: 0.1))
+    }
+
+    private static func testPowertrainFingerprintAutoRelearnAndArchiveRestore() {
+        let suite = "polaris.test.fingerprint.\(UUID().uuidString)"
+        let ud = UserDefaults(suiteName: suite)!
+        defer { ud.removePersistentDomain(forName: suite) }
+
+        // 1) 初始学习 72V 60Ah (4320Wh) + 保护板 + Fardriver 控制器，学满 25 km
+        var learner = RangeLearner(vin: "VIN-FP", defaults: ud)
+        learner.observeEnergySegment(distanceKm: 25.0, energyWh: 900.0, avgSpeedKmh: 35.0, at: 1000)
+        // 旧档案无指纹时静默采纳，绝不丢弃已有学习里程
+        let adopted = learner.applyPowertrainFingerprint(
+            .init(voltagePlatformV: 72, batterySource: "保护板", packWh: 4320, controllerSignature: "Fardriver:ND72450"),
+            at: 1100
+        )
+        precondition(adopted == nil, "Legacy profile must silently adopt first fingerprint")
+        precondition(approx(learner.profile.learnedEnergyKm, 25.0, tol: 0.01))
+
+        // 2) 瞬时断链（全部 nil / unknown）绝不误触发切换
+        let nilCheck = learner.applyPowertrainFingerprint(
+            .init(voltagePlatformV: nil, batterySource: "unknown", packWh: nil, controllerSignature: nil),
+            at: 1200
+        )
+        precondition(nilCheck == nil)
+        precondition(approx(learner.profile.learnedEnergyKm, 25.0, tol: 0.01))
+
+        // 3) 容量微调 ≤10%（4320Wh → 4600Wh，+6.5%）不重置
+        let smallDrift = learner.applyPowertrainFingerprint(
+            .init(voltagePlatformV: 72, batterySource: "保护板", packWh: 4600, controllerSignature: "Fardriver:ND72450"),
+            at: 1300
+        )
+        precondition(smallDrift == nil, "Capacity drift <=10% must NOT reset")
+        precondition(approx(learner.profile.learnedEnergyKm, 25.0, tol: 0.01))
+
+        // 4) 更换电压平台（72V → 60V）+ 容量 >10%（4320Wh → 1920Wh）：归档旧档案并从 0% 开始新学习
+        let voltageSwitch = learner.applyPowertrainFingerprint(
+            .init(voltagePlatformV: 60, batterySource: "保护板", packWh: 1920, controllerSignature: "Fardriver:ND72450"),
+            at: 2000
+        )
+        precondition(voltageSwitch != nil && voltageSwitch?.restoredFromArchive == false)
+        precondition(learner.profile.learnedEnergyKm == 0, "New voltage platform must start from 0 km")
+        precondition(learner.learningProgress().archivedProfileCount == 1)
+        learner.observeEnergySegment(distanceKm: 22.0, energyWh: 660.0, avgSpeedKmh: 30.0, at: 2100)
+        precondition(approx(learner.profile.learnedEnergyKm, 22.0, tol: 0.01))
+
+        // 5) 切换电池来源（保护板 → 小哈换电）：独立建档
+        let sourceSwitch = learner.applyPowertrainFingerprint(
+            .init(voltagePlatformV: 60, batterySource: "小哈换电", packWh: 1920, controllerSignature: "Fardriver:ND72450"),
+            at: 3000
+        )
+        precondition(sourceSwitch != nil && sourceSwitch?.restoredFromArchive == false)
+        precondition(learner.profile.learnedEnergyKm == 0)
+        precondition(learner.learningProgress().archivedProfileCount == 2)
+
+        // 6) 更换控制器（Fardriver → Votol）：独立建档
+        let ctrlSwitch = learner.applyPowertrainFingerprint(
+            .init(voltagePlatformV: 60, batterySource: "小哈换电", packWh: 1920, controllerSignature: "Votol:EM150"),
+            at: 4000
+        )
+        precondition(ctrlSwitch != nil && ctrlSwitch?.restoredFromArchive == false)
+        precondition(learner.profile.learnedEnergyKm == 0)
+
+        // 7) 换回原来的 72V 60Ah + 保护板 + Fardriver 控制器：无损恢复历史 25 km 学习档案！
+        let restored = learner.applyPowertrainFingerprint(
+            .init(voltagePlatformV: 72, batterySource: "保护板", packWh: 4320, controllerSignature: "Fardriver:ND72450"),
+            at: 5000
+        )
+        precondition(restored != nil && restored?.restoredFromArchive == true, "Returning to original setup must restore archived profile")
+        precondition(approx(learner.profile.learnedEnergyKm, 25.0, tol: 0.01), "Restored profile must preserve 25 km")
+
+        // 8) 手动修改电池规格从 72V 60Ah 改为 84V 40Ah：自动归档并切到新档案
+        let manualSwitch = learner.setManualBatterySpec(voltageV: 84, capacityAh: 40, at: 6000)
+        precondition(manualSwitch != nil && manualSwitch?.restoredFromArchive == false)
+        precondition(learner.profile.learnedEnergyKm == 0)
+        precondition(learner.profile.manualPackVoltageV == 84 && learner.profile.manualPackCapacityAh == 40)
+
+        // 9) 24S 铁锂 76.8V 与 20S 三元 72.0V 归入同一 72V 平台档，避免误切
+        precondition(RangeLearner.voltagePlatformBucket(for: 76.8) == 72)
+        precondition(RangeLearner.voltagePlatformBucket(for: 72.0) == 72)
+        precondition(RangeLearner.voltagePlatformBucket(for: 86.4) == 84)
+        precondition(RangeLearner.voltagePlatformBucket(for: 64.0) == 60)
     }
 }

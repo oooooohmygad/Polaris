@@ -138,16 +138,32 @@ final class RangeLearningService: ObservableObject {
     }
 
     /// 同步蓝牙保护板 / 计量模块直接读取的权威物理满容量（Wh），断链后持久化记忆。
-    func syncAuthoritativeBMSPack(voltageV: Double?, capacityAh: Double?, wh: Double) {
+    /// 若检测到底层硬件配置变更（电压平台变化 / 容量变化 >10% / 电池来源变更），自动归档并切换学习档案。
+    func syncAuthoritativeBMSPack(
+        voltageV: Double?,
+        capacityAh: Double?,
+        wh: Double,
+        batterySource: String? = nil
+    ) {
         guard !vin.isEmpty, wh.isFinite, RangeLearner.plausiblePackWh.contains(wh) else { return }
-        if let existing = learner.profile.bmsPackWh, abs(existing - wh) < 5 {
+        if let existing = learner.profile.bmsPackWh, abs(existing - wh) < 5,
+           batterySource == nil || learner.profile.fingerprint?.batterySource == batterySource {
             if lastKnownPackWh == nil {
                 lastKnownPackWh = learner.profile.bestPackWh
                 refreshPublished(socPercent: lastObservedSOC)
             }
             return
         }
-        learner.updateBMSPackEnergyWh(voltageV: voltageV, capacityAh: capacityAh, wh: wh)
+        let switched = learner.updateBMSPackEnergyWh(
+            voltageV: voltageV,
+            capacityAh: capacityAh,
+            wh: wh,
+            batterySource: batterySource
+        )
+        if switched != nil {
+            resetVolatileRuntimeState()
+            restorePendingBuffersFromProfile()
+        }
         lastKnownPackWh = learner.profile.bestPackWh
         smoothedLiveRangeKm = nil
         refreshPublished(socPercent: lastObservedSOC)
@@ -156,7 +172,11 @@ final class RangeLearningService: ObservableObject {
     /// 车主手动校准电池规格（例如 72V · 60Ah），优先级最高并即时刷新续航预估。
     func setManualBatterySpec(voltageV: Double?, capacityAh: Double?) {
         guard !vin.isEmpty else { return }
-        learner.setManualBatterySpec(voltageV: voltageV, capacityAh: capacityAh)
+        let switched = learner.setManualBatterySpec(voltageV: voltageV, capacityAh: capacityAh)
+        if switched != nil {
+            resetVolatileRuntimeState()
+            restorePendingBuffersFromProfile()
+        }
         lastKnownPackWh = learner.profile.bestPackWh
         smoothedLiveRangeKm = nil
         refreshPublished(socPercent: lastObservedSOC)
@@ -183,7 +203,7 @@ final class RangeLearningService: ObservableObject {
         )
     }
 
-    /// 统一实时遥测帧入口：支持控制器/GPS 车速、BMS/计量模块实时功率与 SOC。
+    /// 统一实时遥测帧入口：支持控制器/GPS 车速、BMS/计量模块实时功率与 SOC、硬件配置指纹自动切档。
     func ingestLiveFrame(
         speedKmh: Double?,
         socPercent: Double?,
@@ -191,9 +211,39 @@ final class RangeLearningService: ObservableObject {
         dischargeWatts: Double?,
         distanceKm: Double?,
         isCharging: Bool,
+        batterySource: String? = nil,
+        controllerSignature: String? = nil,
         now: TimeInterval = Date().timeIntervalSince1970
     ) {
         guard !vin.isEmpty else { return }
+
+        if batterySource != nil || controllerSignature != nil {
+            let platformV: Int? = {
+                if let manualV = learner.profile.manualPackVoltageV {
+                    return RangeLearner.voltagePlatformBucket(for: manualV)
+                }
+                if let bmsV = learner.profile.bmsPackVoltageV {
+                    return RangeLearner.voltagePlatformBucket(for: bmsV)
+                }
+                if let v = voltageV,
+                   let nominal = RangeLearner.nominalPackVoltage(cellCount: nil, chemistryHint: nil, measuredV: v) {
+                    return RangeLearner.voltagePlatformBucket(for: nominal)
+                }
+                return nil
+            }()
+            let fp = RangeLearner.PowertrainFingerprint(
+                voltagePlatformV: platformV,
+                batterySource: batterySource ?? "unknown",
+                packWh: learner.profile.authoritativePackWh,
+                controllerSignature: controllerSignature
+            )
+            if learner.applyPowertrainFingerprint(fp, at: now) != nil {
+                resetVolatileRuntimeState()
+                restorePendingBuffersFromProfile()
+                lastKnownPackWh = learner.profile.bestPackWh
+                refreshPublished(socPercent: socPercent)
+            }
+        }
 
         if let socPercent, socPercent.isFinite, socPercent > 0 {
             lastObservedSOC = socPercent

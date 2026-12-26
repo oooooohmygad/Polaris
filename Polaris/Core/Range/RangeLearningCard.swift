@@ -25,6 +25,9 @@ struct RangeLearningStatusCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             headerRow
+            if let switchSummary = progress.lastSwitchSummary, !switchSummary.isEmpty {
+                switchNoticeBanner(switchSummary)
+            }
             progressBlock
             statsRow
             batterySpecRow
@@ -83,6 +86,24 @@ struct RangeLearningStatusCard: View {
                     in: Capsule()
                 )
         }
+    }
+
+    // MARK: - 配置变更自动切档提示
+
+    private func switchNoticeBanner(_ text: String) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .scaledFont(11.5, weight: .bold)
+                .foregroundStyle(AppleProColors.action)
+            Text(text)
+                .scaledFont(11, weight: .medium)
+                .foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(AppleProColors.action.opacity(0.10), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
     // MARK: - 进度条与百分比（真实 0% → 100%）
@@ -619,6 +640,18 @@ struct RangeLearningStatusCard: View {
                     detailRow(
                         title: "满电总能量（0%～100%）",
                         value: String(format: "%.0f Wh", packWh)
+                    )
+                }
+                if let fp = progress.fingerprint, fp.hasAnyIdentity {
+                    detailRow(
+                        title: "当前配置指纹",
+                        value: fp.displayLabel
+                    )
+                }
+                if progress.archivedProfileCount > 0 {
+                    detailRow(
+                        title: "已归档历史配置",
+                        value: "\(progress.archivedProfileCount) 组（切回自动恢复）"
                     )
                 }
                 Text("学满 20 km（100%）后正式启用实测续航；长期窗口记住你的日常风格，近期窗口自动适应临时载重与路况变化，无需手动切换。")
