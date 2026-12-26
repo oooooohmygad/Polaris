@@ -325,15 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.3.5",
-      "build": 36,
-      "tag": "v1.3.5",
-      "name": "Polaris v1.3.5",
-      "ipa": "Polaris-1.3.5.ipa",
+      "version": "1.3.6",
+      "build": 37,
+      "tag": "v1.3.6",
+      "name": "Polaris v1.3.6",
+      "ipa": "Polaris-1.3.6.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 36\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 37\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "PR A：设备栏常驻「换电模块」入口（小哈换电 + 铁塔/智租/宇谷/e换电协议扩展槽位）、修复小哈无 UUID 广播被过滤与未回传宿主/主题、修复 BMS 扫描时蓝牙耳机高频卡顿（占空比扫描 + 关闭 AllowDuplicates）、补齐外控车速 TRIP 积分兜底与陆行/速牛电量同步"
+        "续航自学习新增硬件配置指纹（电压平台 / 电池来源 / 容量 >10% / 控制器标识），换电/改压/换控自动归档旧档案并重新学习，切回原配置无损恢复"
       ]
     }
   },

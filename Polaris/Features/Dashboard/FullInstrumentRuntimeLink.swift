@@ -175,10 +175,18 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
                 RangeLearningService.shared.syncAuthoritativeBMSPack(
                     voltageV: packSpec.voltageV,
                     capacityAh: packSpec.capacityAh,
-                    wh: packSpec.wh
+                    wh: packSpec.wh,
+                    batterySource: battery?.source.rawValue
                 )
             }
             let controller = session?.controllerReadings(now: now)
+            let controllerSignature: String? = {
+                guard let session, session.controllerConnected else { return nil }
+                let parts = [session.controllerProtocol, session.controllerName]
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                return parts.isEmpty ? nil : parts.joined(separator: ":")
+            }()
             let packPower = DashboardTelemetryAdapter.rangeLearningDischargeWatts(for: battery, now: now)
             // 保留 0W（松油门滑行）与负功率（动能回收），仅过滤明显越界异常值
             let controllerPower = controller?.power.flatMap { ($0.isFinite && abs($0) < 25_000) ? $0 : nil }
@@ -202,6 +210,8 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
                     dischargeWatts: dischargeWatts,
                     distanceKm: nil,
                     isCharging: isCharging,
+                    batterySource: battery?.source.rawValue,
+                    controllerSignature: controllerSignature,
                     now: now.timeIntervalSince1970
                 )
             }

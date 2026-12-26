@@ -77,6 +77,11 @@ struct RangeLearner {
         var bmsPackCapacityAh: Double? = nil
         /// 最近一次观测到的有效整包电压（V），用于「电量源设置」选为自动电压平台时辅助解析标称电压
         var lastObservedVoltageV: Double? = nil
+        /// 当前档案对应的硬件配置指纹（电压平台 / 电池来源 / 容量档 / 控制器标识）
+        var fingerprint: PowertrainFingerprint? = nil
+        /// 最近一次因硬件配置变化而自动切换/重学档案的说明
+        var lastSwitchSummary: String? = nil
+        var lastSwitchAt: TimeInterval? = nil
 
         /// 保留旧字段用于 v2 → v3 迁移检测，v3 起不再写入云端行程
         var observedRideIDs: [String] = []
@@ -132,6 +137,7 @@ struct RangeLearner {
             case pendingSOCKm, pendingSOCMovingSec, pendingSOCStart, pendingSOCAnchored
             case packWhSchemaVersion, manualPackVoltageV, manualPackCapacityAh
             case bmsPackWh, bmsPackVoltageV, bmsPackCapacityAh, lastObservedVoltageV
+            case fingerprint, lastSwitchSummary, lastSwitchAt
             case observedRideIDs, liveSampleCount, updatedAt
         }
 
@@ -168,6 +174,9 @@ struct RangeLearner {
             bmsPackVoltageV = try c.decodeIfPresent(Double.self, forKey: .bmsPackVoltageV)
             bmsPackCapacityAh = try c.decodeIfPresent(Double.self, forKey: .bmsPackCapacityAh)
             lastObservedVoltageV = try c.decodeIfPresent(Double.self, forKey: .lastObservedVoltageV)
+            fingerprint = try c.decodeIfPresent(PowertrainFingerprint.self, forKey: .fingerprint)
+            lastSwitchSummary = try c.decodeIfPresent(String.self, forKey: .lastSwitchSummary)
+            lastSwitchAt = try c.decodeIfPresent(TimeInterval.self, forKey: .lastSwitchAt)
 
             observedRideIDs = try c.decodeIfPresent([String].self, forKey: .observedRideIDs) ?? []
             liveSampleCount = try c.decodeIfPresent(Int.self, forKey: .liveSampleCount) ?? 0
@@ -329,6 +338,104 @@ struct RangeLearner {
         }
     }
 
+    /// 硬件配置指纹：当电压平台、电池来源、容量（>10%）或控制器标识发生变化时，
+    /// 自动归档旧档案并切换/创建新档案重新学习；切回原配置时无损恢复原学习成果。
+    struct PowertrainFingerprint: Codable, Equatable, Sendable {
+        var voltagePlatformV: Int?
+        var batterySource: String
+        var packWh: Double?
+        var controllerSignature: String?
+
+        init(
+            voltagePlatformV: Int? = nil,
+            batterySource: String = "unknown",
+            packWh: Double? = nil,
+            controllerSignature: String? = nil
+        ) {
+            self.voltagePlatformV = voltagePlatformV
+            let trimmedSource = batterySource.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.batterySource = trimmedSource.isEmpty ? "unknown" : trimmedSource
+            self.packWh = (packWh.map { $0.isFinite && RangeLearner.plausiblePackWh.contains($0) } == true) ? packWh : nil
+            let trimmedCtrl = controllerSignature?.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.controllerSignature = (trimmedCtrl?.isEmpty == false) ? trimmedCtrl : nil
+        }
+
+        var hasSpecificBatterySource: Bool {
+            !batterySource.isEmpty && batterySource != "unknown"
+        }
+
+        var hasAnyIdentity: Bool {
+            voltagePlatformV != nil || hasSpecificBatterySource || packWh != nil || controllerSignature != nil
+        }
+
+        var displayLabel: String {
+            var parts: [String] = []
+            if let v = voltagePlatformV { parts.append("\(v)V") }
+            if let wh = packWh { parts.append("\(Int(wh.rounded()))Wh") }
+            if hasSpecificBatterySource { parts.append(batterySource) }
+            if let ctrl = controllerSignature { parts.append(ctrl) }
+            return parts.isEmpty ? "未识别配置" : parts.joined(separator: " · ")
+        }
+
+        func archiveSlotID() -> String {
+            let vPart = voltagePlatformV.map { "\($0)v" } ?? "vx"
+            let sPart = Self.sanitize(hasSpecificBatterySource ? batterySource : "unknown")
+            let whPart = packWh.map { "\((Int(($0 / 50.0).rounded()) * 50))wh" } ?? "whx"
+            let cPart = controllerSignature.map(Self.sanitize) ?? "ctrlx"
+            return "\(vPart)_\(sPart)_\(whPart)_\(cPart)"
+        }
+
+        private static func sanitize(_ raw: String) -> String {
+            let scalars = raw.lowercased().unicodeScalars.map { s -> Character in
+                if (s.value >= 97 && s.value <= 122) || (s.value >= 48 && s.value <= 57) {
+                    return Character(s)
+                }
+                return "-"
+            }
+            let collapsed = String(scalars).split(separator: "-").joined(separator: "-")
+            return collapsed.isEmpty ? "na" : String(collapsed.prefix(32))
+        }
+    }
+
+    /// 指纹切换原因（供 UI 提示与测试断言）
+    enum FingerprintChangeReason: Equatable, Sendable {
+        case voltagePlatform(from: Int, to: Int)
+        case batterySource(from: String, to: String)
+        case packCapacity(fromWh: Int, toWh: Int)
+        case controllerSignature(from: String, to: String)
+
+        var displayText: String {
+            switch self {
+            case .voltagePlatform(let from, let to):
+                return "电压平台变更（\(from)V → \(to)V）"
+            case .batterySource(let from, let to):
+                return "电池来源变更（\(from) → \(to)）"
+            case .packCapacity(let fromWh, let toWh):
+                return "电池容量变更（\(fromWh)Wh → \(toWh)Wh）"
+            case .controllerSignature(let from, let to):
+                return "控制器变更（\(from) → \(to)）"
+            }
+        }
+    }
+
+    /// 硬件配置切换结果
+    struct FingerprintSwitchResult: Equatable, Sendable {
+        let reasons: [FingerprintChangeReason]
+        let restoredFromArchive: Bool
+        let summary: String
+    }
+
+    /// 将标称电压或压差估算值规整到标准电压平台档位（避免 24S 铁锂 76.8V 与 20S 三元 72V 误判）
+    static func voltagePlatformBucket(for voltageV: Double?) -> Int? {
+        guard let v = voltageV, v.isFinite, v >= 24, v <= 150 else { return nil }
+        if v < 54 { return 48 }
+        if v < 66 { return 60 }
+        if v < 79 { return 72 }
+        if v < 91 { return 84 }
+        if v < 108 { return 96 }
+        return Int(v.rounded())
+    }
+
     /// 电池包总能量来源（供 UI 直观展示）
     enum PackEnergySource: Equatable {
         case manual(voltageV: Double, capacityAh: Double)
@@ -366,6 +473,9 @@ struct RangeLearner {
         let totalRangeKm: Double?
         let buckets: [BucketStatus]
         let updatedAt: TimeInterval
+        let fingerprint: PowertrainFingerprint?
+        let lastSwitchSummary: String?
+        let archivedProfileCount: Int
     }
 
     /// 物理电耗合理区间（Wh/km）：覆盖轻载慢骑到激烈满把大功率电摩
@@ -374,7 +484,11 @@ struct RangeLearner {
     private static let plausibleKmPerPercent = 0.15...8.0
     /// 电池包可用能量合理区间（Wh）：覆盖 48V12Ah (~576Wh) 到 96V500Ah 改装大锂电
     static let plausiblePackWh = 300.0...50000.0
+    /// 电池容量变更触发重新自学习的阈值（>10%）
+    static let packCapacityChangeThreshold = 0.10
     private static let keyPrefix = "polaris.range.profile."
+    private static let archivePrefix = "polaris.range.archive."
+    private static let archiveIndexKeyPrefix = "polaris.range.archiveIndex."
 
     private(set) var profile: Profile
     private let vin: String
@@ -408,30 +522,56 @@ struct RangeLearner {
     }
 
     /// 写入已连接蓝牙保护板 / 计量模块的权威物理容量（Wh）：立即生效并持久化。
+    /// 若与已建档的硬件配置冲突（电压平台变化或容量变更 >10%），自动归档旧档案并切换新档案。
+    @discardableResult
     mutating func updateBMSPackEnergyWh(
         voltageV: Double?,
         capacityAh: Double?,
         wh: Double,
+        batterySource: String? = nil,
         at now: TimeInterval = Date().timeIntervalSince1970
-    ) {
-        guard wh.isFinite, Self.plausiblePackWh.contains(wh) else { return }
+    ) -> FingerprintSwitchResult? {
+        guard wh.isFinite, Self.plausiblePackWh.contains(wh) else { return nil }
+        let switchResult = applyPowertrainFingerprint(
+            PowertrainFingerprint(
+                voltagePlatformV: Self.voltagePlatformBucket(for: voltageV),
+                batterySource: batterySource ?? "unknown",
+                packWh: wh,
+                controllerSignature: nil
+            ),
+            at: now
+        )
         profile.bmsPackWh = wh
         if let voltageV, voltageV >= 24, voltageV <= 150 { profile.bmsPackVoltageV = voltageV }
         if let capacityAh, capacityAh >= 5, capacityAh <= 500 { profile.bmsPackCapacityAh = capacityAh }
         profile.packWhSchemaVersion = 3
         profile.updatedAt = now
         save()
+        return switchResult
     }
 
     /// 车主手动设置（或清空）电池规格（例如 72V · 60Ah），优先级最高，即时生效。
+    /// 若更换到不同电压平台或容量变更 >10%，自动归档旧档案并切换/创建新档案。
+    @discardableResult
     mutating func setManualBatterySpec(
         voltageV: Double?,
         capacityAh: Double?,
         at now: TimeInterval = Date().timeIntervalSince1970
-    ) {
+    ) -> FingerprintSwitchResult? {
+        var switchResult: FingerprintSwitchResult? = nil
         if let v = voltageV, let ah = capacityAh,
            v >= 24, v <= 150, ah >= 5, ah <= 500,
            Self.plausiblePackWh.contains(v * ah) {
+            let wh = v * ah
+            switchResult = applyPowertrainFingerprint(
+                PowertrainFingerprint(
+                    voltagePlatformV: Self.voltagePlatformBucket(for: v),
+                    batterySource: "unknown",
+                    packWh: wh,
+                    controllerSignature: nil
+                ),
+                at: now
+            )
             profile.manualPackVoltageV = v
             profile.manualPackCapacityAh = ah
         } else {
@@ -441,6 +581,165 @@ struct RangeLearner {
         profile.packWhSchemaVersion = 3
         profile.updatedAt = now
         save()
+        return switchResult
+    }
+
+    // MARK: - 硬件配置指纹比对与自动归档切换
+
+    /// 将当前观测到的硬件配置指纹与激活档案比对：
+    /// - 未知/暂缺字段绝不触发误重置；
+    /// - 旧档案无指纹时静默采纳，保留已有学习数据；
+    /// - 发生不兼容变更时归档旧档案；若历史归档中存在匹配配置则无损恢复，否则新建干净档案从 0% 学习。
+    @discardableResult
+    mutating func applyPowertrainFingerprint(
+        _ incoming: PowertrainFingerprint,
+        at now: TimeInterval = Date().timeIntervalSince1970
+    ) -> FingerprintSwitchResult? {
+        guard incoming.hasAnyIdentity else { return nil }
+        guard let current = profile.fingerprint else {
+            profile.fingerprint = incoming
+            save()
+            return nil
+        }
+
+        let reasons = Self.detectIncompatibleChanges(from: current, to: incoming)
+        if reasons.isEmpty {
+            let merged = Self.mergeFingerprint(current, with: incoming)
+            if merged != current {
+                profile.fingerprint = merged
+                save()
+            }
+            return nil
+        }
+
+        // 构建切换后的目标指纹（保留未变化且本次未上报的已知维度）
+        var target = incoming
+        if target.voltagePlatformV == nil { target.voltagePlatformV = current.voltagePlatformV }
+        if !target.hasSpecificBatterySource && current.hasSpecificBatterySource {
+            target.batterySource = current.batterySource
+        }
+        if target.packWh == nil { target.packWh = current.packWh }
+        if target.controllerSignature == nil { target.controllerSignature = current.controllerSignature }
+
+        // 先将旧档案完整归档（仅在它确实有学习数据或规格时保留，避免空档案污染索引）
+        let reasonText = reasons.map(\.displayText).joined(separator: "、")
+        if hasArchivableState(profile) {
+            archiveCurrentProfile(current)
+        }
+
+        // 查找历史归档里是否存在兼容的目标配置
+        if let restored = restoreCompatibleArchivedProfile(for: target) {
+            profile = restored
+            profile.fingerprint = Self.mergeFingerprint(restored.fingerprint ?? target, with: target)
+            let summary = "检测到\(reasonText)，已恢复该配置历史学习档案"
+            profile.lastSwitchSummary = summary
+            profile.lastSwitchAt = now
+            profile.updatedAt = now
+            save()
+            return FingerprintSwitchResult(reasons: reasons, restoredFromArchive: true, summary: summary)
+        }
+
+        // 未找到匹配历史配置：新建干净档案并从 0% 重新学习（旧档案已安全归档）
+        var fresh = Profile()
+        fresh.fingerprint = target
+        let summary = "检测到\(reasonText)，已归档旧配置并开始重新学习"
+        fresh.lastSwitchSummary = summary
+        fresh.lastSwitchAt = now
+        fresh.updatedAt = now
+        profile = fresh
+        save()
+        return FingerprintSwitchResult(reasons: reasons, restoredFromArchive: false, summary: summary)
+    }
+
+    private static func detectIncompatibleChanges(
+        from old: PowertrainFingerprint,
+        to new: PowertrainFingerprint
+    ) -> [FingerprintChangeReason] {
+        var reasons: [FingerprintChangeReason] = []
+        if let ov = old.voltagePlatformV, let nv = new.voltagePlatformV, ov != nv {
+            reasons.append(.voltagePlatform(from: ov, to: nv))
+        }
+        if old.hasSpecificBatterySource, new.hasSpecificBatterySource, old.batterySource != new.batterySource {
+            reasons.append(.batterySource(from: old.batterySource, to: new.batterySource))
+        }
+        if let oWh = old.packWh, let nWh = new.packWh {
+            let ratio = abs(nWh - oWh) / max(oWh, 1.0)
+            if ratio > packCapacityChangeThreshold {
+                reasons.append(.packCapacity(fromWh: Int(oWh.rounded()), toWh: Int(nWh.rounded())))
+            }
+        }
+        if let oc = old.controllerSignature, let nc = new.controllerSignature, oc != nc {
+            reasons.append(.controllerSignature(from: oc, to: nc))
+        }
+        return reasons
+    }
+
+    private static func mergeFingerprint(
+        _ base: PowertrainFingerprint,
+        with incoming: PowertrainFingerprint
+    ) -> PowertrainFingerprint {
+        PowertrainFingerprint(
+            voltagePlatformV: incoming.voltagePlatformV ?? base.voltagePlatformV,
+            batterySource: incoming.hasSpecificBatterySource ? incoming.batterySource : base.batterySource,
+            packWh: incoming.packWh ?? base.packWh,
+            controllerSignature: incoming.controllerSignature ?? base.controllerSignature
+        )
+    }
+
+    private func hasArchivableState(_ p: Profile) -> Bool {
+        p.learnedEnergyKm > 0 || p.learnedKm > 0 || p.liveSampleCount > 0
+            || p.pendingEnergyKm > 0 || p.pendingSOCKm > 0
+            || p.manualPackWh != nil || p.bmsPackWh != nil
+    }
+
+    private func archiveSlotKey(slotID: String) -> String {
+        Self.archivePrefix + vin + "." + slotID
+    }
+
+    private func archiveIndexKey() -> String {
+        Self.archiveIndexKeyPrefix + vin
+    }
+
+    private func loadArchiveIndex() -> [String] {
+        guard !vin.isEmpty else { return [] }
+        return defaults?.stringArray(forKey: archiveIndexKey()) ?? []
+    }
+
+    private func archiveCurrentProfile(_ fp: PowertrainFingerprint) {
+        guard !vin.isEmpty, let defaults,
+              let data = try? JSONEncoder().encode(profile) else { return }
+        let slotID = fp.archiveSlotID()
+        defaults.set(data, forKey: archiveSlotKey(slotID: slotID))
+        var index = loadArchiveIndex()
+        if !index.contains(slotID) {
+            index.append(slotID)
+            defaults.set(index, forKey: archiveIndexKey())
+        }
+    }
+
+    private func restoreCompatibleArchivedProfile(for target: PowertrainFingerprint) -> Profile? {
+        guard !vin.isEmpty, let defaults else { return nil }
+        let index = loadArchiveIndex()
+        var bestMatch: (slotID: String, profile: Profile)? = nil
+        for slotID in index {
+            guard let data = defaults.data(forKey: archiveSlotKey(slotID: slotID)),
+                  let candidate = try? JSONDecoder().decode(Profile.self, from: data),
+                  let candidateFP = candidate.fingerprint else { continue }
+            guard Self.detectIncompatibleChanges(from: candidateFP, to: target).isEmpty else { continue }
+            if let existing = bestMatch {
+                if candidate.updatedAt > existing.profile.updatedAt {
+                    bestMatch = (slotID, candidate)
+                }
+            } else {
+                bestMatch = (slotID, candidate)
+            }
+        }
+        guard let found = bestMatch else { return nil }
+        // 从归档移至当前激活槽，避免同一槽重复堆积
+        defaults.removeObject(forKey: archiveSlotKey(slotID: found.slotID))
+        let remaining = index.filter { $0 != found.slotID }
+        defaults.set(remaining, forKey: archiveIndexKey())
+        return found.profile
     }
 
     /// 统一推导电池包标称电压（V）：
@@ -678,6 +977,8 @@ struct RangeLearner {
     /// 清空当前车辆的骑行能耗学习样本，完整保留已配置的电池规格与保护板容量。
     mutating func reset() {
         profile.clearLearnedSamplesPreservingBatterySpec()
+        profile.lastSwitchSummary = nil
+        profile.lastSwitchAt = nil
         profile.updatedAt = Date().timeIntervalSince1970
         save()
     }
@@ -793,7 +1094,10 @@ struct RangeLearner {
             effectiveKmPerPercent: blendedKmPerPct,
             totalRangeKm: ready ? remainingRangeKm(socPercent: 100, speedKmh: nil, packNominalWh: usablePackWh) : nil,
             buckets: buckets,
-            updatedAt: profile.updatedAt
+            updatedAt: profile.updatedAt,
+            fingerprint: profile.fingerprint,
+            lastSwitchSummary: profile.lastSwitchSummary,
+            archivedProfileCount: loadArchiveIndex().count
         )
     }
 

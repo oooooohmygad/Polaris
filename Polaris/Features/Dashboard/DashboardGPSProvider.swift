@@ -110,7 +110,8 @@ final class DashboardGPSProvider: NSObject, ObservableObject, CLLocationManagerD
                 RangeLearningService.shared.syncAuthoritativeBMSPack(
                     voltageV: packSpec.voltageV,
                     capacityAh: packSpec.capacityAh,
-                    wh: packSpec.wh
+                    wh: packSpec.wh,
+                    batterySource: battery?.source.rawValue
                 )
             }
             let packPower = DashboardTelemetryAdapter.rangeLearningDischargeWatts(for: battery, now: now)
@@ -125,6 +126,7 @@ final class DashboardGPSProvider: NSObject, ObservableObject, CLLocationManagerD
                 dischargeWatts: dischargeWatts,
                 distanceKm: nil,
                 isCharging: isCharging,
+                batterySource: battery?.source.rawValue,
                 now: now.timeIntervalSince1970
             )
         }
