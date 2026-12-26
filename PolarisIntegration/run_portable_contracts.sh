@@ -79,3 +79,7 @@ swiftc -swift-version 5 Polaris/Features/Device/BLE/YanyangProtocol.swift Polari
 # CarWithin lockscreen keyframe recovery, VideoToolbox cooldown and instrument touch clamping contracts.
 swiftc -swift-version 5 Polaris/Customizations/Projection/KeyframeRecovery.swift Polaris/Customizations/Projection/InstrumentTouch.swift PolarisIntegration/Tests/CarWithinRecoveryTests.swift -o "$WORK/carwithin-recovery"
 "$WORK/carwithin-recovery"
+
+# Vehicle cloud platform abstraction (Zeeho / NIU placeholder / local-only mode) contracts.
+swiftc -swift-version 5 Polaris/Core/Platform/VehiclePlatformProvider.swift PolarisIntegration/Tests/VehiclePlatformTests.swift -o "$WORK/vehicle-platform"
+"$WORK/vehicle-platform"

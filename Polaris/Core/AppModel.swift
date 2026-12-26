@@ -7,6 +7,10 @@ import WidgetKit
 @MainActor
 final class AppModel: ObservableObject {
     @Published private(set) var isLoggedIn: Bool
+    /// 本地设备模式：未登录云端账号（或后续迁移至小牛平台期间）仍可完整使用蓝牙外设、仪表、投屏与续航自学习
+    @Published private(set) var isLocalOnlyMode: Bool
+    /// 当前选择的平台（极核 / 小牛预留 / 本地设备模式）
+    @Published private(set) var activePlatform: VehiclePlatformKind
     @Published private(set) var vehicles: [Vehicle] = []
     @Published private(set) var batteries: [BatteryInfo] = []
     /// batteries 属于哪台车。充电态是**按车**的，切车瞬间/加载空窗期不能把上一台车的
@@ -64,6 +68,13 @@ final class AppModel: ObservableObject {
     private var chargeHold: (vin: String, until: Date)?
 
     private static let vinKey = "jihe.selected.vin"
+    private static let localOnlyKey = "polaris.platform.localOnly"
+    private static let activePlatformKey = "polaris.platform.active"
+
+    /// 是否允许进入主界面（已登录云端，或主动进入本地设备模式）
+    var canEnterMainApp: Bool {
+        isLoggedIn || isLocalOnlyMode
+    }
 
     private let client: ZeehoClient
 
@@ -75,7 +86,17 @@ final class AppModel: ObservableObject {
 
     init(client: ZeehoClient = .shared) {
         self.client = client
-        self.isLoggedIn = client.isLoggedIn
+        let loggedIn = client.isLoggedIn
+        self.isLoggedIn = loggedIn
+        let savedLocalOnly = UserDefaults.standard.bool(forKey: Self.localOnlyKey)
+        let initialLocalOnly = !loggedIn && savedLocalOnly
+        self.isLocalOnlyMode = initialLocalOnly
+        if let rawPlatform = UserDefaults.standard.string(forKey: Self.activePlatformKey),
+           let parsed = VehiclePlatformKind(rawValue: rawPlatform) {
+            self.activePlatform = loggedIn && parsed == .localOnly ? .zeeho : parsed
+        } else {
+            self.activePlatform = initialLocalOnly ? .localOnly : .zeeho
+        }
         let saved = UserDefaults.standard.string(forKey: Self.vinKey)
         self.selectedVin = (saved?.isEmpty == false) ? saved : nil
         WidgetSnapshot.persistSelectedVin(self.selectedVin)
@@ -295,7 +316,36 @@ final class AppModel: ObservableObject {
             client.userId = id
         }
         isLoggedIn = true
+        isLocalOnlyMode = false
+        activePlatform = .zeeho
+        UserDefaults.standard.set(false, forKey: Self.localOnlyKey)
+        UserDefaults.standard.set(VehiclePlatformKind.zeeho.rawValue, forKey: Self.activePlatformKey)
         await loadVehicles()
+    }
+
+    /// 进入纯本地设备模式（无需登录极核云端账号，蓝牙外设 / 仪表 / 投屏 / 续航自学习全部可用）。
+    func enterLocalOnlyMode() {
+        isLocalOnlyMode = true
+        activePlatform = .localOnly
+        hasCompletedInitialVehicleLoad = true
+        UserDefaults.standard.set(true, forKey: Self.localOnlyKey)
+        UserDefaults.standard.set(VehiclePlatformKind.localOnly.rawValue, forKey: Self.activePlatformKey)
+    }
+
+    /// 退出本地设备模式，返回登录页以接入云端账号。
+    func exitLocalOnlyMode() {
+        isLocalOnlyMode = false
+        UserDefaults.standard.set(false, forKey: Self.localOnlyKey)
+        if activePlatform == .localOnly {
+            activePlatform = .zeeho
+            UserDefaults.standard.set(VehiclePlatformKind.zeeho.rawValue, forKey: Self.activePlatformKey)
+        }
+    }
+
+    /// 切换记录的目标平台（小牛 NIU 现阶段为预留占位，不发起伪造网络请求）。
+    func selectPlatform(_ kind: VehiclePlatformKind) {
+        activePlatform = kind
+        UserDefaults.standard.set(kind.rawValue, forKey: Self.activePlatformKey)
     }
 
     func logout() {
@@ -311,6 +361,8 @@ final class AppModel: ObservableObject {
         batteryError = nil
         hasCompletedInitialVehicleLoad = false
         VehiclePowerMonitor.shared.clear()
+        isLocalOnlyMode = false
+        UserDefaults.standard.set(false, forKey: Self.localOnlyKey)
         isLoggedIn = false
     }
 
@@ -346,6 +398,10 @@ final class AppModel: ObservableObject {
             errorMessage = nil
             hasCompletedInitialVehicleLoad = true
             isLoggedIn = true
+            isLocalOnlyMode = false
+            activePlatform = .zeeho
+            UserDefaults.standard.set(false, forKey: Self.localOnlyKey)
+            UserDefaults.standard.set(VehiclePlatformKind.zeeho.rawValue, forKey: Self.activePlatformKey)
             prefetchModelsInBackground()
             Self.prefetchHeroModels(vehicles, preferring: selectedVin)
             Self.warmCachedHeroModels(preferring: selectedVin)

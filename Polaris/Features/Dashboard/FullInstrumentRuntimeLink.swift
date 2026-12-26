@@ -241,10 +241,10 @@ struct FullInstrumentRuntimeLink: View {
         Group {
             if let session = runtime.session {
                 PolarisInstrumentRoot(session: session,
-                    hostSessionActive: { [weak model] in model?.isLoggedIn == true },
+                    hostSessionActive: { [weak model] in model?.canEnterMainApp == true },
                     hostVisible: hostVisible, onCarPlay: onCarPlay)
             } else {
-                ProgressView().task { if model.isLoggedIn { runtime.ensureSession() } }
+                ProgressView().task { if model.canEnterMainApp { runtime.ensureSession() } }
             }
         }
     }

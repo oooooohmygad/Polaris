@@ -325,15 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.3.6",
-      "build": 37,
-      "tag": "v1.3.6",
-      "name": "Polaris v1.3.6",
-      "ipa": "Polaris-1.3.6.ipa",
+      "version": "1.3.7",
+      "build": 38,
+      "tag": "v1.3.7",
+      "name": "Polaris v1.3.7",
+      "ipa": "Polaris-1.3.7.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 37\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 38\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "续航自学习新增硬件配置指纹（电压平台 / 电池来源 / 容量 >10% / 控制器标识），换电/改压/换控自动归档旧档案并重新学习，切回原配置无损恢复"
+        "新增跨平台车辆抽象层（VehiclePlatformProvider / Zeeho 适配器 / NIU 预留占位）与「暂不登录，仅使用本地设备」模式，支持无云端登录完整使用蓝牙、仪表、投屏与续航自学习"
       ]
     }
   },

@@ -18,7 +18,7 @@ struct RootView: View {
         ZStack {
             Theme.groupedBackground.ignoresSafeArea()
 
-            if model.isLoggedIn {
+            if model.canEnterMainApp {
                 MainTabView()
                     .transition(Motion.gatedTransition(.opacity))
             } else {
@@ -43,7 +43,7 @@ struct RootView: View {
         }
         .preferredColorScheme(appearance.mode == .system ? nil : appearance.resolvedScheme)
         .tint(Theme.brand)
-        .animation(Motion.gated(Motion.spring), value: model.isLoggedIn)
+        .animation(Motion.gated(Motion.spring), value: model.canEnterMainApp)
         .animation(nil, value: appearance.resolvedScheme)
         .task {
             await model.bootstrap()
@@ -56,16 +56,16 @@ struct RootView: View {
         .onAppear {
             let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
             let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-            PolarisDiagnosticLog.log("APP", "Polaris 启动完成：v\(ver) (build \(build))，登录态=\(model.isLoggedIn)")
+            PolarisDiagnosticLog.log("APP", "Polaris 启动完成：v\(ver) (build \(build))，登录态=\(model.isLoggedIn)，本地模式=\(model.isLocalOnlyMode)")
             appearance.applyToWindows(setStyle: true)
-            KeyboardAvoidance.setKeyboardRegion(!model.isLoggedIn)
+            KeyboardAvoidance.setKeyboardRegion(!model.canEnterMainApp)
             armProjectionAutoResumeIfNeeded()
         }
-        .onChange(of: model.isLoggedIn) { _, loggedIn in
-            KeyboardAvoidance.setKeyboardRegion(!loggedIn)
-            if loggedIn { armProjectionAutoResumeIfNeeded() }
+        .onChange(of: model.canEnterMainApp) { _, entered in
+            KeyboardAvoidance.setKeyboardRegion(!entered)
+            if entered { armProjectionAutoResumeIfNeeded() }
             #if POLARIS_FULL_RUNTIME
-            if !loggedIn {
+            if !entered {
                 AppDelegate.setInstrumentRotationAllowed(false)
                 NotificationCenter.default.post(name: Notification.Name("Polaris.host.didLogout"), object: nil)
             }
@@ -87,9 +87,10 @@ struct RootView: View {
             let key = CarKeyStore.shared
             if !key.hasRememberedVehicle { key.reconnectRememberedVehicle() }
         }
-        .task(id: model.isLoggedIn) {
-            guard model.isLoggedIn else { return }
+        .task(id: model.canEnterMainApp) {
+            guard model.canEnterMainApp else { return }
             LocationPermissionRequester.shared.request()
+            guard model.isLoggedIn else { return }
             await messages.requestPermission()
             await messages.refresh()
             // 登录后延迟 5 秒做一次在线更新检查（节奏受 24h 策略约束）
@@ -112,13 +113,15 @@ struct RootView: View {
             if phase == .active {
                 PolarisDiagnosticLog.log("APP", "应用回到前台（active）")
                 appearance.applyToWindows(setStyle: false)
-                guard model.isLoggedIn else { return }
+                guard model.canEnterMainApp else { return }
                 // 回前台时若车辆列表还没拉到（网络权限/断网期间启动失败）就补拉，
                 // 避免首页一直空着只能退出重登
-                if model.vehicles.isEmpty {
-                    Task { await model.bootstrap() }
+                if model.isLoggedIn {
+                    if model.vehicles.isEmpty {
+                        Task { await model.bootstrap() }
+                    }
+                    Task { await messages.refresh() }
                 }
-                Task { await messages.refresh() }
                 // 回到前台时恢复全部「连接记忆」设备的靠近自动回连守候，并确保已连接 BMS 恢复轮询与体检
                 ble.handleAppBecameActive()
                 BMSStore.shared.ensureConnectedPolling(ble)
@@ -134,15 +137,15 @@ struct RootView: View {
             guard ble.powerState == .poweredOn else { return }
             ble.autoConnectSavedDevice()
         }
-        // 登录后立即尝试一次；若此刻蓝牙未就绪，上面的 task 会在就绪后补上。
-        .task(id: model.isLoggedIn) {
-            guard model.isLoggedIn else { return }
+        // 进入主界面（含本地设备模式）后立即尝试回连；若蓝牙未就绪，上面的 task 会在就绪后补上。
+        .task(id: model.canEnterMainApp) {
+            guard model.canEnterMainApp else { return }
             ble.autoConnectSavedDevice()
         }
         // 续航自学习按车辆分档：VIN / 官方续航 / 电量变化时同步档案与官方续航兜底基线
-        .task(id: "\(model.selectedVehicle?.vinNo ?? "")|\(model.selectedVehicle?.rangeKm ?? 0)|\(model.selectedVehicle?.soc ?? 0)") {
+        .task(id: "\(model.selectedVehicle?.vinNo ?? (model.isLocalOnlyMode ? "LOCAL" : ""))|\(model.selectedVehicle?.rangeKm ?? 0)|\(model.selectedVehicle?.soc ?? 0)") {
             guard let vehicle = model.selectedVehicle else {
-                RangeLearningService.shared.bind(vin: "")
+                RangeLearningService.shared.bind(vin: model.isLocalOnlyMode ? "LOCAL" : "")
                 return
             }
             RangeLearningService.shared.bind(vin: vehicle.vinNo)
@@ -160,7 +163,7 @@ struct RootView: View {
     /// （同时清理陈旧持久化意图，防止打开 App 还没点「开始投屏」车机就自己开始投屏）；
     /// 本次会话内手动点「开始投屏」后的车机关机→再开机续投由内存态主管接管。
     private func armProjectionAutoResumeIfNeeded() {
-        guard model.isLoggedIn else { return }
+        guard model.canEnterMainApp else { return }
         let autoStartCarPlay = UserDefaults.standard.bool(forKey: "mirror.autoStart.wifi")
         if ProjectionResumePolicy.shouldArmPersistedAutoResume(
             hasPersistedIntent: ProjectionResumePolicy.loadIntent(for: .carPlay) != nil,

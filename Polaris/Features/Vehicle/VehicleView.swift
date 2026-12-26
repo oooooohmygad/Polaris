@@ -761,30 +761,57 @@ struct VehicleView: View {
 
     private var emptyState: some View {
         VStack(spacing: 12) {
-            Image(systemName: "bolt.car")
+            Image(systemName: model.isLocalOnlyMode ? "antenna.radiowaves.left.and.right" : "bolt.car")
                 .font(.system(size: 34, weight: .regular))
                 .foregroundStyle(Theme.tertiary)
-            Text(model.errorMessage ?? "账号下还没有车辆")
+            Text(model.isLocalOnlyMode ? "本地设备模式已开启" : (model.errorMessage ?? "账号下还没有车辆"))
                 .font(Theme.headline)
                 .foregroundStyle(Theme.label)
                 .multilineTextAlignment(.center)
-            Button {
-                Task { await model.bootstrap() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("重新加载")
-                        .scaledFont(14, weight: .semibold)
+            if model.isLocalOnlyMode {
+                Text("可前往「设备」与「仪表」连接蓝牙外设、保护板、换电广播及投屏；后续可随时在「我的」登录云端账号。")
+                    .scaledFont(13)
+                    .foregroundStyle(Theme.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+                Button {
+                    withAnimation(Motion.gated(Motion.spring)) {
+                        model.exitLocalOnlyMode()
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "person.crop.circle")
+                            .scaledFont(12, weight: .semibold)
+                        Text("登录云端账号")
+                            .scaledFont(14, weight: .semibold)
+                    }
+                    .foregroundStyle(AppleProColors.onAction)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 44)
+                    .background(Capsule().fill(Theme.brand))
                 }
-                .foregroundStyle(AppleProColors.onAction)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
-                .frame(minHeight: 44)
-                .background(Capsule().fill(Theme.brand))
+                .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
+                .padding(.top, 6)
+            } else {
+                Button {
+                    Task { await model.bootstrap() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.clockwise")
+                            .scaledFont(12, weight: .semibold)
+                        Text("重新加载")
+                            .scaledFont(14, weight: .semibold)
+                    }
+                    .foregroundStyle(AppleProColors.onAction)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 44)
+                    .background(Capsule().fill(Theme.brand))
+                }
+                .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
+                .padding(.top, 6)
             }
-            .buttonStyle(PressableStyle(scale: 0.95, brightness: 0))
-            .padding(.top, 6)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, ScreenMetrics.statusBarHeight + 120)

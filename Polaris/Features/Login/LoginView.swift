@@ -134,6 +134,22 @@ struct LoginView: View {
                 submit()
             }
             .padding(.top, 16)
+
+            Button {
+                withAnimation(Motion.gated(Motion.spring)) {
+                    model.enterLocalOnlyMode()
+                }
+            } label: {
+                Text("暂不登录，仅使用本地设备")
+                    .scaledFont(13, weight: .medium)
+                    .foregroundStyle(Theme.secondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle(scale: 0.98, brightness: 0))
+            .padding(.top, 6)
+            .accessibilityLabel("暂不登录，仅使用本地设备模式")
         }
         .padding(20)
         .frame(maxWidth: 400)
