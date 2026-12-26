@@ -156,13 +156,19 @@ struct DeviceTabView: View {
                 meterGroupCard(now: context.date)
             }
             .staggerIn(mainKinds.count + 1)
+            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                swapBatteryCard(now: context.date)
+            }
+            .staggerIn(mainKinds.count + 2)
             #else
             meterGroupCard()
                 .staggerIn(mainKinds.count + 1)
+            swapBatteryCard()
+                .staggerIn(mainKinds.count + 2)
             #endif
             #if POLARIS_FULL_RUNTIME
             controllerDeviceCard
-                .staggerIn(mainKinds.count + 2)
+                .staggerIn(mainKinds.count + 3)
             #endif
 
             if let error = ble.lastError {
@@ -263,6 +269,67 @@ struct DeviceTabView: View {
     /// 标题右侧圆形图标按钮（扫描 / 日志 / 断开）
     private func circleButton(icon: String, label: String, tint: Color = BentoTokens.actionInk, action: @escaping () -> Void) -> some View {
         AppleProHeaderButton(symbol: icon, label: label, tint: tint, action: action)
+    }
+
+    /// 换电模块常驻入口：目前支持小哈换电，预留铁塔 / 智租 / 宇谷 / e换电等协议扩展位
+    private func swapBatteryCard(now: Date = Date()) -> some View {
+        #if POLARIS_FULL_RUNTIME
+        let session = instrumentRuntime.session
+        let enabled = session?.xiaohaEnabled == true
+        let reading = session?.xiaohaReading(now: now)
+        let prefix = session?.xiaohaBoundPrefix ?? ""
+        #else
+        let enabled = false
+        let reading: (observedAt: Date, soc: Int, prefix: String, rssi: Int, ageSec: TimeInterval)? = nil
+        let prefix = ""
+        #endif
+        let subtitle: String = {
+            if let reading {
+                let ageText = reading.ageSec < 60 ? "\(Int(reading.ageSec))秒前" : "\(Int(reading.ageSec / 60))分钟前"
+                return "\(reading.prefix.isEmpty ? "小哈换电" : reading.prefix) · \(ageText)更新"
+            }
+            if enabled {
+                return prefix.isEmpty ? "已开启小哈广播监听 · 等待电池信号" : "已绑定 \(prefix) · 等待广播"
+            }
+            return SwapBatteryRegistry.deviceCardSubtitle
+        }()
+        return AppleCard(padding: 14, onTap: {
+            #if POLARIS_FULL_RUNTIME
+            instrumentRuntime.ensureSession()
+            showInstrumentBatterySettings = true
+            #endif
+        }) {
+            HStack(spacing: 12) {
+                PolarisDeviceBadge(symbol: "battery.100.bolt", tint: AppleProColors.charge)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text("换电模块")
+                            .font(Theme.headline)
+                            .foregroundStyle(Theme.label)
+                        if reading != nil {
+                            StatusPill(text: "已读取", color: AppleProColors.charge, pulsing: true)
+                        } else if enabled {
+                            StatusPill(text: "监听中", color: AppleProColors.warning, pulsing: true)
+                        }
+                    }
+                    Text(subtitle)
+                        .font(Theme.caption)
+                        .foregroundStyle(reading != nil ? Theme.label : Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.tertiary)
+            }
+            if let reading {
+                HStack(spacing: 8) {
+                    PolarisDeviceSummaryTile(value: "\(reading.soc)", unit: "%", label: "剩余电量", color: AppleProColors.charge)
+                    PolarisDeviceSummaryTile(value: "\(reading.rssi)", unit: "dBm", label: "信号", color: Theme.brand)
+                    PolarisDeviceSummaryTile(value: "小哈", unit: "", label: "协议", color: AppleProColors.action)
+                }
+            }
+        }
     }
 
     /// 计量模块单条入口：zx / 蓝宝不分别列出，连接成功后按广播名自动识别并进对应详情
