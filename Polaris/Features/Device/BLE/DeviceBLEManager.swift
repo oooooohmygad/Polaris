@@ -228,6 +228,10 @@ final class DeviceBLEManager: NSObject, ObservableObject {
     /// 黄金锂电若首次握手失败则暂停本次靠近守候，待用户手动重试后恢复
     private var huangjinWatchHalted: Set<UUID> = []
     private var scanTimeout: DispatchWorkItem?
+    /// 占空比扫描（保护板/计量等无 Service UUID 过滤扫描）：2.5s 扫 / 0.9s 休，
+    /// 给蓝牙耳机 A2DP 2.4GHz 音频帧留出无干扰窗口，避免扫描保护板时耳机高频卡顿。
+    private var scanDutyWork: DispatchWorkItem?
+    private var scanDutyActive = false
     /// 回前台静默短扫兜底（仅用于系统清缓存/地址变化场景，不污染扫描页 UI）
     private var isSilentReconnectScan = false
     private var silentScanDelayWork: DispatchWorkItem?
@@ -1002,9 +1006,9 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         setLastError(nil)
         scanKinds = kinds ?? Set(DeviceKind.primaryKinds)
         isScanning = true
-        central.scanForPeripherals(withServices: nil, options: nil)
+        beginDutyCycledScanPulse()
         let labels = scanKinds.map(\.shortTitle).sorted().joined(separator: "/")
-        log("开始扫描（仅 \(labels)，\(Int(timeout))s）")
+        log("开始占空比扫描（仅 \(labels)，\(Int(timeout))s，降干扰保护蓝牙音频）")
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.isScanning else { return }
             self.stopScan()
@@ -1014,11 +1018,35 @@ final class DeviceBLEManager: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: work)
     }
 
+    private func beginDutyCycledScanPulse() {
+        scanDutyWork?.cancel()
+        scanDutyWork = nil
+        guard isScanning, central?.state == .poweredOn else { return }
+        scanDutyActive = true
+        central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+        let pause = DispatchWorkItem { [weak self] in
+            guard let self, self.isScanning else { return }
+            self.scanDutyActive = false
+            if self.central?.state == .poweredOn { self.central?.stopScan() }
+            let resume = DispatchWorkItem { [weak self] in
+                guard let self, self.isScanning else { return }
+                self.beginDutyCycledScanPulse()
+            }
+            self.scanDutyWork = resume
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: resume)
+        }
+        scanDutyWork = pause
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: pause)
+    }
+
     func stopScan() {
         #if canImport(NinebotDashCore)
         stopSuniuScan()
         #endif
         stopSilentFallbackScan()
+        scanDutyWork?.cancel()
+        scanDutyWork = nil
+        scanDutyActive = false
         if central?.state == .poweredOn { central?.stopScan() }
         isScanning = false
         scanTimeout?.cancel()

@@ -55,8 +55,11 @@ struct DashboardBatteryStatusCard: View {
         case .bms: return "蓝牙 BMS"
         case .blueBabe: return "蓝宝计量"
         case .zx: return "ZX 计量"
-        case .dl: return "达锂计量"
+        case .dl: return "电岭计量"
+        case .luXing: return "陆行计量"
+        case .suniu: return "速牛计量"
         case .nativeBMS: return "兼容协议电量来源"
+        case .xiaoha: return "小哈换电"
         }
     }
 }

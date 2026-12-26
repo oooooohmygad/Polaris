@@ -377,6 +377,37 @@ def adapt_controller(text):
     if text.count(before) != 2:
         raise ValueError("Original battery source label changed")
     text = text.replace(before, "                if let hostSample { return hostSample.source }\n" + before)
+    text = replace_once(text,
+        "    private var lastBLEHistoryAt: Double = 0",
+        "    private var lastBLEHistoryAt: Double = 0\n    private var polarisIntegratedTripKm: Double = 0")
+    trip_target = """        }
+
+        snap.vehicleBatteryPercent = resolvedBat.percent
+        snap.vehicleBatteryVoltage = resolvedBat.voltageVolts
+        snap.batterySourceKind = resolvedBat.sourceKind
+        snap.batteryNominalVoltage = resolvedBat.nominalVoltage
+        snap.batteryIsEstimated = resolvedBat.isEstimated"""
+    trip_replacement = trip_target + """
+
+        // Polaris：GPS 未产出 TRIP 时，使用外控/BLE 实时车速积分兜底，避免主题 TRIP 为空。
+        if !curDemo, dt > 0, dt <= 5.0, snap.speedKmh >= 1.5, snap.speedKmh.isFinite {
+            polarisIntegratedTripKm += (snap.speedKmh * dt) / 3600.0
+        }
+        if !curDemo, snap.tripDistanceKm <= 0.001, polarisIntegratedTripKm > 0 {
+            snap.tripDistanceKm = polarisIntegratedTripKm
+        }"""
+    text = replace_once(text, trip_target, trip_replacement)
+    preview_trip_target = """        }
+        snap.vehicleBatteryPercent = resolvedBat.percent
+        snap.vehicleBatteryVoltage = resolvedBat.voltageVolts
+        snap.batterySourceKind = resolvedBat.sourceKind
+        snap.batteryNominalVoltage = resolvedBat.nominalVoltage
+        snap.batteryIsEstimated = resolvedBat.isEstimated"""
+    preview_trip_replacement = preview_trip_target + """
+        if !curDemo, snap.tripDistanceKm <= 0.001, polarisIntegratedTripKm > 0 {
+            snap.tripDistanceKm = polarisIntegratedTripKm
+        }"""
+    text = replace_once(text, preview_trip_target, preview_trip_replacement)
     text = replace_once(text, "    private let bleTransport = CoreBluetoothTransport()", "    private let bleTransport: CoreBluetoothTransport\n    private var hostRuntimeClosed = false")
     text = replace_once(text, "        self.hostProjection = hostProjection\n        UIDevice", "        self.hostProjection = hostProjection\n        self.bleTransport = CoreBluetoothTransport(hostBLE: hostBLE)\n        let hostAudioActive = hostProjection.isHostAudioActive\n        AudioSessionCoordinator.shared.setHostAudioActiveProvider(hostAudioActive)\n        UIDevice")
     text = replace_once(text, "    func evaluateDashboardWiFiAutoTrigger(reason: String) {", "    func evaluateDashboardWiFiAutoTrigger(reason: String) {\n        guard !hostRuntimeClosed else { return }")
@@ -1710,10 +1741,10 @@ def adapt_ble(text):
     text = replace_once(text, "    private var xiaohaIntervalSec: TimeInterval = 20.0", "    private var xiaohaIntervalSec: TimeInterval = 45.0")
     text = replace_once(text,
         "        if appInBackground && !userScanning && !controllerUserScanning && !bmsUserScanning {",
-        "        // Polaris：非用户手动扫描页时（含前台自动回连/小哈周期扫描），始终优先携带已知服务 UUID 过滤，避免全信道扫爆蓝牙音频\n        if !userScanning && !controllerUserScanning && !bmsUserScanning {")
+        "        // Polaris：非用户手动扫描页时始终优先携带已知服务 UUID 过滤；仅在前台小哈 4s 短窗且无已知 Service UUID 时放行单次无过滤扫描（小哈广播无 UUID）\n        if !userScanning && !controllerUserScanning && !bmsUserScanning && !(!appInBackground && xiaohaWindowActive && xiaohaKnownServiceUUIDs.isEmpty) {")
     text = replace_once(text,
         "        let wantDuplicates = userScanning || controllerUserScanning || bmsUserScanning || xiaohaWindowActive",
-        "        let wantDuplicates = userScanning || controllerUserScanning || bmsUserScanning")
+        "        // Polaris：关闭 AllowDuplicates（含保护板/控制器扫描），避免持续高占空比全信道扫描抢占 2.4GHz 射频导致蓝牙耳机高频卡顿\n        let wantDuplicates = false")
     text = replace_once(text,
         "    private func cancelSavedUUIDFallbackOnQueue() {\n        savedUUIDFallbackWork?.cancel()\n        savedUUIDFallbackWork = nil\n    }",
         "    private func cancelSavedUUIDFallbackOnQueue() {\n        savedUUIDFallbackWork?.cancel()\n        savedUUIDFallbackWork = nil\n        ninebotFallbackScanStopWork?.cancel()\n        ninebotFallbackScanStopWork = nil\n    }")
@@ -1995,6 +2026,15 @@ public final class PolarisInstrumentSession: ObservableObject {
     public var nativeBatteryIsMeter: Bool {
         let kind = controller.bmsTelemetry.detectedKind ?? controller.bmsConfig.kind
         return kind == .lanbao || kind == .luxing
+    }
+    public var xiaohaEnabled: Bool { controller.batterySettings.xiaohaEnabled }
+    public var xiaohaBoundPrefix: String { controller.batterySettings.xiaohaBoundPrefix ?? "" }
+    public func xiaohaReading(now: Date = Date()) -> (observedAt: Date, soc: Int, prefix: String, rssi: Int, ageSec: TimeInterval)? {
+        guard controller.batterySettings.xiaohaEnabled,
+              let reading = controller.latestXiaohaReading else { return nil }
+        let age = now.timeIntervalSince(reading.observedAt)
+        guard age >= 0, age <= 1800 else { return nil }
+        return (reading.observedAt, reading.percent, reading.devicePrefix, reading.rssi, age)
     }
     public static let controllerMemoryKey = "nd_ext_controller_config"
 

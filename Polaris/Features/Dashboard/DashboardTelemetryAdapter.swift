@@ -53,19 +53,32 @@ enum DashboardTelemetryAdapter {
         if ble.isConnected(.meterDL) {
             append(true, DLMeterStore.shared.snapshot, .dl)
         }
+        if ble.isConnected(.meterLuXing) {
+            append(true, LuXingMeterStore.shared.snapshot, .luXing)
+        }
+        if ble.isConnected(.meterSuniu) {
+            append(true, SuniuMeterStore.shared.meterSnapshot, .suniu)
+        }
         return DashboardBatterySelection.select(bms: bms, meters: meters, now: now, maxAge: projectionMaxAge)
     }
 
-    /// Only CarPlay falls back to the native BMS client. The dashboard's host
-    /// battery feed stays acyclic and never reads back its own native client.
+    /// Only CarPlay falls back to the native BMS client or Xiaoha swap-battery broadcast.
+    /// The dashboard's host battery feed stays acyclic and never reads back its own native client.
     static func projectionBattery(now: Date = Date()) -> DashboardBatterySample? {
         if let sample = battery(now: now) { return sample }
         #if POLARIS_FULL_RUNTIME
-        if let value = SharedInstrumentDeviceRuntime.active?.session?.nativeBatteryReadings(now: now) {
-            let sample = DashboardBatterySample.validated(source: .nativeBMS, observedAt: value.observedAt,
-                soc: value.soc.map(Double.init), voltage: value.voltage, current: value.current,
-                power: value.power)
-            if sample.hasAnyValue { return sample }
+        if let session = SharedInstrumentDeviceRuntime.active?.session {
+            if let value = session.nativeBatteryReadings(now: now) {
+                let sample = DashboardBatterySample.validated(source: .nativeBMS, observedAt: value.observedAt,
+                    soc: value.soc.map(Double.init), voltage: value.voltage, current: value.current,
+                    power: value.power)
+                if sample.hasAnyValue { return sample }
+            }
+            if let xh = session.xiaohaReading(now: now) {
+                let sample = DashboardBatterySample.validated(source: .xiaoha, observedAt: xh.observedAt,
+                    soc: Double(xh.soc), voltage: nil, current: nil, power: nil)
+                if sample.hasAnyValue { return sample }
+            }
         }
         #endif
         return nil
@@ -191,6 +204,16 @@ enum DashboardTelemetryAdapter {
                let soc = ratioSOC(remain: snap.remainCapacity, full: DLMeterStore.shared.params[0x0A]?.number) {
                 return soc
             }
+        case .luXing:
+            if ble.isConnected(.meterLuXing), let soc = LuXingMeterStore.shared.snapshot?.soc {
+                return soc
+            }
+        case .suniu:
+            if ble.isConnected(.meterSuniu), let soc = SuniuMeterStore.shared.meterSnapshot?.soc {
+                return soc
+            }
+        case .xiaoha:
+            return sample.socPercent
         case .nativeBMS:
             #if POLARIS_FULL_RUNTIME
             if let native = SharedInstrumentDeviceRuntime.active?.session?.nativeBatteryPackSpec(now: now),
@@ -264,7 +287,15 @@ enum DashboardTelemetryAdapter {
             guard ble.isConnected(.meterDL), let value = DLMeterStore.shared.snapshot,
                   value.updatedAt == sample.observedAt else { return nil }
             return value.asRealtime
-        case .nativeBMS: return nil
+        case .luXing:
+            guard ble.isConnected(.meterLuXing), let value = LuXingMeterStore.shared.snapshot,
+                  value.updatedAt == sample.observedAt else { return nil }
+            return value.asRealtime
+        case .suniu:
+            guard ble.isConnected(.meterSuniu), let value = SuniuMeterStore.shared.meterSnapshot,
+                  value.updatedAt == sample.observedAt else { return nil }
+            return value.asRealtime
+        case .nativeBMS, .xiaoha: return nil
         }
     }
 

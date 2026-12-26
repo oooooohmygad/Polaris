@@ -4,7 +4,7 @@ import Foundation
 /// Current/power retain upstream sign convention until hardware normalization is validated.
 struct DashboardBatterySample: Equatable {
     enum Source: String, Equatable {
-        case bms, blueBabe, zx, dl, nativeBMS
+        case bms, blueBabe, zx, dl, luXing, suniu, nativeBMS, xiaoha
     }
     enum Flow: String, Equatable { case unknown, idle, charging, discharging }
     let source: Source
