@@ -12,12 +12,14 @@ import Foundation
 enum InstrumentTargetRegistry {
     enum Transport: String {
         case pxc
+        case niuTCP
         case reverseTCP
         case declared
 
         var title: String {
             switch self {
             case .pxc: return "PXC"
+            case .niuTCP: return "小牛 TCP"
             case .reverseTCP: return "反向 TCP"
             case .declared: return "待适配"
             }
@@ -60,6 +62,32 @@ enum InstrumentTargetRegistry {
         Target(id: "zeehoAE3", brand: "极核", model: "AE3 5 寸", width: 1600, height: 770,
                fps: 30, codec: .h264, transport: .pxc, defaultIP: "192.168.49.1",
                implemented: true, note: "AE3 / SE+ 同规格"),
+
+        // —— 小牛（TCP 11119 H.264 推流，已接入协议与预设）——
+        Target(id: "niuNXTHyper2024", brand: "小牛", model: "NXT Hyper 2024 5 寸", width: 800, height: 260,
+               fps: 60, codec: .h264, transport: .niuTCP, defaultIP: "192.168.1.1",
+               implemented: true, note: "标准倒计数 + CRC16（iPhone 仪表 Wi-Fi 已验证出图）"),
+        Target(id: "niuNXWindPro2026", brand: "小牛", model: "NX 风速 Pro 2026 5 寸", width: 800, height: 480,
+               fps: 60, codec: .h264, transport: .niuTCP, defaultIP: "192.168.1.1",
+               implemented: true, note: "兼容启动 05/09→05/07 + 00 00 校验"),
+        Target(id: "niuNXHyper2024", brand: "小牛", model: "NX Hyper 2024 5 寸", width: 800, height: 480,
+               fps: 60, codec: .h264, transport: .niuTCP, defaultIP: "192.168.1.1",
+               implemented: true, note: "标准倒计数 + CRC16"),
+        Target(id: "niuNXPro2025", brand: "小牛", model: "NX Pro 2025 5 寸", width: 800, height: 336,
+               fps: 60, codec: .h264, transport: .niuTCP, defaultIP: "192.168.1.1",
+               implemented: true, note: "时间戳＋倒计数 + CRC16"),
+        Target(id: "niuFXPro2025", brand: "小牛", model: "FX Pro 2025 5 寸", width: 800, height: 336,
+               fps: 60, codec: .h264, transport: .niuTCP, defaultIP: "192.168.1.1",
+               implemented: true, note: "时间戳＋倒计数 + CRC16"),
+        Target(id: "niuNXTUltra2025", brand: "小牛", model: "NXT Ultra 2025 5 寸", width: 800, height: 336,
+               fps: 60, codec: .h264, transport: .niuTCP, defaultIP: "192.168.1.1",
+               implemented: true, note: "时间戳＋倒计数 + CRC16"),
+        Target(id: "niuFXTUltra2025", brand: "小牛", model: "FXT Ultra 2025 5 寸", width: 800, height: 336,
+               fps: 60, codec: .h264, transport: .niuTCP, defaultIP: "192.168.1.1",
+               implemented: true, note: "时间戳＋倒计数 + CRC16"),
+        Target(id: "niuU3Pro2026", brand: "小牛", model: "U3 Pro 2026 4.3 寸", width: 480, height: 192,
+               fps: 60, codec: .h264, transport: .niuTCP, defaultIP: "192.168.1.1",
+               implemented: true, note: "时间戳＋倒计数 + CRC16"),
 
         // —— 台铃 ——
         Target(id: "tailing43", brand: "台铃", model: "4.3 寸 TL-DASH-V2", width: 480, height: 272,

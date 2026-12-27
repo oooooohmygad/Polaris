@@ -325,15 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.3.7",
-      "build": 38,
-      "tag": "v1.3.7",
-      "name": "Polaris v1.3.7",
-      "ipa": "Polaris-1.3.7.ipa",
+      "version": "1.3.8",
+      "build": 39,
+      "tag": "v1.3.8",
+      "name": "Polaris v1.3.8",
+      "ipa": "Polaris-1.3.8.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 38\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 39\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "新增跨平台车辆抽象层（VehiclePlatformProvider / Zeeho 适配器 / NIU 预留占位）与「暂不登录，仅使用本地设备」模式，支持无云端登录完整使用蓝牙、仪表、投屏与续航自学习"
+        "新增小牛电动（NIU）Wi-Fi 仪表 TCP 11119 H.264 投屏协议与 8 款车型预设（含 CarPlay 推流、标准倒计数/时间戳倒计数/时间戳偏移三种分片方言、CRC-16 校验与协议自动探测）"
       ]
     }
   },

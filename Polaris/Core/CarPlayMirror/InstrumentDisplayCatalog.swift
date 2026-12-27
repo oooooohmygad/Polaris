@@ -14,6 +14,7 @@ enum InstrumentDisplayCatalog {
         case pxc          // 手机监听 10922/10921/10920，探测仪表 10930
         case tailingSeven // 仪表反向 TCP 17818/15457/15456
         case ninebotUDP   // UDP 5012/5013（7 寸走 KCP）
+        case niuTCP       // 小牛 Wi-Fi 仪表 H.264 推流 TCP 11119
         case eyLink       // TCP 11111/11113
         case yunmo        // TCP 8200
         case shouqu       // TCP 10710 / 10920
@@ -27,6 +28,7 @@ enum InstrumentDisplayCatalog {
             case .pxc: return "PXC"
             case .tailingSeven: return "反向 TCP"
             case .ninebotUDP: return "九号 UDP/KCP"
+            case .niuTCP: return "小牛 TCP"
             case .eyLink: return "EYLink"
             case .yunmo: return "Yunmo"
             case .shouqu: return "首驱 TCP"
@@ -42,6 +44,7 @@ enum InstrumentDisplayCatalog {
             case .pxc: return "10922/10921/10920 → 10930"
             case .tailingSeven: return "17818/15457/15456"
             case .ninebotUDP: return "5012/5013"
+            case .niuTCP: return "11119"
             case .eyLink: return "11111/11113"
             case .yunmo: return "8200"
             case .shouqu: return "10710 / 10920"
@@ -115,6 +118,15 @@ enum InstrumentDisplayCatalog {
               width: 1600, height: 770, fps: 30, family: .pxc,
               gateway: "192.168.0.1", implemented: true, baseModelRawValue: "zeehoae3"),
     ]
+
+    // MARK: - 小牛（TCP 11119 H.264 推流，参考 CarWithin #326/#412 与 Carwithin_NIU）
+
+    private static let niuEntries: [Entry] = NiuMirrorProtocol.presets.map { preset in
+        Entry(id: preset.id, title: preset.name, group: "小牛",
+              width: preset.width, height: preset.height, fps: preset.fps,
+              family: .niuTCP, gateway: preset.gateway, implemented: true,
+              baseModelRawValue: preset.width <= 480 ? "4.3inch" : "5inch")
+    }
 
     // MARK: - 台铃
 
@@ -261,7 +273,7 @@ enum InstrumentDisplayCatalog {
               gateway: "192.168.49.1", implemented: false, baseModelRawValue: "zeeho6.2inch"),
     ]
 
-    static let allEntries: [Entry] = [autoEntry] + baseEntries + tailingEntries + motorcycleEntries
+    static let allEntries: [Entry] = [autoEntry] + baseEntries + niuEntries + tailingEntries + motorcycleEntries
 
     static func entry(id: String) -> Entry? { allEntries.first { $0.id == id } }
 

@@ -41,6 +41,7 @@ struct DashboardProtocolDetector {
     /// 各协议族的探测端口（按族顺序）
     private static let probes: [(family: InstrumentDisplayCatalog.ProtocolFamily, port: UInt16)] = [
         (.pxc, 10930),
+        (.niuTCP, NiuMirrorProtocol.port),
         (.eyLink, 11111),
         (.yunmo, 8200),
         (.erya, 11111),
@@ -77,6 +78,8 @@ struct DashboardProtocolDetector {
         switch family {
         case .pxc, .easyConn:
             return try probePXC(host: host, port: port, timeout: timeout, family: family)
+        case .niuTCP:
+            return try probeNIU(host: host, port: port, timeout: timeout)
         case .eyLink, .erya:
             return try probeEYLinkFamily(host: host, port: port, timeout: timeout, family: family)
         case .yunmo:
@@ -119,6 +122,25 @@ struct DashboardProtocolDetector {
         return Detection(family: family, host: host, port: port,
                          panelWidth: nil, panelHeight: nil,
                          evidence: "PXC 0x70000011 \(status.prefix(80))")
+    }
+
+    /// 小牛 TCP 11119：发送 `05 09` 握手帧，收到有效 `5A A5 ... 06 xx ... 96` 回包即判定。
+    private static func probeNIU(host: String, port: UInt16, timeout: TimeInterval) throws -> Detection {
+        let fd = try BSDSocket.connect(host: host, port: port, timeout: timeout)
+        defer { Darwin.close(fd) }
+        try BSDSocket.write(fd: fd, data: NiuMirrorProtocol.handshakeFrame)
+        let header = try BSDSocket.read(fd: fd, count: 4, timeout: timeout)
+        let h = [UInt8](header)
+        guard h.count == 4, h[0] == 0x5A, h[1] == 0xA5 else { throw DetectionError.noMatch }
+        let length = (Int(h[2]) << 8) | Int(h[3])
+        guard length >= 3, length <= NiuMirrorProtocol.maxReplyLength else { throw DetectionError.noMatch }
+        let payload = try BSDSocket.read(fd: fd, count: length, timeout: timeout)
+        guard let reply = NiuMirrorProtocol.parseReply(header: header, payload: payload) else {
+            throw DetectionError.noMatch
+        }
+        return Detection(family: .niuTCP, host: host, port: port,
+                         panelWidth: nil, panelHeight: nil,
+                         evidence: "小牛 TCP 11119 \(reply)")
     }
 
     /// EYLink / Erya：读首包判断 OK(4F 4B) 或 AA BB CC / TP。
