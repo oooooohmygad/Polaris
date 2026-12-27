@@ -83,3 +83,7 @@ swiftc -swift-version 5 Polaris/Customizations/Projection/KeyframeRecovery.swift
 # Vehicle cloud platform abstraction (Zeeho / NIU placeholder / local-only mode) contracts.
 swiftc -swift-version 5 Polaris/Core/Platform/VehiclePlatformProvider.swift PolarisIntegration/Tests/VehiclePlatformTests.swift -o "$WORK/vehicle-platform"
 "$WORK/vehicle-platform"
+
+# NIU dashboard Wi-Fi H.264 protocol (TCP 11119, CRC-16 0xE32A, 3 framing dialects, 8 presets).
+swiftc -swift-version 5 Polaris/Core/CarPlayMirror/NiuMirrorProtocol.swift PolarisIntegration/Tests/NiuMirrorProtocolTests.swift -o "$WORK/niu-mirror-protocol"
+"$WORK/niu-mirror-protocol"

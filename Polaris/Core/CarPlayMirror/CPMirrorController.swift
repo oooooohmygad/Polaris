@@ -247,6 +247,11 @@ final class CPMirrorController: ObservableObject {
     private var networkRestartCount = 0
     private var receiver: CPReceiver?
     private var zeehoLink: ZeehoMirrorLink?
+    private var niuLink: NiuMirrorLink?
+    /// 当前选中的小牛 TCP 11119 仪表预设（nil 表示走原极核 PXC 链路）
+    private var selectedNiuPreset: NiuPresetProfile? {
+        NiuMirrorProtocol.presetProfile(forTargetID: zeehoModelID)
+    }
     /// 仪表链路是否已启动（幂等标记：引导阶段与出画兜底都会触发启动，防双重拉起）。
     private var dashboardActive = false
     private var feederTask: Task<Void, Never>?
@@ -941,6 +946,8 @@ final class CPMirrorController: ObservableObject {
         receiver = nil
         zeehoLink?.stop(sendPeerStop: !failed)
         zeehoLink = nil
+        niuLink?.stop(sendPeerStop: !failed)
+        niuLink = nil
         dashboardActive = false
         videoBox.clear()
         frameHub.publish(.reset)
@@ -1432,11 +1439,11 @@ final class CPMirrorController: ObservableObject {
         Task { @MainActor in BMSStore.shared.setCastKeepAlive(enabled) }
         if !phase.isRunning { return }
         if enabled {
-            if zeehoLink == nil { installZeehoLink() }
+            if zeehoLink == nil && niuLink == nil { installZeehoLink() }
             startDashboardLink()
             // 转码器此前可能被按需解码饿着：先要关键帧才能立刻出画面
             requestKeyFrame()
-            appendLog("已开启极核仪表投屏")
+            appendLog(selectedNiuPreset != nil ? "已开启小牛仪表投屏" : "已开启极核仪表投屏")
         } else {
             dashboardReturnTask?.cancel()
             dashboardReturnTask = nil
@@ -1446,10 +1453,12 @@ final class CPMirrorController: ObservableObject {
             feederTask = nil
             zeehoLink?.stop()
             zeehoLink = nil
+            niuLink?.stop()
+            niuLink = nil
             dashboardActive = false
             zeehoStatus = "未启用"
             if case .streaming = phase { setPhase(.localStreaming) }
-            appendLog("已关闭极核仪表投屏，本地 CarPlay 继续运行")
+            appendLog("已关闭仪表投屏，本地 CarPlay 继续运行")
         }
         syncCastIsland()
     }
@@ -1579,6 +1588,10 @@ final class CPMirrorController: ObservableObject {
     // MARK: - 极核链路与喂帧循环
 
     private func installZeehoLink() {
+        if let niuPreset = selectedNiuPreset {
+            installNiuLink(preset: niuPreset)
+            return
+        }
         let link = ZeehoMirrorLink()
         link.preferredProfile = Self.profile(for: zeehoModelID)
         link.onLog = { [weak self] in self?.appendLog($0) }
@@ -1661,9 +1674,116 @@ final class CPMirrorController: ObservableObject {
         zeehoLink = link
     }
 
+    private func installNiuLink(preset: NiuPresetProfile) {
+        let link = NiuMirrorLink(profile: preset)
+        link.onLog = { [weak self] in self?.appendLog($0) }
+        link.onState = { [weak self, weak link] state in
+            guard let self, let link, self.niuLink === link, self.phase.isRunning else { return }
+            switch state {
+            case .ready:
+                self.zeehoStatus = "小牛已连接"
+                self.transcoder.setOutputSize(width: preset.width, height: preset.height)
+                self.zeehoSpecText = "\(preset.name) \(preset.width)×\(preset.height) · TCP 11119"
+                self.appendLog("小牛仪表就绪：\(preset.name) \(preset.width)×\(preset.height)（\(preset.framingMode.title)）")
+                self.startNiuFeeder(link: link, preset: preset)
+            case .streaming:
+                self.zeehoStatus = "投屏中"
+                self.dashboardReconnects = 0
+                self.dashboardDroppedAtUptime = 0
+                self.initiatedByAutoResume = false
+                self.shouldAutoResumeAfterReconnect = false
+                if self.localVideoReceived { self.setPhase(.streaming) }
+            case .failed(let reason):
+                self.zeehoStatus = "失败：\(reason)"
+                self.dashboardActive = false
+                self.feederTask?.cancel()
+                self.feederTask = nil
+                self.niuLink?.stop(sendPeerStop: false)
+                self.niuLink = nil
+                if self.localVideoReceived, self.phase == .streaming {
+                    self.setPhase(.localStreaming)
+                }
+                self.syncCastIsland()
+                self.appendLog("小牛仪表链路失败：\(reason)（本地 CarPlay 不受影响）")
+                self.scheduleDashboardReconnect()
+            case .closed:
+                self.zeehoStatus = "已关闭"
+                if self.localVideoReceived, self.phase == .streaming {
+                    self.setPhase(.localStreaming)
+                }
+                self.syncCastIsland()
+            default:
+                self.zeehoStatus = "连接中"
+            }
+        }
+        niuLink = link
+    }
+
+    private func startNiuFeeder(link: NiuMirrorLink, preset: NiuPresetProfile) {
+        feederTask?.cancel()
+        let task = Task.detached { [weak link, weak self] in
+            var first = true
+            var sentFrames = 0
+            var nextFrameTime: TimeInterval = 0
+            let fps = Double(max(10, min(60, preset.fps)))
+            while !Task.isCancelled, let link, !link.isClosed, let self {
+                autoreleasepool {
+                    guard self.transcoder.hasDecodedFrame else {
+                        Thread.sleep(forTimeInterval: 0.02)
+                        return
+                    }
+                    let remaining = nextFrameTime - ProcessInfo.processInfo.systemUptime
+                    if remaining > 0 {
+                        Thread.sleep(forTimeInterval: min(remaining, 0.04))
+                        return
+                    }
+                    nextFrameTime = ProcessInfo.processInfo.systemUptime + 1.0 / fps
+                    guard let frame = self.transcoder.encodeLatest(forceKeyframe: first) else {
+                        if first { self.requestKeyFrame() }
+                        Thread.sleep(forTimeInterval: 0.03)
+                        return
+                    }
+                    link.sendVideoFrame(frame, first: first)
+                    self.markDashboardFrame()
+                    sentFrames += 1
+                    if first {
+                        first = false
+                        self.appendLog("已向小牛仪表发送首帧（Annex-B IDR）")
+                    } else if sentFrames % 180 == 0 {
+                        self.appendLog("已向小牛仪表持续送帧 \(sentFrames) 帧")
+                    }
+                }
+            }
+        }
+        feederTask = task
+    }
+
     private func startDashboardLink() {
         guard castToZeeho else { return }
         guard localVideoReceived else { return }
+        if let niuPreset = selectedNiuPreset {
+            guard !dashboardActive else { return }
+            if niuLink == nil { installNiuLink(preset: niuPreset) }
+            guard let link = niuLink else { return }
+            dashboardReturnTask?.cancel()
+            dashboardReturnTask = nil
+            if let latestIP = CPMirrorDiagnostics.localIPv4(), !latestIP.isEmpty {
+                localIP = latestIP
+            }
+            let targetIP = effectiveDashboardIP()
+            let resolvedIP = targetIP.isEmpty ? niuPreset.gateway : targetIP
+            dashboardActive = true
+            resetDashboardFrameClock()
+            zeehoStatus = "连接中"
+            transcoder.setOutputSize(width: niuPreset.width, height: niuPreset.height)
+            zeehoSpecText = "\(niuPreset.name) \(niuPreset.width)×\(niuPreset.height) · TCP 11119"
+            appendLog("开始小牛仪表投屏（\(resolvedIP):\(NiuMirrorProtocol.port)，本机 \(localIP)）")
+            stateLock.lock()
+            firstFrameSent = false
+            stateLock.unlock()
+            link.start(targetIP: resolvedIP)
+            return
+        }
         guard let link = zeehoLink else { return }
         guard !dashboardActive else { return }
         dashboardReturnTask?.cancel()
@@ -1767,6 +1887,8 @@ final class CPMirrorController: ObservableObject {
         feederTask = nil
         zeehoLink?.stop(sendPeerStop: false)
         zeehoLink = nil
+        niuLink?.stop(sendPeerStop: false)
+        niuLink = nil
         scheduleDashboardReconnect()
     }
 
@@ -1792,8 +1914,9 @@ final class CPMirrorController: ObservableObject {
                 let networkAlive = self.dashboardNetworkAlive()
                 let ip = self.effectiveDashboardIP()
                 var portStillUp = false
+                let probePort: UInt16 = self.selectedNiuPreset != nil ? NiuMirrorProtocol.port : ProjectionResumePolicy.defaultDashboardPort
                 if networkAlive && !ip.isEmpty {
-                    portStillUp = await ProjectionResumePolicy.probeTCPPort(host: ip, port: ProjectionResumePolicy.defaultDashboardPort, timeoutSec: 1.5)
+                    portStillUp = await ProjectionResumePolicy.probeTCPPort(host: ip, port: probePort, timeoutSec: 1.5)
                 }
                 guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
                 // 以本地网络与 10930 端口实测为准，不被滞后云端锁车态误导
@@ -2051,6 +2174,8 @@ final class CPMirrorController: ObservableObject {
         feederTask = nil
         zeehoLink?.stop(sendPeerStop: false)
         zeehoLink = nil
+        niuLink?.stop(sendPeerStop: false)
+        niuLink = nil
         dashboardActive = false
         zeehoStatus = status
         if localVideoReceived, phase == .streaming {
@@ -2075,6 +2200,10 @@ final class CPMirrorController: ObservableObject {
             let candidateGateway = liveSubnet + "1"
             if ProjectionResumePolicy.subnetPrefix(configured) == liveSubnet {
                 return configured
+            }
+            if selectedNiuPreset != nil,
+               (configured.isEmpty || configured == "192.168.1.1" || ZeehoMirrorLink.knownGateways.contains(configured)) {
+                return candidateGateway
             }
             if (configured.isEmpty || ZeehoMirrorLink.knownGateways.contains(configured)),
                ZeehoMirrorLink.knownGateways.contains(candidateGateway) {
@@ -2113,6 +2242,8 @@ final class CPMirrorController: ObservableObject {
         dashboardActive = false
         zeehoLink?.stop()
         zeehoLink = nil
+        niuLink?.stop()
+        niuLink = nil
         installZeehoLink()
         startDashboardLink()
     }

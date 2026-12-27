@@ -1,0 +1,333 @@
+import Foundation
+
+/// 小牛电动（NIU）Wi-Fi 仪表 H.264 投屏线协议（TCP 11119）。
+///
+/// 协议事实整理自公开开源资料（`xmz28/CarWithin` PR #326 / #412 与 `LuoJuly/Carwithin_NIU`），
+/// 在 Polaris 内以纯 Swift `Foundation` 独立实现，不包含任何第三方私有密钥、云端凭据或资源：
+/// - 控制端口：TCP `11119`
+/// - 控制帧：`05 09` 握手/心跳、`05 07` 开始、`05 08` 结束（仪表回 `06 xx`）
+/// - 校验算法：CRC-16（init `0xFFFF`，reflected poly `0xE32A`，无最终异或）
+/// - 三种视频分片方言（单片 payload ≤ 4096 字节）：
+///   1. `.countdown`（标准）：`5A A5 | u16BE(chunk+16) | 03 05 | 6×00 | u24BE(len) | u16BE(rem) | chunk | CRC16/0000 | 96`
+///   2. `.timestampCountdown`（U3 / NX 2025 / NXT Ultra / FXT Ultra）：`5A A5 | u16BE(chunk+16) | 03 05 | u8(idx%255) | u32BE(sec) | u32BE(len) | u16BE(rem) | chunk | CRC16 | 96`
+///   3. `.timestampOffset`（NX 2025 实验）：`5A A5 | u16BE(chunk+16) | 03 05 | u32BE(ms) | 4C | u32BE(len) | u32BE(off) | chunk | 96`
+public enum NiuFramingMode: String, CaseIterable, Codable, Sendable {
+    case countdown = "countdown"
+    case timestampCountdown = "timestamp_countdown"
+    case timestampOffset = "timestamp_offset"
+
+    public var title: String {
+        switch self {
+        case .countdown: return "标准倒计数"
+        case .timestampCountdown: return "时间戳＋倒计数"
+        case .timestampOffset: return "时间戳＋字节偏移"
+        }
+    }
+}
+
+public enum NiuStartupPolicy: String, Codable, Sendable {
+    /// 等待仪表回 `06 07` 成功确认后再发首帧
+    case strict
+    /// 先发 `05 09`，约 350ms 后发 `05 07`，允许直接开始发送首帧（如 NX 风速 Pro 2026 P2P 兼容）
+    case compatible
+}
+
+public struct NiuPresetProfile: Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let width: Int
+    public let height: Int
+    public let fps: Int
+    public let framingMode: NiuFramingMode
+    public let useCRC16: Bool
+    public let startupPolicy: NiuStartupPolicy
+    public let fragmentDelayMs: Int
+    public let gateway: String
+    public let verifiedNote: String
+}
+
+public enum NiuMirrorProtocol {
+    public static let port: UInt16 = 11119
+    public static let maxFragment = 4096
+    public static let maxAccessUnit = 2 * 1024 * 1024
+    public static let maxReplyLength = 4096
+
+    /// 官方抓包控制帧（尾前 2 字节即为 CRC-16 `0xFFFF / 0xE32A`）
+    public static let handshakeFrame = Data([
+        0x5A, 0xA5, 0x00, 0x0A, 0x05, 0x09,
+        0x00, 0x00, 0x00, 0x00, 0x01, 0x1C, 0xD3, 0x96,
+    ])
+
+    public static let startFrame = Data([
+        0x5A, 0xA5, 0x00, 0x06, 0x05, 0x07,
+        0x00, 0x34, 0x68, 0x96,
+    ])
+
+    public static let stopFrame = Data([
+        0x5A, 0xA5, 0x00, 0x06, 0x05, 0x08,
+        0x00, 0x60, 0xB2, 0x96,
+    ])
+
+    /// 已知小牛车型投屏预设参数（按实测与公开适配文档整理）
+    public static let presets: [NiuPresetProfile] = [
+        NiuPresetProfile(
+            id: "niuNXTHyper2024",
+            name: "小牛 NXT Hyper 2024（5 寸）",
+            width: 800, height: 260, fps: 60,
+            framingMode: .countdown, useCRC16: true, startupPolicy: .strict,
+            fragmentDelayMs: 1, gateway: "192.168.1.1",
+            verifiedNote: "iPhone 仪表 Wi-Fi 已验证出图"
+        ),
+        NiuPresetProfile(
+            id: "niuNXWindPro2026",
+            name: "小牛 NX 风速 Pro 2026（5 寸）",
+            width: 800, height: 480, fps: 60,
+            framingMode: .countdown, useCRC16: false, startupPolicy: .compatible,
+            fragmentDelayMs: 1, gateway: "192.168.1.1",
+            verifiedNote: "兼容启动（05/09 → 05/07）与 00 00 校验"
+        ),
+        NiuPresetProfile(
+            id: "niuNXHyper2024",
+            name: "小牛 NX Hyper 2024（5 寸）",
+            width: 800, height: 480, fps: 60,
+            framingMode: .countdown, useCRC16: true, startupPolicy: .strict,
+            fragmentDelayMs: 1, gateway: "192.168.1.1",
+            verifiedNote: "仪表 Wi-Fi 默认 CRC16，待实车复验"
+        ),
+        NiuPresetProfile(
+            id: "niuNXPro2025",
+            name: "小牛 NX Pro 2025（5 寸）",
+            width: 800, height: 336, fps: 60,
+            framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
+            fragmentDelayMs: 1, gateway: "192.168.1.1",
+            verifiedNote: "时间戳＋倒计数＋CRC16，待实车复验"
+        ),
+        NiuPresetProfile(
+            id: "niuFXPro2025",
+            name: "小牛 FX Pro 2025（5 寸）",
+            width: 800, height: 336, fps: 60,
+            framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
+            fragmentDelayMs: 1, gateway: "192.168.1.1",
+            verifiedNote: "时间戳＋倒计数＋CRC16，待实车复验"
+        ),
+        NiuPresetProfile(
+            id: "niuNXTUltra2025",
+            name: "小牛 NXT Ultra 2025（5 寸）",
+            width: 800, height: 336, fps: 60,
+            framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
+            fragmentDelayMs: 1, gateway: "192.168.1.1",
+            verifiedNote: "时间戳＋倒计数＋CRC16，待实车复验"
+        ),
+        NiuPresetProfile(
+            id: "niuFXTUltra2025",
+            name: "小牛 FXT Ultra 2025（5 寸）",
+            width: 800, height: 336, fps: 60,
+            framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
+            fragmentDelayMs: 1, gateway: "192.168.1.1",
+            verifiedNote: "时间戳＋倒计数＋CRC16，待实车复验"
+        ),
+        NiuPresetProfile(
+            id: "niuU3Pro2026",
+            name: "小牛 U3 Pro 2026（4.3 寸）",
+            width: 480, height: 192, fps: 60,
+            framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
+            fragmentDelayMs: 1, gateway: "192.168.1.1",
+            verifiedNote: "4.3 寸仪表 Wi-Fi 预设，待实车复验"
+        ),
+    ]
+
+    public static func presetProfile(forTargetID id: String) -> NiuPresetProfile? {
+        presets.first { $0.id == id }
+    }
+
+    /// CRC-16：初值 `0xFFFF`，反射多项式 `0xE32A`，无最终异或。
+    public static func crc16(_ data: Data) -> UInt16 {
+        var crc: UInt16 = 0xFFFF
+        for byte in data {
+            crc ^= UInt16(byte)
+            for _ in 0..<8 {
+                if (crc & 1) != 0 {
+                    crc = (crc >> 1) ^ 0xE32A
+                } else {
+                    crc >>= 1
+                }
+            }
+        }
+        return crc
+    }
+
+    /// 仪表回包解析结果
+    public enum Reply: Equatable, Sendable {
+        case startAck(status: UInt8)
+        case stopAck(status: UInt8)
+        case heartbeat
+        case other(command: UInt16, payload: Data)
+
+        public var isStartSuccess: Bool {
+            if case .startAck = self { return true }
+            return false
+        }
+    }
+
+    /// 校验并解析单个 `5A A5 | u16BE length | body... | 96` 仪表回包。
+    /// `payload` 必须恰好等于 `length` 字节（包含末尾 `0x96`）。
+    public static func parseReply(header: Data, payload: Data) -> Reply? {
+        let h = [UInt8](header)
+        guard h.count == 4, h[0] == 0x5A, h[1] == 0xA5 else { return nil }
+        let length = (Int(h[2]) << 8) | Int(h[3])
+        guard length >= 3, length <= maxReplyLength, payload.count == length else { return nil }
+        let b = [UInt8](payload)
+        guard b.last == 0x96 else { return nil }
+        let command = (UInt16(b[0]) << 8) | UInt16(b[1])
+        switch command {
+        case 0x0607:
+            return .startAck(status: b[2])
+        case 0x0608:
+            return .stopAck(status: b[2])
+        case 0x0609:
+            return .heartbeat
+        default:
+            return .other(command: command, payload: Data(b.dropLast()))
+        }
+    }
+
+    /// 将单个 H.264 Annex-B 访问单元拆分为 ≤ 4096 字节的小牛 TCP 视频分片。
+    public static func videoPackets(
+        accessUnit: Data,
+        mode: NiuFramingMode = .countdown,
+        useCRC16: Bool = true,
+        timestamp: UInt64 = 0
+    ) -> [Data] {
+        guard !accessUnit.isEmpty else { return [] }
+        switch mode {
+        case .countdown:
+            return countdownPackets(accessUnit: accessUnit, useCRC16: useCRC16)
+        case .timestampCountdown:
+            return timestampCountdownPackets(accessUnit: accessUnit, unixSeconds: timestamp)
+        case .timestampOffset:
+            return timestampOffsetPackets(accessUnit: accessUnit, unixMillis: timestamp)
+        }
+    }
+
+    /// 标准倒计数格式（兼容 CRC-16 与 `00 00` 校验）
+    public static func countdownPackets(accessUnit: Data, useCRC16: Bool = true) -> [Data] {
+        let total = accessUnit.count
+        guard total > 0, total <= 0xFFFFFF else { return [] }
+        let bytes = [UInt8](accessUnit)
+        let count = (total + maxFragment - 1) / maxFragment
+        var packets: [Data] = []
+        packets.reserveCapacity(count)
+
+        for index in 0..<count {
+            let start = index * maxFragment
+            let end = min(start + maxFragment, total)
+            let chunk = end - start
+            let payloadLength = 13 + chunk + 3 // 13B 头 + chunk + 2B CRC + 1B 0x96
+            let remaining = count - 1 - index
+
+            var body = Data()
+            body.reserveCapacity(4 + 13 + chunk + 3)
+            body.append(0x5A)
+            body.append(0xA5)
+            appendBE16(UInt16(payloadLength), to: &body)
+            body.append(0x03)
+            body.append(0x05)
+            body.append(contentsOf: [0, 0, 0, 0, 0, 0])
+            body.append(UInt8((total >> 16) & 0xFF))
+            body.append(UInt8((total >> 8) & 0xFF))
+            body.append(UInt8(total & 0xFF))
+            appendBE16(UInt16(remaining), to: &body)
+            body.append(contentsOf: bytes[start..<end])
+
+            let crc: UInt16 = useCRC16 ? crc16(body) : 0
+            appendBE16(crc, to: &body)
+            body.append(0x96)
+            packets.append(body)
+        }
+        return packets
+    }
+
+    /// 时间戳＋倒计数格式（U3 Pro / NX Pro 2025 / FX Pro 2025 / NXT Ultra / FXT Ultra），固定 CRC-16
+    public static func timestampCountdownPackets(accessUnit: Data, unixSeconds: UInt64) -> [Data] {
+        let total = accessUnit.count
+        guard total > 0, total <= maxAccessUnit else { return [] }
+        let bytes = [UInt8](accessUnit)
+        let count = (total + maxFragment - 1) / maxFragment
+        let ts = UInt32(truncatingIfNeeded: unixSeconds)
+        var packets: [Data] = []
+        packets.reserveCapacity(count)
+
+        for index in 0..<count {
+            let start = index * maxFragment
+            let end = min(start + maxFragment, total)
+            let chunk = end - start
+            let payloadLength = chunk + 16 // 13B 头尾字段 + 2B CRC + 1B 0x96 = 16
+            let remaining = count - 1 - index
+
+            var body = Data()
+            body.reserveCapacity(4 + 17 + chunk + 3)
+            body.append(0x5A)
+            body.append(0xA5)
+            appendBE16(UInt16(payloadLength), to: &body)
+            body.append(0x03)
+            body.append(0x05)
+            body.append(UInt8(index % 255))
+            appendBE32(ts, to: &body)
+            appendBE32(UInt32(total), to: &body)
+            appendBE16(UInt16(remaining), to: &body)
+            body.append(contentsOf: bytes[start..<end])
+
+            let crc = crc16(body)
+            appendBE16(crc, to: &body)
+            body.append(0x96)
+            packets.append(body)
+        }
+        return packets
+    }
+
+    /// NX 2025 实验时间戳＋字节偏移格式（无 CRC、无倒计数）
+    public static func timestampOffsetPackets(accessUnit: Data, unixMillis: UInt64) -> [Data] {
+        let total = accessUnit.count
+        guard total > 0, total <= maxAccessUnit else { return [] }
+        let bytes = [UInt8](accessUnit)
+        let count = (total + maxFragment - 1) / maxFragment
+        let ts = UInt32(truncatingIfNeeded: unixMillis)
+        var packets: [Data] = []
+        packets.reserveCapacity(count)
+
+        for index in 0..<count {
+            let offset = index * maxFragment
+            let end = min(offset + maxFragment, total)
+            let chunk = end - offset
+            let payloadLength = 16 + chunk
+
+            var body = Data()
+            body.reserveCapacity(4 + payloadLength)
+            body.append(0x5A)
+            body.append(0xA5)
+            appendBE16(UInt16(payloadLength), to: &body)
+            body.append(0x03)
+            body.append(0x05)
+            appendBE32(ts, to: &body)
+            body.append(0x4C)
+            appendBE32(UInt32(total), to: &body)
+            appendBE32(UInt32(offset), to: &body)
+            body.append(contentsOf: bytes[offset..<end])
+            body.append(0x96)
+            packets.append(body)
+        }
+        return packets
+    }
+
+    private static func appendBE16(_ value: UInt16, to data: inout Data) {
+        data.append(UInt8((value >> 8) & 0xFF))
+        data.append(UInt8(value & 0xFF))
+    }
+
+    private static func appendBE32(_ value: UInt32, to data: inout Data) {
+        data.append(UInt8((value >> 24) & 0xFF))
+        data.append(UInt8((value >> 16) & 0xFF))
+        data.append(UInt8((value >> 8) & 0xFF))
+        data.append(UInt8(value & 0xFF))
+    }
+}
