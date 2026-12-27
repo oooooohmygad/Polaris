@@ -502,7 +502,7 @@ def adapt_controller(text):
 
     private var polarisUsesPXC10930: Bool {
         if polarisIsNiuSelected || polarisNiuStreaming { return false }
-        dashboardModel.brand != .ninebot
+        return dashboardModel.brand != .ninebot
     }
 
     /// 车辆是否正在行驶中：改装外接控制器（如速牛）骑行时云端 lockStatus 可能滞后或常驻 0，
