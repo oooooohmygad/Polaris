@@ -26,6 +26,15 @@ final class NiuMirrorLink: @unchecked Sendable {
     }
 
     let profile: NiuPresetProfile
+    let targetFPS: Int
+    private var effectiveSPSLevel: UInt8? {
+        NiuMirrorProtocol.effectiveSPSLevelIDC(
+            width: profile.width,
+            height: profile.height,
+            fps: targetFPS,
+            preferredLevel: profile.patchSPSLevelIDC
+        )
+    }
     var onLog: ((String) -> Void)?
     var onState: ((State) -> Void)?
     var onStatus: ((String) -> Void)?
@@ -65,8 +74,9 @@ final class NiuMirrorLink: @unchecked Sendable {
         (profile.width, profile.height)
     }
 
-    init(profile: NiuPresetProfile) {
+    init(profile: NiuPresetProfile, targetFPS: Int? = nil) {
         self.profile = profile
+        self.targetFPS = max(10, min(60, targetFPS ?? profile.fps))
     }
 
     deinit {
@@ -114,7 +124,7 @@ final class NiuMirrorLink: @unchecked Sendable {
         }
         let conn = NWConnection(host: NWEndpoint.Host(host), port: port, using: params)
         stateLock.withLock { connection = conn }
-        log("连接小牛仪表 \(host):\(NiuMirrorProtocol.port)（\(profile.name)，\(profile.framingMode.title)，\(policyLabel)，\(profile.useCRC16 ? "CRC16" : "0000校验")\(profile.patchSPSLevelIDC.map { "，SPS=\($0)" } ?? "")）")
+        log("连接小牛仪表 \(host):\(NiuMirrorProtocol.port)（\(profile.name)，\(profile.width)×\(profile.height)@\(targetFPS)fps，\(profile.framingMode.title)，\(policyLabel)，\(profile.useCRC16 ? "CRC16" : "0000校验")\(effectiveSPSLevel.map { "，SPS=\($0)" } ?? "")）")
 
         conn.stateUpdateHandler = { [weak self, weak conn] state in
             guard let self, let conn else { return }
@@ -145,7 +155,7 @@ final class NiuMirrorLink: @unchecked Sendable {
         guard isReady else { return }
 
         let accessUnit: Data = {
-            if let level = profile.patchSPSLevelIDC {
+            if let level = effectiveSPSLevel {
                 return NiuMirrorProtocol.patchSPSLevel(rawAccessUnit, levelIDC: level)
             }
             return rawAccessUnit
@@ -154,7 +164,7 @@ final class NiuMirrorLink: @unchecked Sendable {
         let units: [Data] = {
             if profile.framingMode == .timestampCountdown {
                 var split = NiuMirrorProtocol.splitParameterSets(accessUnit)
-                if split.count == 2 {
+                if split.count == 2 && profile.startupPolicy == .doubleStart {
                     split[0] = NiuMirrorProtocol.padParameterSet(split[0], minimumBytes: 30)
                 }
                 return split

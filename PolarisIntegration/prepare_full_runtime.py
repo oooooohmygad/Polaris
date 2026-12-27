@@ -56,7 +56,7 @@ def adapt_content(text):
         '                    if controller.dashboardModel.brand != .zeeho && !PolarisInstrumentMenu.isNiuTarget(polarisSelectedTargetID) {\n                        RowDivider()\n                        bleRow\n                    }')
     text = replace_once(text,
         '        if controller.isStreamingToNinebot {\n            let liveTarget = controller.streamStats.targetIP.isEmpty ? controller.targetIP : controller.streamStats.targetIP\n            return "目标仪表：\\(liveTarget)"\n        }',
-        '        if controller.polarisNiuStreaming {\n            let status = controller.polarisNiuStatusText\n            return status.isEmpty ? "小牛 TCP 11119 投屏中" : status\n        }\n        if controller.isStreamingToNinebot {\n            let liveTarget = controller.streamStats.targetIP.isEmpty ? controller.targetIP : controller.streamStats.targetIP\n            return "目标仪表：\\(liveTarget)"\n        }\n        if let niu = PolarisInstrumentMenu.item(for: polarisSelectedTargetID), PolarisInstrumentMenu.isNiuTarget(niu.id) {\n            return "连上小牛仪表 Wi-Fi 后，直接点击下方按钮投屏（TCP 11119）"\n        }')
+        '        if controller.polarisNiuStreaming {\n            let status = controller.polarisNiuStatusText\n            return status.isEmpty ? "小牛 TCP 11119 投屏中" : status\n        }\n        if controller.isStreamingToNinebot {\n            let liveTarget = controller.streamStats.targetIP.isEmpty ? controller.targetIP : controller.streamStats.targetIP\n            return "目标仪表：\\(liveTarget)"\n        }\n        if let niu = PolarisInstrumentMenu.item(for: polarisSelectedTargetID), PolarisInstrumentMenu.isNiuTarget(niu.id) {\n            if controller.polarisNiuStatusText.hasPrefix("失败：") {\n                return controller.polarisNiuStatusText\n            }\n            return "连上小牛仪表 Wi-Fi 后，直接点击下方按钮投屏（TCP 11119）"\n        }')
     text = replace_once(text,
         'OverlayBadge(text: controller.dashboardModel.shortBadge)',
         'OverlayBadge(text: PolarisInstrumentMenu.isNiuTarget(polarisSelectedTargetID) ? "小牛 · 11119" : controller.dashboardModel.shortBadge)')
@@ -1201,6 +1201,9 @@ def adapt_controller(text):
         confirmedPowerOffSinceDashboardExit = false
         if let niuItem = PolarisInstrumentMenu.selectedNiuItem {
             let niuIP: String = {
+                if startSubnet == "172.20.10." {
+                    return polarisSubnetPrefix(cleanedIP) == startSubnet && cleanedIP != "172.20.10.1" ? cleanedIP : ""
+                }
                 if !startSubnet.isEmpty {
                     if polarisSubnetPrefix(cleanedIP) == startSubnet { return cleanedIP }
                     return startSubnet + "1"
@@ -1209,7 +1212,7 @@ def adapt_controller(text):
             }()
             cancelPendingAutoCastDelay()
             polarisNiuStreaming = true
-            polarisNiuStatusText = "正在连接 \\(niuIP):11119…"
+            polarisNiuStatusText = niuIP.isEmpty ? "手机热点模式，请手填小牛仪表 IP" : "正在连接 \\(niuIP):11119…"
             pipeline.resetFrameGate()
             pipeline.updateNiuStreaming(true)
             pipeline.update(streaming: true, targetIP: niuIP)
@@ -1227,6 +1230,24 @@ def adapt_controller(text):
                 },
                 { [weak self] status in
                     Task { @MainActor in self?.polarisNiuStatusText = status }
+                },
+                { [weak self] reason in
+                    Task { @MainActor in
+                        guard let self, self.polarisNiuStreaming else { return }
+                        self.polarisNiuStreaming = false
+                        self.polarisNiuStatusText = "失败：\\(reason)"
+                        self.pipeline.updateNiuStreaming(false)
+                        self.pipeline.update(streaming: false)
+                        self.isStreamingToNinebot = false
+                        self.keepAlive.stop()
+                        self.sensorProvider.setBackgroundLocationEnabled(false)
+                        if let rel = self.releaseHostProjection {
+                            self.releaseHostProjection = nil
+                            rel()
+                        }
+                        self.syncIdleTimerDisabled()
+                        self.syncBackgroundPowerState()
+                    }
                 }
             )
             if !started {

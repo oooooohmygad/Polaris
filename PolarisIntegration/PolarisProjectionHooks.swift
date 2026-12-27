@@ -24,7 +24,7 @@ public struct PolarisProjectionHooks {
     /// 宿主侧全软件诊断元数据（车辆电源态、CarPlay、宿主蓝牙保护板、音频保活、会话锁），拼入导出的 Polaris-Log 报告头
     public let hostDiagnosticMetadata: () -> [(String, String)]
     /// 小牛 TCP 11119 原生仪表投屏直通钩子（复用宿主 NiuMirrorLink + NiuH264Encoder）
-    public let niuStart: (_ targetID: String, _ targetIP: String, _ fps: Int, _ onLog: @escaping @Sendable (String) -> Void, _ onStatus: @escaping @Sendable (String) -> Void) -> Bool
+    public let niuStart: (_ targetID: String, _ targetIP: String, _ fps: Int, _ onLog: @escaping @Sendable (String) -> Void, _ onStatus: @escaping @Sendable (String) -> Void, _ onFailed: @escaping @Sendable (String) -> Void) -> Bool
     public let niuSubmitFrame: @Sendable (CVPixelBuffer) -> Void
     public let niuStop: () -> Void
     public let niuStatus: @Sendable () -> String
@@ -39,7 +39,7 @@ public struct PolarisProjectionHooks {
         clearNativeResumeIntent: @escaping () -> Void = {},
         isHostAudioActive: @escaping @Sendable () -> Bool = { false },
         hostDiagnosticMetadata: @escaping () -> [(String, String)] = { [] },
-        niuStart: @escaping (_ targetID: String, _ targetIP: String, _ fps: Int, _ onLog: @escaping @Sendable (String) -> Void, _ onStatus: @escaping @Sendable (String) -> Void) -> Bool = { _, _, _, _, _ in false },
+        niuStart: @escaping (_ targetID: String, _ targetIP: String, _ fps: Int, _ onLog: @escaping @Sendable (String) -> Void, _ onStatus: @escaping @Sendable (String) -> Void, _ onFailed: @escaping @Sendable (String) -> Void) -> Bool = { _, _, _, _, _, _ in false },
         niuSubmitFrame: @escaping @Sendable (CVPixelBuffer) -> Void = { _ in },
         niuStop: @escaping () -> Void = {},
         niuStatus: @escaping @Sendable () -> String = { "" }
@@ -198,14 +198,14 @@ enum PolarisInstrumentMenu {
             Item(id: "zeehoAE2Pro", title: "极核 AE2 Pro 5 寸", subtitle: "1600×770 · PXC", baseModelRawValue: "zeehoae3"),
         ]),
         Group(id: "niu", title: "小牛", items: [
-            Item(id: "niuNXTHyper2024", title: "小牛 NXT Hyper 2024（5 寸）", subtitle: "800×260 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuNXWindPro2026", title: "小牛 NX 风速 Pro 2026（5 寸）", subtitle: "800×480 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuNXHyper2024", title: "小牛 NX Hyper 2024（5 寸）", subtitle: "800×480 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuNXPro2025", title: "小牛 NX Pro 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuFXPro2025", title: "小牛 FX Pro 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuNXTUltra2025", title: "小牛 NXT Ultra 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuFXTUltra2025", title: "小牛 FXT Ultra 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuU3Pro2026", title: "小牛 U3 Pro 2026（4.3 寸）", subtitle: "480×192 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "4.3inch"),
+            Item(id: "niuNXTHyper2024", title: "小牛 NXT Hyper 2024（5 寸）", subtitle: "800×260 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuNXWindPro2026", title: "小牛 NX 风速 Pro / ABS 2026（5 寸）", subtitle: "800×480 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuNXHyper2024", title: "小牛 NX Hyper 2024（5 寸）", subtitle: "800×480 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuNXPro2025", title: "小牛 NX Pro 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuFXPro2025", title: "小牛 FX Pro 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuNXTUltra2025", title: "小牛 NXT Ultra 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuFXTUltra2025", title: "小牛 FXT Ultra 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuU3Pro2026", title: "小牛 U3 Pro 2026（4.3 寸）", subtitle: "480×192 · 小牛 TCP 11119", baseModelRawValue: "4.3inch"),
         ]),
         Group(id: "tailing", title: "台铃", items: [
             Item(id: "tailing43", title: "台铃 4.3 寸 TL-DASH-V2", subtitle: "480×272 · PXC", baseModelRawValue: "4.3inch"),

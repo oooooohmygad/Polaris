@@ -51,6 +51,14 @@ final class InstrumentTargetStore: ObservableObject {
         UserDefaults.standard.set(id, forKey: Self.key)
     }
 
+    /// 跨模块（如 Tab 3 仪表尺寸选择器通过 `@AppStorage` 直写共享键）后强制从 UserDefaults 同步。
+    func reloadFromDefaults() {
+        let saved = UserDefaults.standard.string(forKey: Self.key) ?? Self.automaticID
+        if saved != targetID {
+            targetID = saved
+        }
+    }
+
     /// 仪表侧尺寸设置发生变化时调用：把仪表型号映射成共享目标，CarPlay 立即跟随。
     /// 返回值表示是否成功映射（未收录的型号不覆盖用户既有选择）。
     @discardableResult

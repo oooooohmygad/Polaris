@@ -65,6 +65,37 @@ final class CPVideoTranscoder {
         MirrorLogStore.append("投屏参数：\(Int(fps))fps · \(bitrate / 1_000_000)Mbps · \(CPDisplayConfig.zeehoProfile.title)")
     }
 
+    /// 按目标协议（如小牛不同分辨率仪表）显式配置输出尺寸、帧率、码率与编码档位。
+    func configureOutput(width newWidth: Int, height newHeight: Int,
+                         fps newFPS: Double, bitrate newBitrate: Int, useBaseline: Bool) {
+        encodeLock.lock()
+        let nextProfile: CFString = useBaseline
+            ? kVTProfileLevel_H264_Baseline_AutoLevel
+            : kVTProfileLevel_H264_High_AutoLevel
+        let clampedFPS = max(10.0, min(60.0, newFPS))
+        let clampedBitrate = max(500_000, min(8_000_000, newBitrate))
+        guard newWidth != width || newHeight != height
+                || clampedFPS != fps || clampedBitrate != bitrate
+                || profileLevel != nextProfile else {
+            encodeLock.unlock()
+            return
+        }
+        width = newWidth
+        height = newHeight
+        fps = clampedFPS
+        bitrate = clampedBitrate
+        profileLevel = nextProfile
+        let stale = encoder
+        encoder = nil
+        encoderParamSets = nil
+        encodedResult = nil
+        encodeTickets.cancel()
+        encodeLock.broadcast()
+        encodeLock.unlock()
+        discardEncoder(stale)
+        MirrorLogStore.append("投屏输出参数切换为 \(newWidth)×\(newHeight) @\(Int(clampedFPS))fps · \(String(format: "%.1f", Double(clampedBitrate) / 1_000_000.0))Mbps · \(useBaseline ? "Baseline" : "High")")
+    }
+
     /// 按协商结果切换输出尺寸（如极核其他尺寸仪表）。下一次编码前生效，
     /// 旧编码器即刻废弃，新会话按新尺寸创建。
     func setOutputSize(width newWidth: Int, height newHeight: Int) {

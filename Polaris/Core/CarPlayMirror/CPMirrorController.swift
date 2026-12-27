@@ -119,13 +119,22 @@ final class CPMirrorController: ObservableObject {
     /// 属性默认值发生在非隔离上下文，不能直接读 MainActor 隔离的 store，
     /// 因此在主线程的入口处同步一次即可。
     func syncInstrumentTargetFromStore(instrumentModelID: String? = nil) {
+        InstrumentTargetStore.shared.reloadFromDefaults()
+        let wasNiu = selectedNiuPreset != nil
         // 任一侧有自适应能力即可覆盖另一侧：共享选择为「自动适配」时，
         // 回退到仪表当前尺寸对应的目标，避免 CarPlay 拿不到规格。
         let current = InstrumentTargetStore.shared
             .effectiveTargetID(instrumentModelID: instrumentModelID)
         guard current != zeehoModelID else { return }
         zeehoModelID = current
+        let isNiu = selectedNiuPreset != nil
         zeehoLink?.preferredProfile = Self.profile(for: current)
+        if let niuPreset = selectedNiuPreset {
+            zeehoSpecText = "\(niuPreset.name) \(niuPreset.width)×\(niuPreset.height) @\(niuPreset.fps)fps · TCP 11119"
+        }
+        if phase.isRunning, castToZeeho, wasNiu != isNiu {
+            retryDashboardLink()
+        }
     }
 
 
@@ -1690,7 +1699,7 @@ final class CPMirrorController: ObservableObject {
     }
 
     private func installNiuLink(preset: NiuPresetProfile) {
-        let link = NiuMirrorLink(profile: preset)
+        let link = NiuMirrorLink(profile: preset, targetFPS: preset.fps)
         link.onLog = { [weak self] in self?.appendLog($0) }
         link.onState = { [weak self, weak link] state in
             guard let self, let link, self.niuLink === link, self.phase.isRunning else { return }
@@ -1784,13 +1793,35 @@ final class CPMirrorController: ObservableObject {
             if let latestIP = CPMirrorDiagnostics.localIPv4(), !latestIP.isEmpty {
                 localIP = latestIP
             }
-            let targetIP = effectiveDashboardIP()
-            let resolvedIP = targetIP.isEmpty ? niuPreset.gateway : targetIP
+            let ipResolution = NiuMirrorProtocol.resolveTargetIP(
+                configured: dashboardIP,
+                localIP: localIP,
+                fallbackGateway: niuPreset.gateway
+            )
+            if ipResolution.needsManualIP {
+                zeehoStatus = "请手填小牛仪表 IP"
+                appendLog("当前处于手机个人热点网段（\(localIP)），.1 为手机自身；请在设置中手填小牛仪表分配到的 IPv4 地址")
+                if localVideoReceived, phase == .streaming { setPhase(.localStreaming) }
+                syncCastIsland()
+                return
+            }
+            let resolvedIP = ipResolution.ip
             dashboardActive = true
             resetDashboardFrameClock()
             zeehoStatus = "连接中"
-            transcoder.setOutputSize(width: niuPreset.width, height: niuPreset.height)
-            zeehoSpecText = "\(niuPreset.name) \(niuPreset.width)×\(niuPreset.height) · TCP 11119"
+            let niuBitrate = NiuMirrorProtocol.recommendedBitrate(
+                width: niuPreset.width,
+                height: niuPreset.height,
+                fps: niuPreset.fps
+            )
+            transcoder.configureOutput(
+                width: niuPreset.width,
+                height: niuPreset.height,
+                fps: Double(niuPreset.fps),
+                bitrate: niuBitrate,
+                useBaseline: niuPreset.patchSPSLevelIDC != nil
+            )
+            zeehoSpecText = "\(niuPreset.name) \(niuPreset.width)×\(niuPreset.height) @\(niuPreset.fps)fps · TCP 11119"
             appendLog("开始小牛仪表投屏（\(resolvedIP):\(NiuMirrorProtocol.port)，本机 \(localIP)）")
             stateLock.lock()
             firstFrameSent = false
@@ -1798,6 +1829,7 @@ final class CPMirrorController: ObservableObject {
             link.start(targetIP: resolvedIP)
             return
         }
+        transcoder.configureCastSettings()
         guard let link = zeehoLink else { return }
         guard !dashboardActive else { return }
         dashboardReturnTask?.cancel()
@@ -2210,14 +2242,18 @@ final class CPMirrorController: ObservableObject {
         if configured.isEmpty, let intent = ProjectionResumePolicy.loadIntent(for: .carPlay) {
             configured = intent.dashboardIP.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        if selectedNiuPreset != nil {
+            let resolved = NiuMirrorProtocol.resolveTargetIP(
+                configured: configured,
+                localIP: local,
+                fallbackGateway: selectedNiuPreset?.gateway ?? "192.168.1.1"
+            )
+            return resolved.ip
+        }
         if !liveSubnet.isEmpty {
             let candidateGateway = liveSubnet + "1"
             if ProjectionResumePolicy.subnetPrefix(configured) == liveSubnet {
                 return configured
-            }
-            if selectedNiuPreset != nil,
-               (configured.isEmpty || configured == "192.168.1.1" || ZeehoMirrorLink.knownGateways.contains(configured)) {
-                return candidateGateway
             }
             if (configured.isEmpty || ZeehoMirrorLink.knownGateways.contains(configured)),
                ZeehoMirrorLink.knownGateways.contains(candidateGateway) {

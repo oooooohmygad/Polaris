@@ -105,29 +105,34 @@ public enum NiuMirrorProtocol {
     ])
 
     /// 已知小牛车型投屏预设参数（按实测与公开适配文档整理）
+    public static let knownGateways: Set<String> = [
+        "192.168.0.1", "192.168.1.1", "192.168.4.1",
+        "192.168.13.1", "192.168.43.1", "192.168.49.1",
+    ]
+
     public static let presets: [NiuPresetProfile] = [
         NiuPresetProfile(
             id: "niuNXTHyper2024",
             name: "小牛 NXT Hyper 2024（5 寸）",
-            width: 800, height: 260, fps: 60,
+            width: 800, height: 260, fps: 30,
             framingMode: .countdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
             verifiedNote: "iPhone 仪表 Wi-Fi 已验证出图"
         ),
         NiuPresetProfile(
             id: "niuNXWindPro2026",
-            name: "小牛 NX 风速 Pro 2026（5 寸）",
-            width: 800, height: 480, fps: 60,
+            name: "小牛 NX 风速 Pro / ABS 2026（5 寸）",
+            width: 800, height: 480, fps: 25,
             framingMode: .countdown, useCRC16: false, startupPolicy: .doubleStart,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "双启动握手（05/09 → 05/07 → 等 06/07 → 05/07）、00 00 校验、SPS 2.2",
+            verifiedNote: "双启动握手（05/09 → 05/07 → 等 06/07 → 05/07）、00 00 校验、25fps@SPS 2.2",
             patchSPSLevelIDC: 22,
             sendPeriodicHeartbeat: false
         ),
         NiuPresetProfile(
             id: "niuNXHyper2024",
             name: "小牛 NX Hyper 2024（5 寸）",
-            width: 800, height: 480, fps: 60,
+            width: 800, height: 480, fps: 30,
             framingMode: .countdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
             verifiedNote: "仪表 Wi-Fi 默认 CRC16，待实车复验"
@@ -135,47 +140,104 @@ public enum NiuMirrorProtocol {
         NiuPresetProfile(
             id: "niuNXPro2025",
             name: "小牛 NX Pro 2025（5 寸）",
-            width: 800, height: 336, fps: 60,
+            width: 800, height: 336, fps: 30,
             framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "时间戳＋倒计数＋CRC16，待实车复验"
+            verifiedNote: "时间戳＋倒计数＋CRC16，关闭主动心跳，待实车复验",
+            sendPeriodicHeartbeat: false
         ),
         NiuPresetProfile(
             id: "niuFXPro2025",
             name: "小牛 FX Pro 2025（5 寸）",
-            width: 800, height: 336, fps: 60,
+            width: 800, height: 336, fps: 30,
             framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "时间戳＋倒计数＋CRC16，待实车复验"
+            verifiedNote: "时间戳＋倒计数＋CRC16，关闭主动心跳，待实车复验",
+            sendPeriodicHeartbeat: false
         ),
         NiuPresetProfile(
             id: "niuNXTUltra2025",
             name: "小牛 NXT Ultra 2025（5 寸）",
-            width: 800, height: 336, fps: 60,
+            width: 800, height: 336, fps: 30,
             framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "时间戳＋倒计数＋CRC16，待实车复验"
+            verifiedNote: "时间戳＋倒计数＋CRC16，关闭主动心跳，待实车复验",
+            sendPeriodicHeartbeat: false
         ),
         NiuPresetProfile(
             id: "niuFXTUltra2025",
             name: "小牛 FXT Ultra 2025（5 寸）",
-            width: 800, height: 336, fps: 60,
+            width: 800, height: 336, fps: 30,
             framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "时间戳＋倒计数＋CRC16，待实车复验"
+            verifiedNote: "时间戳＋倒计数＋CRC16，关闭主动心跳，待实车复验",
+            sendPeriodicHeartbeat: false
         ),
         NiuPresetProfile(
             id: "niuU3Pro2026",
             name: "小牛 U3 Pro 2026（4.3 寸）",
-            width: 480, height: 192, fps: 60,
+            width: 480, height: 192, fps: 30,
             framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "4.3 寸仪表 Wi-Fi 预设，待实车复验"
+            verifiedNote: "4.3 寸仪表 Wi-Fi 预设，关闭主动心跳，待实车复验",
+            sendPeriodicHeartbeat: false
         ),
     ]
 
     public static func presetProfile(forTargetID id: String) -> NiuPresetProfile? {
         presets.first { $0.id == id }
+    }
+
+    /// 根据实际输出分辨率与帧率计算合规的 H.264 `level_idc`（防止 800×480@30/60fps 误标 Level 2.2）。
+    /// H.264 Level 2.2 的 MaxMBPS = 40,500（800×480 = 1500 宏块 → 最高 27 FPS）。
+    public static func effectiveSPSLevelIDC(width: Int, height: Int, fps: Int, preferredLevel: UInt8?) -> UInt8? {
+        guard let preferredLevel else { return nil }
+        let mbW = (max(16, width) + 15) / 16
+        let mbH = (max(16, height) + 15) / 16
+        let mbRate = mbW * mbH * max(1, fps)
+        if preferredLevel <= 22 && mbRate > 40_500 {
+            return mbRate > 108_000 ? 31 : 30
+        }
+        if preferredLevel <= 30 && mbRate > 108_000 {
+            return 31
+        }
+        return preferredLevel
+    }
+
+    /// 按 0.16 bit/pixel（对齐实车基准）估算小牛目标码率，限幅 0.8–6 Mbps。
+    public static func recommendedBitrate(width: Int, height: Int, fps: Int) -> Int {
+        let bits = Double(max(16, width) * max(16, height) * max(10, fps)) * 0.16
+        return max(800_000, min(6_000_000, Int(bits.rounded())))
+    }
+
+    /// 解析小牛目标 IPv4：
+    /// - 手机开个人热点（`172.20.10.x`）时 `.1` 是手机自身，未手填仪表 IP 时返回 `needsManualIP = true`；
+    /// - 其他 Wi-Fi 网段同 `/24` 时优先保留手填地址，否则自动回退为当前网段网关 `.1`。
+    public static func resolveTargetIP(configured: String, localIP: String, fallbackGateway: String = "192.168.1.1") -> (ip: String, needsManualIP: Bool) {
+        let cleaned = configured.trimmingCharacters(in: .whitespacesAndNewlines)
+        let local = localIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        let liveSubnet = ipv4SubnetPrefix(local)
+        let configuredSubnet = ipv4SubnetPrefix(cleaned)
+        if !liveSubnet.isEmpty {
+            let isPhoneHotspot = liveSubnet == "172.20.10."
+            if !cleaned.isEmpty && configuredSubnet == liveSubnet {
+                if isPhoneHotspot && cleaned == liveSubnet + "1" {
+                    return ("", true)
+                }
+                return (cleaned, false)
+            }
+            if isPhoneHotspot {
+                return ("", true)
+            }
+            return (liveSubnet + "1", false)
+        }
+        return (cleaned.isEmpty ? fallbackGateway : cleaned, false)
+    }
+
+    private static func ipv4SubnetPrefix(_ ip: String) -> String {
+        let parts = ip.split(separator: ".")
+        guard parts.count == 4, parts.allSatisfy({ Int($0) != nil }) else { return "" }
+        return "\(parts[0]).\(parts[1]).\(parts[2])."
     }
 
     /// CRC-16：初值 `0xFFFF`，反射多项式 `0xE32A`，无最终异或。

@@ -150,6 +150,9 @@ final class NiuH264Encoder: @unchecked Sendable {
         )
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: fps as CFNumber)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_AverageBitRate, value: bitrate as CFNumber)
+        let byteLimit = max(1, bitrate * 3 / 2 / 8)
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_DataRateLimits, value: [byteLimit, 1] as CFArray)
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxFrameDelayCount, value: 0 as CFNumber)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: (fps * 2) as CFNumber)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, value: 2.0 as CFNumber)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, value: kCFBooleanTrue)
@@ -157,6 +160,13 @@ final class NiuH264Encoder: @unchecked Sendable {
 
         var transfer: VTPixelTransferSession?
         VTPixelTransferSessionCreate(allocator: kCFAllocatorDefault, pixelTransferSessionOut: &transfer)
+        if let transfer {
+            VTSessionSetProperty(
+                transfer,
+                key: kVTPixelTransferPropertyKey_ScalingMode,
+                value: kVTScalingMode_Letterbox
+            )
+        }
 
         var createdPool: CVPixelBufferPool?
         let poolAttrs: [String: Any] = [

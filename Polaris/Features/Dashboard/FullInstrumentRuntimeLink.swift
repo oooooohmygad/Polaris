@@ -16,7 +16,8 @@ final class PolarisNiuDashboardOutput: @unchecked Sendable {
         targetIP: String,
         fps: Int,
         onLog: @escaping @Sendable (String) -> Void,
-        onStatus: @escaping @Sendable (String) -> Void
+        onStatus: @escaping @Sendable (String) -> Void,
+        onFailed: @escaping @Sendable (String) -> Void
     ) -> Bool {
         stop()
         guard let preset = NiuMirrorProtocol.presetProfile(forTargetID: targetID) else {
@@ -24,23 +25,33 @@ final class PolarisNiuDashboardOutput: @unchecked Sendable {
             return false
         }
         let localIP = CPMirrorDiagnostics.localIPv4() ?? ""
-        let liveSubnet = ProjectionResumePolicy.subnetPrefix(localIP)
-        let cleaned = targetIP.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedIP: String = {
-            if !liveSubnet.isEmpty {
-                if ProjectionResumePolicy.subnetPrefix(cleaned) == liveSubnet { return cleaned }
-                return liveSubnet + "1"
-            }
-            return cleaned.isEmpty ? preset.gateway : cleaned
-        }()
+        let ipResolution = NiuMirrorProtocol.resolveTargetIP(
+            configured: targetIP,
+            localIP: localIP,
+            fallbackGateway: preset.gateway
+        )
+        if ipResolution.needsManualIP {
+            let msg = "手机热点模式，请手填小牛仪表 IP"
+            lock.withLock { statusText = "失败：\(msg)" }
+            onLog("当前处于手机个人热点网段（\(localIP)），.1 为手机自身；请手填小牛仪表分配到的 IPv4 地址后再投屏")
+            onStatus("失败：\(msg)")
+            onFailed(msg)
+            return false
+        }
+        let resolvedIP = ipResolution.ip
 
-        let newLink = NiuMirrorLink(profile: preset)
         let effectiveFPS = max(10, min(preset.fps, fps))
+        let bitrate = NiuMirrorProtocol.recommendedBitrate(
+            width: preset.width,
+            height: preset.height,
+            fps: effectiveFPS
+        )
+        let newLink = NiuMirrorLink(profile: preset, targetFPS: effectiveFPS)
         let newEncoder = NiuH264Encoder(
             width: preset.width,
             height: preset.height,
             fps: effectiveFPS,
-            bitrate: preset.width <= 480 ? 2_000_000 : 3_000_000,
+            bitrate: bitrate,
             useBaseline: preset.patchSPSLevelIDC != nil,
             onFrame: { [weak newLink] annexB, isKeyframe in
                 guard let newLink, newLink.isReady else { return }
@@ -52,13 +63,17 @@ final class PolarisNiuDashboardOutput: @unchecked Sendable {
             self?.lock.withLock { self?.statusText = text }
             onStatus(text)
         }
-        newLink.onState = { [weak self, weak newEncoder] state in
+        newLink.onState = { [weak self, weak newEncoder, weak newLink] state in
+            guard let self else { return }
             if case .ready = state {
                 newEncoder?.requestKeyframe()
             }
             if case .failed(let reason) = state {
-                self?.lock.withLock { self?.statusText = "失败：\(reason)" }
+                let isCurrent = self.lock.withLock { self.link === newLink }
+                guard isCurrent else { return }
+                self.failCleanup(reason: reason)
                 onStatus("失败：\(reason)")
+                onFailed(reason)
             }
         }
         lock.withLock {
@@ -67,10 +82,24 @@ final class PolarisNiuDashboardOutput: @unchecked Sendable {
             active = true
             statusText = "正在连接 \(resolvedIP):\(NiuMirrorProtocol.port)…"
         }
-        onLog("仪表主页启动小牛投屏：\(preset.name) → \(resolvedIP):\(NiuMirrorProtocol.port)（本机 \(localIP.isEmpty ? "未取得IP" : localIP)）")
+        onLog("仪表主页启动小牛投屏：\(preset.name) \(preset.width)×\(preset.height)@\(effectiveFPS)fps / \(String(format: "%.1f", Double(bitrate) / 1_000_000.0))Mbps → \(resolvedIP):\(NiuMirrorProtocol.port)（本机 \(localIP.isEmpty ? "未取得IP" : localIP)）")
         onStatus("正在连接 \(resolvedIP):\(NiuMirrorProtocol.port)…")
         newLink.start(targetIP: resolvedIP)
         return true
+    }
+
+    private func failCleanup(reason: String) {
+        let (oldLink, oldEnc) = lock.withLock { () -> (NiuMirrorLink?, NiuH264Encoder?) in
+            active = false
+            let l = link
+            let e = encoder
+            link = nil
+            encoder = nil
+            statusText = "失败：\(reason)"
+            return (l, e)
+        }
+        oldEnc?.invalidate()
+        oldLink?.stop(sendPeerStop: false)
     }
 
     func submitFrame(_ pixelBuffer: CVPixelBuffer) {
@@ -158,9 +187,9 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
             hostDiagnosticMetadata: {
                 Self.buildHostDiagnosticMetadata()
             },
-            niuStart: { [weak self] targetID, targetIP, fps, onLog, onStatus in
+            niuStart: { [weak self] targetID, targetIP, fps, onLog, onStatus, onFailed in
                 guard let self else { return false }
-                return self.niuOutput.start(targetID: targetID, targetIP: targetIP, fps: fps, onLog: onLog, onStatus: onStatus)
+                return self.niuOutput.start(targetID: targetID, targetIP: targetIP, fps: fps, onLog: onLog, onStatus: onStatus, onFailed: onFailed)
             },
             niuSubmitFrame: { [niuOutput] pb in
                 niuOutput.submitFrame(pb)

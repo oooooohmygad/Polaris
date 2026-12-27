@@ -98,6 +98,7 @@ struct MirrorView: View {
         view
             .onAppear {
                 // 只做本地检查；蓝牙/定位/本地网络权限一律延迟到真正需要时
+                controller.syncInstrumentTargetFromStore()
                 store.recheckIdentity()
                 overlaySource.synchronizeEnabled()
                 bmsOverlayCustom = BMSOverlayConfig.customPoint != nil
@@ -244,14 +245,17 @@ struct MirrorView: View {
         let local = CPMirrorDiagnostics.localIPv4() ?? ""
         let liveSubnet = ProjectionResumePolicy.subnetPrefix(local)
         let isNiu = NiuMirrorProtocol.presetProfile(forTargetID: controller.zeehoModelID) != nil
+        if isNiu {
+            return NiuMirrorProtocol.resolveTargetIP(
+                configured: configured,
+                localIP: local,
+                fallbackGateway: "192.168.1.1"
+            ).ip
+        }
         if !liveSubnet.isEmpty {
             let candidateGateway = liveSubnet + "1"
             if ProjectionResumePolicy.subnetPrefix(configured) == liveSubnet {
                 return configured
-            }
-            if isNiu,
-               (configured.isEmpty || configured == "192.168.1.1" || ZeehoMirrorLink.knownGateways.contains(configured)) {
-                return candidateGateway
             }
             if (configured.isEmpty || ZeehoMirrorLink.knownGateways.contains(configured)),
                ZeehoMirrorLink.knownGateways.contains(candidateGateway) {
@@ -760,13 +764,19 @@ struct MirrorView: View {
             store.commitWiFi()
             store.commitDashboardIP()
             store.commitCastToZeeho()
+            controller.syncInstrumentTargetFromStore()
 
             let effectiveDashIP = resolvedDashboardIP()
             let onDashNet = CPUserFacing.onDashboardSubnet(effectiveDashIP)
             var castDash = store.castToZeeho
             if castDash, !onDashNet {
                 castDash = false
-                controller.appendLog("当前不在仪表网段（家里/其他 Wi-Fi），先只开本机 CarPlay；投仪表请连车机热点后再打开开关")
+                if NiuMirrorProtocol.presetProfile(forTargetID: controller.zeehoModelID) != nil,
+                   effectiveDashIP.isEmpty {
+                    controller.appendLog("当前处于手机个人热点网段，请先在设置中手填小牛仪表 IPv4 地址后再开启投屏")
+                } else {
+                    controller.appendLog("当前不在仪表网段（家里/其他 Wi-Fi），先只开本机 CarPlay；投仪表请连车机热点后再打开开关")
+                }
             }
 
             let results = await runChecks(includeDashboard: castDash, dashboardIPOverride: effectiveDashIP)

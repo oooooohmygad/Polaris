@@ -11,6 +11,7 @@ struct NiuMirrorProtocolTests {
         testPresetProfiles()
         testSplitParameterSets()
         testPatchSPSLevelAndPadParameterSet()
+        testEffectiveSPSLevelBitrateAndIPResolution()
         print("POLARIS NIU mirror protocol contracts passed")
     }
 
@@ -108,11 +109,13 @@ struct NiuMirrorProtocolTests {
     private static func testPresetProfiles() {
         precondition(NiuMirrorProtocol.presets.count == 8)
         let nxt = NiuMirrorProtocol.presetProfile(forTargetID: "niuNXTHyper2024")!
-        precondition(nxt.width == 800 && nxt.height == 260 && nxt.framingMode == .countdown && nxt.useCRC16)
+        precondition(nxt.width == 800 && nxt.height == 260 && nxt.fps == 30 && nxt.framingMode == .countdown && nxt.useCRC16 && nxt.sendPeriodicHeartbeat)
         let nxWind = NiuMirrorProtocol.presetProfile(forTargetID: "niuNXWindPro2026")!
-        precondition(nxWind.width == 800 && nxWind.height == 480 && nxWind.startupPolicy == .doubleStart && !nxWind.useCRC16 && nxWind.patchSPSLevelIDC == 22 && !nxWind.sendPeriodicHeartbeat)
+        precondition(nxWind.width == 800 && nxWind.height == 480 && nxWind.fps == 25 && nxWind.startupPolicy == .doubleStart && !nxWind.useCRC16 && nxWind.patchSPSLevelIDC == 22 && !nxWind.sendPeriodicHeartbeat)
+        let nx25 = NiuMirrorProtocol.presetProfile(forTargetID: "niuNXPro2025")!
+        precondition(nx25.width == 800 && nx25.height == 336 && !nx25.sendPeriodicHeartbeat)
         let u3 = NiuMirrorProtocol.presetProfile(forTargetID: "niuU3Pro2026")!
-        precondition(u3.width == 480 && u3.height == 192 && u3.framingMode == .timestampCountdown)
+        precondition(u3.width == 480 && u3.height == 192 && u3.framingMode == .timestampCountdown && !u3.sendPeriodicHeartbeat)
     }
 
     private static func testSplitParameterSets() {
@@ -148,5 +151,33 @@ struct NiuMirrorProtocolTests {
 
         let longParam = Data(repeating: 0x02, count: 40)
         precondition(NiuMirrorProtocol.padParameterSet(longParam, minimumBytes: 30) == longParam)
+    }
+
+    private static func testEffectiveSPSLevelBitrateAndIPResolution() {
+        // 800x480 = 1500 macroblocks; Level 2.2 caps at 40,500 MB/s (27 fps)
+        precondition(NiuMirrorProtocol.effectiveSPSLevelIDC(width: 800, height: 480, fps: 13, preferredLevel: 22) == 22)
+        precondition(NiuMirrorProtocol.effectiveSPSLevelIDC(width: 800, height: 480, fps: 25, preferredLevel: 22) == 22)
+        precondition(NiuMirrorProtocol.effectiveSPSLevelIDC(width: 800, height: 480, fps: 27, preferredLevel: 22) == 22)
+        precondition(NiuMirrorProtocol.effectiveSPSLevelIDC(width: 800, height: 480, fps: 30, preferredLevel: 22) == 30)
+        precondition(NiuMirrorProtocol.effectiveSPSLevelIDC(width: 800, height: 480, fps: 60, preferredLevel: 22) == 30)
+        precondition(NiuMirrorProtocol.effectiveSPSLevelIDC(width: 800, height: 260, fps: 30, preferredLevel: nil) == nil)
+
+        // 0.16 bpp bitrate clamped 0.8-6.0 Mbps
+        let nxBitrate = NiuMirrorProtocol.recommendedBitrate(width: 800, height: 480, fps: 25)
+        precondition(nxBitrate == 1_536_000)
+        precondition(NiuMirrorProtocol.recommendedBitrate(width: 480, height: 192, fps: 10) == 800_000)
+        precondition(NiuMirrorProtocol.recommendedBitrate(width: 1920, height: 1080, fps: 60) == 6_000_000)
+
+        // Dashboard AP vs phone hotspot vs manual LAN IP
+        let ap = NiuMirrorProtocol.resolveTargetIP(configured: "192.168.0.1", localIP: "192.168.1.2")
+        precondition(ap.ip == "192.168.1.1" && !ap.needsManualIP)
+        let hotspotAuto = NiuMirrorProtocol.resolveTargetIP(configured: "192.168.1.1", localIP: "172.20.10.1")
+        precondition(hotspotAuto.ip.isEmpty && hotspotAuto.needsManualIP)
+        let hotspotSelf = NiuMirrorProtocol.resolveTargetIP(configured: "172.20.10.1", localIP: "172.20.10.1")
+        precondition(hotspotSelf.ip.isEmpty && hotspotSelf.needsManualIP)
+        let hotspotManual = NiuMirrorProtocol.resolveTargetIP(configured: "172.20.10.4", localIP: "172.20.10.1")
+        precondition(hotspotManual.ip == "172.20.10.4" && !hotspotManual.needsManualIP)
+        let lanManual = NiuMirrorProtocol.resolveTargetIP(configured: "192.168.31.88", localIP: "192.168.31.5")
+        precondition(lanManual.ip == "192.168.31.88" && !lanManual.needsManualIP)
     }
 }
