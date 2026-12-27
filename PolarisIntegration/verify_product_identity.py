@@ -363,7 +363,7 @@ require("private let encodeLock = NSCondition()" in transcoder
         and "encodeLock.wait(until: deadline)" in transcoder
         and "sourceFrameRefcon: UnsafeMutableRawPointer(bitPattern: ticket)" in transcoder
         and "guard encodeTickets.accepts(ticket), encodedResult == nil else" in transcoder
-        and transcoder.count("encodeTickets.cancel()") == 4
+        and transcoder.count("encodeTickets.cancel()") == 5
         and "Thread.sleep(forTimeInterval: 0.005)" not in transcoder,
         "CarPlay encoder callback identity and wakeup")
 
