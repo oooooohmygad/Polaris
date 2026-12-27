@@ -237,16 +237,21 @@ struct MirrorView: View {
         }
     }
 
-    /// 结合当前手机 Wi-Fi 网段推导有效极核仪表 IP：
-    /// 若配置的是默认已知网关（如 192.168.0.1），而实际连的是另一极核网段（如 192.168.49.x），自动切到 192.168.49.1。
+    /// 结合当前手机 Wi-Fi 网段推导有效仪表 IP：
+    /// 极核自动适配已知网段；小牛（192.168.1.x 等）自动跟随当前 Wi-Fi `/24` 网关。
     private func resolvedDashboardIP() -> String {
         let configured = store.dashboardIP.trimmingCharacters(in: .whitespacesAndNewlines)
         let local = CPMirrorDiagnostics.localIPv4() ?? ""
         let liveSubnet = ProjectionResumePolicy.subnetPrefix(local)
+        let isNiu = NiuMirrorProtocol.presetProfile(forTargetID: controller.zeehoModelID) != nil
         if !liveSubnet.isEmpty {
             let candidateGateway = liveSubnet + "1"
             if ProjectionResumePolicy.subnetPrefix(configured) == liveSubnet {
                 return configured
+            }
+            if isNiu,
+               (configured.isEmpty || configured == "192.168.1.1" || ZeehoMirrorLink.knownGateways.contains(configured)) {
+                return candidateGateway
             }
             if (configured.isEmpty || ZeehoMirrorLink.knownGateways.contains(configured)),
                ZeehoMirrorLink.knownGateways.contains(candidateGateway) {
@@ -257,7 +262,7 @@ struct MirrorView: View {
     }
 
     private func maybeAutoStartCarPlay() {
-        guard model.isLoggedIn, scenePhase == .active, !runningChecks, mirrorStartTask == nil else { return }
+        guard model.canEnterMainApp, scenePhase == .active, !runningChecks, mirrorStartTask == nil else { return }
         guard ProjectionSessionGate.shared.owner == nil else { return }
         // 自动续投由进程级主管统一驱动，前台不重复触发
         guard !controller.shouldAutoResumeAfterReconnect else { return }
@@ -742,11 +747,11 @@ struct MirrorView: View {
     /// 硬性失败内联展示原因，不再弹窗打断。
     @MainActor
     private func startMirror(automatic: Bool = false) {
-        guard model.isLoggedIn, mirrorStartTask == nil else { return }
+        guard model.canEnterMainApp, mirrorStartTask == nil else { return }
         checkFailure = nil
         mirrorStartTask = Task {
             defer { mirrorStartTask = nil }
-            guard !Task.isCancelled, model.isLoggedIn else { return }
+            guard !Task.isCancelled, model.canEnterMainApp else { return }
             // 权限在这一步才请求：本地网络（CarPlay 会话必需）+ Wi-Fi 名称检测（定位）
             CPLocalNetworkGate.requestAuthorizationIfNeeded()
             store.detectSSID()
@@ -765,7 +770,7 @@ struct MirrorView: View {
             }
 
             let results = await runChecks(includeDashboard: castDash, dashboardIPOverride: effectiveDashIP)
-            guard !Task.isCancelled, model.isLoggedIn else { return }
+            guard !Task.isCancelled, model.canEnterMainApp else { return }
             let hardFailures = results.filter { !$0.passed && !$0.warning }
             if !hardFailures.isEmpty {
                 checkFailure = hardFailures
@@ -898,8 +903,12 @@ struct MirrorView: View {
 
     private func runChecks(includeDashboard: Bool? = nil, dashboardIPOverride: String? = nil) async -> [CPMirrorDiagnostics.CheckResult] {
         await MainActor.run { runningChecks = true }
+        let dashPort: UInt16 = NiuMirrorProtocol.presetProfile(forTargetID: controller.zeehoModelID) != nil
+            ? NiuMirrorProtocol.port
+            : ProjectionResumePolicy.defaultDashboardPort
         let results = await CPMirrorDiagnostics.preflight(
             dashboardIP: dashboardIPOverride ?? resolvedDashboardIP(),
+            dashboardPort: dashPort,
             includeDashboard: includeDashboard ?? store.castToZeeho
         )
         await MainActor.run {

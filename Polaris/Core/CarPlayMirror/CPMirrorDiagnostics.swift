@@ -17,12 +17,12 @@ enum CPMirrorDiagnostics {
     // MARK: - 预检
 
     /// 逐项检查并等待全部完成（总超时约 5 秒）。
-    static func preflight(dashboardIP: String, includeDashboard: Bool = true) async -> [CheckResult] {
+    static func preflight(dashboardIP: String, dashboardPort: UInt16 = 10930, includeDashboard: Bool = true) async -> [CheckResult] {
         async let identity = checkIdentity()
         async let wifi = checkWiFi()
         async let local = checkLocalIP()
         if includeDashboard {
-            async let dashboard = checkDashboard(dashboardIP)
+            async let dashboard = checkDashboard(dashboardIP, port: dashboardPort)
             return await [identity, wifi, local, dashboard]
         }
         return await [identity, wifi, local]
@@ -68,9 +68,9 @@ enum CPMirrorDiagnostics {
                            detail: CPUserFacing.noLocalIP, warning: false)
     }
 
-    /// 仪表可达性：尝试连 10930 公告端口（仪表须已打开投屏页）。
+    /// 仪表可达性：按目标协议探测公告端口（极核 10930 / 小牛 11119）。
     /// 失败仅提示不阻断——可以先启动投屏再开仪表。
-    static func checkDashboard(_ ip: String) async -> CheckResult {
+    static func checkDashboard(_ ip: String, port: UInt16 = 10930) async -> CheckResult {
         guard !ip.isEmpty else {
             return CheckResult(name: "仪表可达", passed: false, detail: "未填写仪表 IP", warning: false)
         }
@@ -79,7 +79,7 @@ enum CPMirrorDiagnostics {
             params.requiredInterfaceType = .wifi
             params.prohibitedInterfaceTypes = [.cellular]
             let connection = NWConnection(host: NWEndpoint.Host(ip),
-                                          port: NWEndpoint.Port(rawValue: 10930)!,
+                                          port: NWEndpoint.Port(rawValue: port) ?? 10930,
                                           using: params)
             let box = NSLock()
             var finished = false
@@ -104,10 +104,12 @@ enum CPMirrorDiagnostics {
             }
         }
         if reachable {
-            return CheckResult(name: "仪表可达", passed: true, detail: "\(ip):10930 可连接（投屏页已开启）", warning: false)
+            return CheckResult(name: "仪表可达", passed: true, detail: "\(ip):\(port) 可连接（投屏页已开启）", warning: false)
         }
         return CheckResult(name: "仪表可达", passed: false,
-            detail: CPUserFacing.dashboardNotReady(ip),
+            detail: port == NiuMirrorProtocol.port
+                ? "暂未连上 \(ip):\(port)（请确认已加入小牛仪表 Wi-Fi；仍可先启动等待连接）"
+                : CPUserFacing.dashboardNotReady(ip),
             warning: true)
     }
 

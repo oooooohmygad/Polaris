@@ -174,6 +174,16 @@ enum PolarisInstrumentMenu {
             Item(id: "zeehoAE5i", title: "极核 AE5i / AE5i Pro", subtitle: "2048×968 · PXC", baseModelRawValue: "zeeho6.2inch"),
             Item(id: "zeehoAE2Pro", title: "极核 AE2 Pro 5 寸", subtitle: "1600×770 · PXC", baseModelRawValue: "zeehoae3"),
         ]),
+        Group(id: "niu", title: "小牛", items: [
+            Item(id: "niuNXTHyper2024", title: "小牛 NXT Hyper 2024（5 寸）", subtitle: "800×260 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
+            Item(id: "niuNXWindPro2026", title: "小牛 NX 风速 Pro 2026（5 寸）", subtitle: "800×480 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
+            Item(id: "niuNXHyper2024", title: "小牛 NX Hyper 2024（5 寸）", subtitle: "800×480 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
+            Item(id: "niuNXPro2025", title: "小牛 NX Pro 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
+            Item(id: "niuFXPro2025", title: "小牛 FX Pro 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
+            Item(id: "niuNXTUltra2025", title: "小牛 NXT Ultra 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
+            Item(id: "niuFXTUltra2025", title: "小牛 FXT Ultra 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
+            Item(id: "niuU3Pro2026", title: "小牛 U3 Pro 2026（4.3 寸）", subtitle: "480×192 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "4.3inch"),
+        ]),
         Group(id: "tailing", title: "台铃", items: [
             Item(id: "tailing43", title: "台铃 4.3 寸 TL-DASH-V2", subtitle: "480×272 · PXC", baseModelRawValue: "4.3inch"),
             Item(id: "tailing7", title: "台铃 7 寸", subtitle: "1024×600 · 反向 TCP", baseModelRawValue: "7inch"),
@@ -200,6 +210,7 @@ enum PolarisInstrumentMenu {
             Item(id: "hondaNS150GX", title: "本田 NS150GX 25 款", subtitle: "1600×700 · EasyConn", baseModelRawValue: "zeehoae3"),
             Item(id: "hondaNS125LA", title: "本田 NS125LA ABS 5 寸", subtitle: "800×480 · EasyConn", baseModelRawValue: "5inch"),
             Item(id: "hondaNWG150", title: "五羊本田 NWG150", subtitle: "800×480 · PXC", baseModelRawValue: "5inch"),
+            Item(id: "hondaNWZ150", title: "五羊本田 NWZ150", subtitle: "1024×600 · EasyConn", baseModelRawValue: "7inch"),
         ]),
         Group(id: "zongshen", title: "赛科龙", items: [
             Item(id: "zongshenRT150E", title: "赛科龙 RT150E 5 寸竖屏", subtitle: "480×720 · PXC", baseModelRawValue: "5inch"),

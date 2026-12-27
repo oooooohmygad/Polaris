@@ -325,15 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.3.8",
-      "build": 39,
-      "tag": "v1.3.8",
-      "name": "Polaris v1.3.8",
-      "ipa": "Polaris-1.3.8.ipa",
+      "version": "1.3.9",
+      "build": 40,
+      "tag": "v1.3.9",
+      "name": "Polaris v1.3.9",
+      "ipa": "Polaris-1.3.9.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 39\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 40\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "新增小牛电动（NIU）Wi-Fi 仪表 TCP 11119 H.264 投屏协议与 8 款车型预设（含 CarPlay 推流、标准倒计数/时间戳倒计数/时间戳偏移三种分片方言、CRC-16 校验与协议自动探测）"
+        "修复仪表设置「仪表尺寸」菜单缺少小牛预设（与 CarPlay 车型选择 1:1 对齐并加防漂移单测）；修复小牛投屏无响应（Wi-Fi 绑定 NWConnection 替代无绑定 BSD socket、补齐 11119 预检与全链路探活、自动识别 192.168.1.1 网关、本地模式允许启动 CarPlay、timestampCountdown 分离 SPS/PPS 参数集）"
       ]
     }
   },

@@ -9,6 +9,7 @@ struct NiuMirrorProtocolTests {
         testTimestampOffsetFragmentation()
         testReplyParser()
         testPresetProfiles()
+        testSplitParameterSets()
         print("POLARIS NIU mirror protocol contracts passed")
     }
 
@@ -111,5 +112,21 @@ struct NiuMirrorProtocolTests {
         precondition(nxWind.width == 800 && nxWind.height == 480 && nxWind.startupPolicy == .compatible && !nxWind.useCRC16)
         let u3 = NiuMirrorProtocol.presetProfile(forTargetID: "niuU3Pro2026")!
         precondition(u3.width == 480 && u3.height == 192 && u3.framingMode == .timestampCountdown)
+    }
+
+    private static func testSplitParameterSets() {
+        // 4-byte Annex-B SPS(7) + PPS(8) + IDR(5)
+        let sps = Data([0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x1F])
+        let pps = Data([0x00, 0x00, 0x00, 0x01, 0x68, 0xEE, 0x3C, 0x80])
+        let idr = Data([0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x21])
+        let parts = NiuMirrorProtocol.splitParameterSets(sps + pps + idr)
+        precondition(parts.count == 2)
+        precondition(parts[0] == sps + pps)
+        precondition(parts[1] == idr)
+
+        // Non-IDR P-frame stays intact
+        let pFrame = Data([0x00, 0x00, 0x01, 0x41, 0x9A, 0x22])
+        let intact = NiuMirrorProtocol.splitParameterSets(pFrame)
+        precondition(intact.count == 1 && intact[0] == pFrame)
     }
 }
