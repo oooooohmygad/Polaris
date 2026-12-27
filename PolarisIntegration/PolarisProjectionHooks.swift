@@ -1,5 +1,6 @@
 // Polaris host boundary. No transport or vehicle protocol implementation.
 #if os(iOS)
+import CoreVideo
 import Foundation
 
 /// Called by the original MainActor controller, at its existing start/stop
@@ -22,6 +23,11 @@ public struct PolarisProjectionHooks {
     public let isHostAudioActive: @Sendable () -> Bool
     /// 宿主侧全软件诊断元数据（车辆电源态、CarPlay、宿主蓝牙保护板、音频保活、会话锁），拼入导出的 Polaris-Log 报告头
     public let hostDiagnosticMetadata: () -> [(String, String)]
+    /// 小牛 TCP 11119 原生仪表投屏直通钩子（复用宿主 NiuMirrorLink + NiuH264Encoder）
+    public let niuStart: (_ targetID: String, _ targetIP: String, _ fps: Int, _ onLog: @escaping @Sendable (String) -> Void, _ onStatus: @escaping @Sendable (String) -> Void, _ onFailed: @escaping @Sendable (String) -> Void) -> Bool
+    public let niuSubmitFrame: @Sendable (CVPixelBuffer) -> Void
+    public let niuStop: () -> Void
+    public let niuStatus: @Sendable () -> String
     public init(
         acquire: @escaping () -> (() -> Void)?,
         vehiclePowerState: @escaping () -> Int = { -1 },
@@ -32,7 +38,11 @@ public struct PolarisProjectionHooks {
         loadNativeResumeIntent: @escaping () -> (subnet: String, dashboardIP: String)? = { nil },
         clearNativeResumeIntent: @escaping () -> Void = {},
         isHostAudioActive: @escaping @Sendable () -> Bool = { false },
-        hostDiagnosticMetadata: @escaping () -> [(String, String)] = { [] }
+        hostDiagnosticMetadata: @escaping () -> [(String, String)] = { [] },
+        niuStart: @escaping (_ targetID: String, _ targetIP: String, _ fps: Int, _ onLog: @escaping @Sendable (String) -> Void, _ onStatus: @escaping @Sendable (String) -> Void, _ onFailed: @escaping @Sendable (String) -> Void) -> Bool = { _, _, _, _, _, _ in false },
+        niuSubmitFrame: @escaping @Sendable (CVPixelBuffer) -> Void = { _ in },
+        niuStop: @escaping () -> Void = {},
+        niuStatus: @escaping @Sendable () -> String = { "" }
     ) {
         self.acquire = acquire
         self.vehiclePowerState = vehiclePowerState
@@ -44,6 +54,10 @@ public struct PolarisProjectionHooks {
         self.clearNativeResumeIntent = clearNativeResumeIntent
         self.isHostAudioActive = isHostAudioActive
         self.hostDiagnosticMetadata = hostDiagnosticMetadata
+        self.niuStart = niuStart
+        self.niuSubmitFrame = niuSubmitFrame
+        self.niuStop = niuStop
+        self.niuStatus = niuStatus
     }
 }
 #endif
@@ -156,6 +170,15 @@ enum PolarisInstrumentMenu {
         selectedID == item.id
     }
 
+    static func isNiuTarget(_ id: String) -> Bool {
+        groups.first(where: { $0.id == "niu" })?.items.contains(where: { $0.id == id }) == true
+    }
+
+    static var selectedNiuItem: Item? {
+        let current = selectedID
+        return groups.first(where: { $0.id == "niu" })?.items.first(where: { $0.id == current })
+    }
+
     // MARK: - 菜单内容（与宿主 InstrumentDisplayCatalog 保持 1:1 分组与 ID 对齐）
 
     static let groups: [Group] = [
@@ -175,14 +198,14 @@ enum PolarisInstrumentMenu {
             Item(id: "zeehoAE2Pro", title: "极核 AE2 Pro 5 寸", subtitle: "1600×770 · PXC", baseModelRawValue: "zeehoae3"),
         ]),
         Group(id: "niu", title: "小牛", items: [
-            Item(id: "niuNXTHyper2024", title: "小牛 NXT Hyper 2024（5 寸）", subtitle: "800×260 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuNXWindPro2026", title: "小牛 NX 风速 Pro 2026（5 寸）", subtitle: "800×480 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuNXHyper2024", title: "小牛 NX Hyper 2024（5 寸）", subtitle: "800×480 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuNXPro2025", title: "小牛 NX Pro 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuFXPro2025", title: "小牛 FX Pro 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuNXTUltra2025", title: "小牛 NXT Ultra 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuFXTUltra2025", title: "小牛 FXT Ultra 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "5inch"),
-            Item(id: "niuU3Pro2026", title: "小牛 U3 Pro 2026（4.3 寸）", subtitle: "480×192 · 小牛 TCP 11119（CarPlay 投屏）", baseModelRawValue: "4.3inch"),
+            Item(id: "niuNXTHyper2024", title: "小牛 NXT Hyper 2024（5 寸）", subtitle: "800×260 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuNXWindPro2026", title: "小牛 NX 风速 Pro / ABS 2026（5 寸）", subtitle: "800×480 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuNXHyper2024", title: "小牛 NX Hyper 2024（5 寸）", subtitle: "800×480 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuNXPro2025", title: "小牛 NX Pro 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuFXPro2025", title: "小牛 FX Pro 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuNXTUltra2025", title: "小牛 NXT Ultra 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuFXTUltra2025", title: "小牛 FXT Ultra 2025（5 寸）", subtitle: "800×336 · 小牛 TCP 11119", baseModelRawValue: "5inch"),
+            Item(id: "niuU3Pro2026", title: "小牛 U3 Pro 2026（4.3 寸）", subtitle: "480×192 · 小牛 TCP 11119", baseModelRawValue: "4.3inch"),
         ]),
         Group(id: "tailing", title: "台铃", items: [
             Item(id: "tailing43", title: "台铃 4.3 寸 TL-DASH-V2", subtitle: "480×272 · PXC", baseModelRawValue: "4.3inch"),

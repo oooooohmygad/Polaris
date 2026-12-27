@@ -28,8 +28,10 @@ public enum NiuFramingMode: String, CaseIterable, Codable, Sendable {
 public enum NiuStartupPolicy: String, Codable, Sendable {
     /// 等待仪表回 `06 07` 成功确认后再发首帧
     case strict
-    /// 先发 `05 09`，约 350ms 后发 `05 07`，允许直接开始发送首帧（如 NX 风速 Pro 2026 P2P 兼容）
+    /// 先发 `05 09`，约 350ms 后发 `05 07`，允许直接开始发送首帧
     case compatible
+    /// 实车验证的 NX 风速 Pro 2026 双启动握手：`05 09` → 350ms → `05 07` → 等待 `06 07` → 220ms → `05 07` → 推流
+    case doubleStart
 }
 
 public struct NiuPresetProfile: Equatable, Sendable {
@@ -44,6 +46,40 @@ public struct NiuPresetProfile: Equatable, Sendable {
     public let fragmentDelayMs: Int
     public let gateway: String
     public let verifiedNote: String
+    /// 若指定，则修补 SPS NAL 的 `level_idc` 字节（如 NX 风速 Pro 2026 实测使用 level 2.2 = 22）
+    public let patchSPSLevelIDC: UInt8?
+    /// 是否在推流期间每 2s 主动发送 `05 09` 心跳（NX 风速 Pro 2026 实测无需周期发心跳）
+    public let sendPeriodicHeartbeat: Bool
+
+    public init(
+        id: String,
+        name: String,
+        width: Int,
+        height: Int,
+        fps: Int,
+        framingMode: NiuFramingMode,
+        useCRC16: Bool,
+        startupPolicy: NiuStartupPolicy,
+        fragmentDelayMs: Int,
+        gateway: String,
+        verifiedNote: String,
+        patchSPSLevelIDC: UInt8? = nil,
+        sendPeriodicHeartbeat: Bool = true
+    ) {
+        self.id = id
+        self.name = name
+        self.width = width
+        self.height = height
+        self.fps = fps
+        self.framingMode = framingMode
+        self.useCRC16 = useCRC16
+        self.startupPolicy = startupPolicy
+        self.fragmentDelayMs = fragmentDelayMs
+        self.gateway = gateway
+        self.verifiedNote = verifiedNote
+        self.patchSPSLevelIDC = patchSPSLevelIDC
+        self.sendPeriodicHeartbeat = sendPeriodicHeartbeat
+    }
 }
 
 public enum NiuMirrorProtocol {
@@ -69,27 +105,34 @@ public enum NiuMirrorProtocol {
     ])
 
     /// 已知小牛车型投屏预设参数（按实测与公开适配文档整理）
+    public static let knownGateways: Set<String> = [
+        "192.168.0.1", "192.168.1.1", "192.168.4.1",
+        "192.168.13.1", "192.168.43.1", "192.168.49.1",
+    ]
+
     public static let presets: [NiuPresetProfile] = [
         NiuPresetProfile(
             id: "niuNXTHyper2024",
             name: "小牛 NXT Hyper 2024（5 寸）",
-            width: 800, height: 260, fps: 60,
+            width: 800, height: 260, fps: 30,
             framingMode: .countdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
             verifiedNote: "iPhone 仪表 Wi-Fi 已验证出图"
         ),
         NiuPresetProfile(
             id: "niuNXWindPro2026",
-            name: "小牛 NX 风速 Pro 2026（5 寸）",
-            width: 800, height: 480, fps: 60,
-            framingMode: .countdown, useCRC16: false, startupPolicy: .compatible,
+            name: "小牛 NX 风速 Pro / ABS 2026（5 寸）",
+            width: 800, height: 480, fps: 25,
+            framingMode: .countdown, useCRC16: false, startupPolicy: .doubleStart,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "兼容启动（05/09 → 05/07）与 00 00 校验"
+            verifiedNote: "双启动握手（05/09 → 05/07 → 等 06/07 → 05/07）、00 00 校验、25fps@SPS 2.2",
+            patchSPSLevelIDC: 22,
+            sendPeriodicHeartbeat: false
         ),
         NiuPresetProfile(
             id: "niuNXHyper2024",
             name: "小牛 NX Hyper 2024（5 寸）",
-            width: 800, height: 480, fps: 60,
+            width: 800, height: 480, fps: 30,
             framingMode: .countdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
             verifiedNote: "仪表 Wi-Fi 默认 CRC16，待实车复验"
@@ -97,47 +140,104 @@ public enum NiuMirrorProtocol {
         NiuPresetProfile(
             id: "niuNXPro2025",
             name: "小牛 NX Pro 2025（5 寸）",
-            width: 800, height: 336, fps: 60,
+            width: 800, height: 336, fps: 30,
             framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "时间戳＋倒计数＋CRC16，待实车复验"
+            verifiedNote: "时间戳＋倒计数＋CRC16，关闭主动心跳，待实车复验",
+            sendPeriodicHeartbeat: false
         ),
         NiuPresetProfile(
             id: "niuFXPro2025",
             name: "小牛 FX Pro 2025（5 寸）",
-            width: 800, height: 336, fps: 60,
+            width: 800, height: 336, fps: 30,
             framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "时间戳＋倒计数＋CRC16，待实车复验"
+            verifiedNote: "时间戳＋倒计数＋CRC16，关闭主动心跳，待实车复验",
+            sendPeriodicHeartbeat: false
         ),
         NiuPresetProfile(
             id: "niuNXTUltra2025",
             name: "小牛 NXT Ultra 2025（5 寸）",
-            width: 800, height: 336, fps: 60,
+            width: 800, height: 336, fps: 30,
             framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "时间戳＋倒计数＋CRC16，待实车复验"
+            verifiedNote: "时间戳＋倒计数＋CRC16，关闭主动心跳，待实车复验",
+            sendPeriodicHeartbeat: false
         ),
         NiuPresetProfile(
             id: "niuFXTUltra2025",
             name: "小牛 FXT Ultra 2025（5 寸）",
-            width: 800, height: 336, fps: 60,
+            width: 800, height: 336, fps: 30,
             framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "时间戳＋倒计数＋CRC16，待实车复验"
+            verifiedNote: "时间戳＋倒计数＋CRC16，关闭主动心跳，待实车复验",
+            sendPeriodicHeartbeat: false
         ),
         NiuPresetProfile(
             id: "niuU3Pro2026",
             name: "小牛 U3 Pro 2026（4.3 寸）",
-            width: 480, height: 192, fps: 60,
+            width: 480, height: 192, fps: 30,
             framingMode: .timestampCountdown, useCRC16: true, startupPolicy: .strict,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "4.3 寸仪表 Wi-Fi 预设，待实车复验"
+            verifiedNote: "4.3 寸仪表 Wi-Fi 预设，关闭主动心跳，待实车复验",
+            sendPeriodicHeartbeat: false
         ),
     ]
 
     public static func presetProfile(forTargetID id: String) -> NiuPresetProfile? {
         presets.first { $0.id == id }
+    }
+
+    /// 根据实际输出分辨率与帧率计算合规的 H.264 `level_idc`（防止 800×480@30/60fps 误标 Level 2.2）。
+    /// H.264 Level 2.2 的 MaxMBPS = 40,500（800×480 = 1500 宏块 → 最高 27 FPS）。
+    public static func effectiveSPSLevelIDC(width: Int, height: Int, fps: Int, preferredLevel: UInt8?) -> UInt8? {
+        guard let preferredLevel else { return nil }
+        let mbW = (max(16, width) + 15) / 16
+        let mbH = (max(16, height) + 15) / 16
+        let mbRate = mbW * mbH * max(1, fps)
+        if preferredLevel <= 22 && mbRate > 40_500 {
+            return mbRate > 108_000 ? 31 : 30
+        }
+        if preferredLevel <= 30 && mbRate > 108_000 {
+            return 31
+        }
+        return preferredLevel
+    }
+
+    /// 按 0.16 bit/pixel（对齐实车基准）估算小牛目标码率，限幅 0.8–6 Mbps。
+    public static func recommendedBitrate(width: Int, height: Int, fps: Int) -> Int {
+        let bits = Double(max(16, width) * max(16, height) * max(10, fps)) * 0.16
+        return max(800_000, min(6_000_000, Int(bits.rounded())))
+    }
+
+    /// 解析小牛目标 IPv4：
+    /// - 手机开个人热点（`172.20.10.x`）时 `.1` 是手机自身，未手填仪表 IP 时返回 `needsManualIP = true`；
+    /// - 其他 Wi-Fi 网段同 `/24` 时优先保留手填地址，否则自动回退为当前网段网关 `.1`。
+    public static func resolveTargetIP(configured: String, localIP: String, fallbackGateway: String = "192.168.1.1") -> (ip: String, needsManualIP: Bool) {
+        let cleaned = configured.trimmingCharacters(in: .whitespacesAndNewlines)
+        let local = localIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        let liveSubnet = ipv4SubnetPrefix(local)
+        let configuredSubnet = ipv4SubnetPrefix(cleaned)
+        if !liveSubnet.isEmpty {
+            let isPhoneHotspot = liveSubnet == "172.20.10."
+            if !cleaned.isEmpty && configuredSubnet == liveSubnet {
+                if isPhoneHotspot && cleaned == liveSubnet + "1" {
+                    return ("", true)
+                }
+                return (cleaned, false)
+            }
+            if isPhoneHotspot {
+                return ("", true)
+            }
+            return (liveSubnet + "1", false)
+        }
+        return (cleaned.isEmpty ? fallbackGateway : cleaned, false)
+    }
+
+    private static func ipv4SubnetPrefix(_ ip: String) -> String {
+        let parts = ip.split(separator: ".")
+        guard parts.count == 4, parts.allSatisfy({ Int($0) != nil }) else { return "" }
+        return "\(parts[0]).\(parts[1]).\(parts[2])."
     }
 
     /// CRC-16：初值 `0xFFFF`，反射多项式 `0xE32A`，无最终异或。
@@ -358,6 +458,41 @@ public enum NiuMirrorProtocol {
             return [accessUnit]
         }
         return [config, picture]
+    }
+
+    /// 仅修改 SPS NAL（type 7）中的 `level_idc` 字节，保留原 3/4 字节 Annex-B 起始码与其余全部载荷。
+    public static func patchSPSLevel(_ accessUnit: Data, levelIDC: UInt8) -> Data {
+        guard accessUnit.count >= 5 else { return accessUnit }
+        var bytes = [UInt8](accessUnit)
+        var changed = false
+        var cursor = 0
+        while cursor + 4 < bytes.count {
+            let prefix = startCodeLength(bytes, at: cursor)
+            guard prefix > 0 else {
+                cursor += 1
+                continue
+            }
+            let nalStart = cursor + prefix
+            var next = nalStart + 1
+            while next + 2 < bytes.count && startCodeLength(bytes, at: next) == 0 {
+                next += 1
+            }
+            if next + 2 >= bytes.count || startCodeLength(bytes, at: next) == 0 {
+                next = bytes.count
+            }
+            if nalStart + 4 <= next, (bytes[nalStart] & 0x1F) == 7, bytes[nalStart + 3] != levelIDC {
+                bytes[nalStart + 3] = levelIDC
+                changed = true
+            }
+            cursor = next
+        }
+        return changed ? Data(bytes) : accessUnit
+    }
+
+    /// 独立 SPS/PPS 参数包不足 30 字节时补零（对齐 Carwithin_NIU `NiuPhoneHotspotStartSequence.parameterPacket`）。
+    public static func padParameterSet(_ data: Data, minimumBytes: Int = 30) -> Data {
+        guard !data.isEmpty, data.count < minimumBytes else { return data }
+        return data + Data(repeating: 0, count: minimumBytes - data.count)
     }
 
     private static func startCodeLength(_ bytes: [UInt8], at index: Int) -> Int {

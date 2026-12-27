@@ -1,12 +1,138 @@
 #if POLARIS_FULL_RUNTIME
+import CoreVideo
 import SwiftUI
 import PolarisInstrumentRuntime
+
+/// 原生「仪表」Tab 3 直连小牛 TCP 11119 输出桥：复用与 CarPlay 相同的 `NiuMirrorLink` + `NiuH264Encoder`。
+final class PolarisNiuDashboardOutput: @unchecked Sendable {
+    private let lock = NSLock()
+    private var link: NiuMirrorLink?
+    private var encoder: NiuH264Encoder?
+    private var statusText: String = "未启动"
+    private var active = false
+
+    func start(
+        targetID: String,
+        targetIP: String,
+        fps: Int,
+        onLog: @escaping @Sendable (String) -> Void,
+        onStatus: @escaping @Sendable (String) -> Void,
+        onFailed: @escaping @Sendable (String) -> Void
+    ) -> Bool {
+        stop()
+        guard let preset = NiuMirrorProtocol.presetProfile(forTargetID: targetID) else {
+            onLog("未找到小牛预设：\(targetID)")
+            return false
+        }
+        let localIP = CPMirrorDiagnostics.localIPv4() ?? ""
+        let ipResolution = NiuMirrorProtocol.resolveTargetIP(
+            configured: targetIP,
+            localIP: localIP,
+            fallbackGateway: preset.gateway
+        )
+        if ipResolution.needsManualIP {
+            let msg = "手机热点模式，请手填小牛仪表 IP"
+            lock.withLock { statusText = "失败：\(msg)" }
+            onLog("当前处于手机个人热点网段（\(localIP)），.1 为手机自身；请手填小牛仪表分配到的 IPv4 地址后再投屏")
+            onStatus("失败：\(msg)")
+            onFailed(msg)
+            return false
+        }
+        let resolvedIP = ipResolution.ip
+
+        let effectiveFPS = max(10, min(preset.fps, fps))
+        let bitrate = NiuMirrorProtocol.recommendedBitrate(
+            width: preset.width,
+            height: preset.height,
+            fps: effectiveFPS
+        )
+        let newLink = NiuMirrorLink(profile: preset, targetFPS: effectiveFPS)
+        let newEncoder = NiuH264Encoder(
+            width: preset.width,
+            height: preset.height,
+            fps: effectiveFPS,
+            bitrate: bitrate,
+            useBaseline: preset.patchSPSLevelIDC != nil,
+            onFrame: { [weak newLink] annexB, isKeyframe in
+                guard let newLink, newLink.isReady else { return }
+                newLink.sendVideoFrame(annexB, first: isKeyframe && newLink.statusText.contains("等待"))
+            }
+        )
+        newLink.onLog = { msg in onLog(msg) }
+        newLink.onStatus = { [weak self] text in
+            self?.lock.withLock { self?.statusText = text }
+            onStatus(text)
+        }
+        newLink.onState = { [weak self, weak newEncoder, weak newLink] state in
+            guard let self else { return }
+            if case .ready = state {
+                newEncoder?.requestKeyframe()
+            }
+            if case .failed(let reason) = state {
+                let isCurrent = self.lock.withLock { self.link === newLink }
+                guard isCurrent else { return }
+                self.failCleanup(reason: reason)
+                onStatus("失败：\(reason)")
+                onFailed(reason)
+            }
+        }
+        lock.withLock {
+            link = newLink
+            encoder = newEncoder
+            active = true
+            statusText = "正在连接 \(resolvedIP):\(NiuMirrorProtocol.port)…"
+        }
+        onLog("仪表主页启动小牛投屏：\(preset.name) \(preset.width)×\(preset.height)@\(effectiveFPS)fps / \(String(format: "%.1f", Double(bitrate) / 1_000_000.0))Mbps → \(resolvedIP):\(NiuMirrorProtocol.port)（本机 \(localIP.isEmpty ? "未取得IP" : localIP)）")
+        onStatus("正在连接 \(resolvedIP):\(NiuMirrorProtocol.port)…")
+        newLink.start(targetIP: resolvedIP)
+        return true
+    }
+
+    private func failCleanup(reason: String) {
+        let (oldLink, oldEnc) = lock.withLock { () -> (NiuMirrorLink?, NiuH264Encoder?) in
+            active = false
+            let l = link
+            let e = encoder
+            link = nil
+            encoder = nil
+            statusText = "失败：\(reason)"
+            return (l, e)
+        }
+        oldEnc?.invalidate()
+        oldLink?.stop(sendPeerStop: false)
+    }
+
+    func submitFrame(_ pixelBuffer: CVPixelBuffer) {
+        let (isActive, enc, lnk) = lock.withLock { (active, encoder, link) }
+        guard isActive, let enc, let lnk, lnk.isReady else { return }
+        enc.encode(pixelBuffer)
+    }
+
+    func stop() {
+        let (oldLink, oldEnc) = lock.withLock { () -> (NiuMirrorLink?, NiuH264Encoder?) in
+            active = false
+            let l = link
+            let e = encoder
+            link = nil
+            encoder = nil
+            statusText = "未启动"
+            return (l, e)
+        }
+        oldEnc?.invalidate()
+        oldLink?.stop(sendPeerStop: true)
+    }
+
+    func currentStatus() -> String {
+        lock.withLock { statusText }
+    }
+}
 
 /// One native controller/transport/pipeline per authenticated MainTabView.
 @MainActor
 final class SharedInstrumentDeviceRuntime: ObservableObject {
     @Published private(set) var session: PolarisInstrumentSession?
     private let hostBattery = PolarisHostBatteryFeed()
+    private let niuOutput = PolarisNiuDashboardOutput()
     private var batteryRelay = DashboardBatteryRelay()
     private var lastProbeDiagKey = ""
     private var lastProbeDiagAt: TimeInterval = 0
@@ -60,6 +186,19 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
             },
             hostDiagnosticMetadata: {
                 Self.buildHostDiagnosticMetadata()
+            },
+            niuStart: { [weak self] targetID, targetIP, fps, onLog, onStatus, onFailed in
+                guard let self else { return false }
+                return self.niuOutput.start(targetID: targetID, targetIP: targetIP, fps: fps, onLog: onLog, onStatus: onStatus, onFailed: onFailed)
+            },
+            niuSubmitFrame: { [niuOutput] pb in
+                niuOutput.submitFrame(pb)
+            },
+            niuStop: { [weak self] in
+                self?.niuOutput.stop()
+            },
+            niuStatus: { [niuOutput] in
+                niuOutput.currentStatus()
             }
         ), hostBLE: PolarisBLEHooks(acquire: { id, owner in
             InstrumentPeripheralOwnership.shared.acquire(id, owner: owner)
@@ -222,6 +361,7 @@ final class SharedInstrumentDeviceRuntime: ObservableObject {
     func shutdown() {
         PolarisDiagnosticLog.shared.detachForwarder()
         RideLearningKeepAlive.shared.stop()
+        niuOutput.stop()
         session?.shutdown()
         session = nil
         hostBattery.clear()

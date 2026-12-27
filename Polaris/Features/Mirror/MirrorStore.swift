@@ -281,7 +281,7 @@ final class MirrorStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// 换车型时：当前地址仍是某车型的出厂网关，才改成新车型的网关。手填地址不动。
     func applyKnownGateway(_ ip: String) {
         let current = dashboardIP.trimmingCharacters(in: .whitespaces)
-        guard current.isEmpty || ZeehoMirrorLink.knownGateways.contains(current) else { return }
+        guard current.isEmpty || ZeehoMirrorLink.knownGateways.contains(current) || NiuMirrorProtocol.knownGateways.contains(current) else { return }
         guard current != ip else { return }
         dashboardIP = ip
         commitDashboardIP()

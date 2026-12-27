@@ -8,12 +8,13 @@ import Network
 /// 使用 `NWConnection` 并显式绑定 Wi-Fi 接口（`requiredInterfaceType = .wifi`、`prohibitedInterfaceTypes = [.cellular]`），
 /// 确保 iPhone 在开启蜂窝数据且连入无外网小牛仪表热点时，TCP `11119` 不会误走蜂窝路由或报不可达。
 ///
-/// 生命周期：
-/// - 握手：`05 09` → 350ms → `05 07`（严格模式等待 `06 07` 回执；兼容模式可立即起流）
-/// - 心跳：推流期间每 2s 发送一次 `05 09`，超 30s 无回包判定断链
-/// - 写入：串行队列保证整帧分片不被心跳/停止帧插队，支持逐片发送节流（默认 1ms）
-/// - 参数集：`.timestampCountdown` 方言自动将 SPS/PPS 与 IDR 拆为两段独立倒计数序列
-/// - 退出：优雅发送一次 `05 08` 并取消连接
+/// 握手策略：
+/// - `.doubleStart`（NX 风速 Pro 2026，实测对齐 CarWithin #326/#412）：
+///   `05 09` → 350ms → `05 07`（1/2）→ 等待 `06 07` → 220ms → `05 07`（2/2）→ 开始推流
+/// - `.strict`：
+///   `05 09` → 350ms → `05 07` → 等待 `06 07` → 开始推流
+/// - `.compatible`：
+///   `05 09` → 350ms → `05 07` → 立即推流
 final class NiuMirrorLink: @unchecked Sendable {
     enum State: Equatable {
         case idle
@@ -25,8 +26,18 @@ final class NiuMirrorLink: @unchecked Sendable {
     }
 
     let profile: NiuPresetProfile
+    let targetFPS: Int
+    private var effectiveSPSLevel: UInt8? {
+        NiuMirrorProtocol.effectiveSPSLevelIDC(
+            width: profile.width,
+            height: profile.height,
+            fps: targetFPS,
+            preferredLevel: profile.patchSPSLevelIDC
+        )
+    }
     var onLog: ((String) -> Void)?
     var onState: ((State) -> Void)?
+    var onStatus: ((String) -> Void)?
 
     private let stateLock = NSLock()
     private let queue = DispatchQueue(label: "polaris.niu.mirror", qos: .userInitiated)
@@ -40,6 +51,9 @@ final class NiuMirrorLink: @unchecked Sendable {
     private var readyEmitted = false
     private var startedStreaming = false
     private var ackReceived = false
+    private var framesSent = 0
+    private var lastRawHexLogged = ""
+    private var currentStatus = "未启动"
     private var heartbeatTimer: DispatchSourceTimer?
     private var ackTimeoutWork: DispatchWorkItem?
     private var lastReplyUptime: TimeInterval = 0
@@ -48,12 +62,21 @@ final class NiuMirrorLink: @unchecked Sendable {
         stateLock.withLock { closed }
     }
 
+    var isReady: Bool {
+        stateLock.withLock { readyEmitted && !closed }
+    }
+
+    var statusText: String {
+        stateLock.withLock { currentStatus }
+    }
+
     var outputSize: (width: Int, height: Int) {
         (profile.width, profile.height)
     }
 
-    init(profile: NiuPresetProfile) {
+    init(profile: NiuPresetProfile, targetFPS: Int? = nil) {
         self.profile = profile
+        self.targetFPS = max(10, min(60, targetFPS ?? profile.fps))
     }
 
     deinit {
@@ -63,6 +86,7 @@ final class NiuMirrorLink: @unchecked Sendable {
     func start(targetIP: String) {
         let host = targetIP.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else {
+            updateStatus("未获取到小牛仪表 IP")
             emitFailed("未获取到小牛仪表 IP")
             return
         }
@@ -71,9 +95,19 @@ final class NiuMirrorLink: @unchecked Sendable {
             readyEmitted = false
             startedStreaming = false
             ackReceived = false
+            framesSent = 0
+            lastRawHexLogged = ""
             rxBuffer.removeAll(keepingCapacity: true)
             lastReplyUptime = ProcessInfo.processInfo.systemUptime
         }
+        let policyLabel: String = {
+            switch profile.startupPolicy {
+            case .doubleStart: return "双启动 05/07×2"
+            case .strict: return "严格等 06/07"
+            case .compatible: return "兼容启动"
+            }
+        }()
+        updateStatus("正在连接 \(host):\(NiuMirrorProtocol.port)…")
         emitState(.connecting)
 
         #if canImport(Network)
@@ -90,7 +124,7 @@ final class NiuMirrorLink: @unchecked Sendable {
         }
         let conn = NWConnection(host: NWEndpoint.Host(host), port: port, using: params)
         stateLock.withLock { connection = conn }
-        log("连接小牛仪表 \(host):\(NiuMirrorProtocol.port)（\(profile.name)，\(profile.framingMode.title)，\(profile.startupPolicy == .strict ? "严格确认" : "兼容启动")，\(profile.useCRC16 ? "CRC16" : "0000校验")）")
+        log("连接小牛仪表 \(host):\(NiuMirrorProtocol.port)（\(profile.name)，\(profile.width)×\(profile.height)@\(targetFPS)fps，\(profile.framingMode.title)，\(policyLabel)，\(profile.useCRC16 ? "CRC16" : "0000校验")\(effectiveSPSLevel.map { "，SPS=\($0)" } ?? "")）")
 
         conn.stateUpdateHandler = { [weak self, weak conn] state in
             guard let self, let conn else { return }
@@ -100,6 +134,7 @@ final class NiuMirrorLink: @unchecked Sendable {
             case .ready:
                 self.handleConnected(conn)
             case .waiting(let error):
+                self.updateStatus("等待 Wi-Fi：\(error.localizedDescription)")
                 self.log("小牛 TCP 等待网络就绪：\(error.localizedDescription)")
             case .failed(let error):
                 self.failAndClose("TCP 连接失败：\(error.localizedDescription)")
@@ -115,14 +150,27 @@ final class NiuMirrorLink: @unchecked Sendable {
         #endif
     }
 
-    func sendVideoFrame(_ accessUnit: Data, first: Bool) {
-        guard !isClosed, !accessUnit.isEmpty else { return }
-        let isReady = stateLock.withLock { readyEmitted && !closed }
+    func sendVideoFrame(_ rawAccessUnit: Data, first: Bool) {
+        guard !isClosed, !rawAccessUnit.isEmpty else { return }
         guard isReady else { return }
 
-        let units: [Data] = (profile.framingMode == .timestampCountdown)
-            ? NiuMirrorProtocol.splitParameterSets(accessUnit)
-            : [accessUnit]
+        let accessUnit: Data = {
+            if let level = effectiveSPSLevel {
+                return NiuMirrorProtocol.patchSPSLevel(rawAccessUnit, levelIDC: level)
+            }
+            return rawAccessUnit
+        }()
+
+        let units: [Data] = {
+            if profile.framingMode == .timestampCountdown {
+                var split = NiuMirrorProtocol.splitParameterSets(accessUnit)
+                if split.count == 2 && profile.startupPolicy == .doubleStart {
+                    split[0] = NiuMirrorProtocol.padParameterSet(split[0], minimumBytes: 30)
+                }
+                return split
+            }
+            return [accessUnit]
+        }()
 
         let timestamp: UInt64 = {
             switch profile.framingMode {
@@ -153,16 +201,23 @@ final class NiuMirrorLink: @unchecked Sendable {
                         Thread.sleep(forTimeInterval: delaySec)
                     }
                 }
-                if first {
+                let sentCount = stateLock.withLock { () -> Int in
+                    framesSent += 1
+                    return framesSent
+                }
+                if first || sentCount == 1 {
                     let notify = stateLock.withLock { () -> Bool in
                         guard !startedStreaming, !closed else { return false }
                         startedStreaming = true
                         return true
                     }
                     if notify {
+                        updateStatus("小牛投屏中（首帧已写入）")
                         log("小牛仪表首帧已写入（\(accessUnit.count) B，\(packets.count) 分片，\(units.count) 段，\(profile.framingMode.title)）")
                         emitState(.streaming)
                     }
+                } else if sentCount % 60 == 0 {
+                    updateStatus("小牛投屏中（已发 \(sentCount) 帧）")
                 }
             } catch {
                 if !isClosed {
@@ -196,6 +251,7 @@ final class NiuMirrorLink: @unchecked Sendable {
         } else {
             conn.cancel()
         }
+        updateStatus("已停止")
         emitState(.closed)
         #endif
     }
@@ -204,7 +260,8 @@ final class NiuMirrorLink: @unchecked Sendable {
 
     #if canImport(Network)
     private func handleConnected(_ conn: NWConnection) {
-        log("小牛 TCP 11119 已连接，发送 05/09 握手…")
+        updateStatus("TCP 11119 已连，握手中…")
+        log("小牛 TCP 11119 已连接，发送 05/09 预握手…")
         startReceiving(conn)
         sendQueue.async { [weak self] in
             guard let self, !self.isClosed else { return }
@@ -213,7 +270,7 @@ final class NiuMirrorLink: @unchecked Sendable {
                 Thread.sleep(forTimeInterval: 0.35)
                 guard !self.isClosed else { return }
                 try self.sendRawSync(NiuMirrorProtocol.startFrame, timeout: 2.0)
-                self.log("已发送 05/07 启动指令（策略：\(self.profile.startupPolicy == .strict ? "严格等待 06/07" : "兼容直接起流")）")
+                self.log("已发送 05/07 启动指令（1/\(self.profile.startupPolicy == .doubleStart ? 2 : 1)）")
             } catch {
                 if !self.isClosed {
                     self.failAndClose("握手发送失败：\(error.localizedDescription)")
@@ -221,20 +278,45 @@ final class NiuMirrorLink: @unchecked Sendable {
                 return
             }
 
-            if self.profile.startupPolicy == .strict {
+            switch self.profile.startupPolicy {
+            case .strict, .doubleStart:
+                self.updateStatus("等待小牛仪表 06/07 确认…")
                 let work = DispatchWorkItem { [weak self] in
                     guard let self, !self.isClosed else { return }
                     let acked = self.stateLock.withLock { self.ackReceived }
                     if !acked {
-                        self.log("小牛仪表 8 秒内未回复 06/07 启动确认（请检查仪表热点/固件模式或尝试切换兼容启动车型）")
+                        let rxHex = self.stateLock.withLock { self.lastRawHexLogged }
+                        self.log("小牛仪表 8 秒内未回复 06/07（已收原始回包：\(rxHex.isEmpty ? "无数据" : rxHex)）")
                         self.failAndClose("未收到 06/07 启动确认")
                     }
                 }
                 self.stateLock.withLock { self.ackTimeoutWork = work }
                 self.queue.asyncAfter(deadline: .now() + 8.0, execute: work)
-            } else {
+            case .compatible:
                 self.promoteToReady(conn)
             }
+        }
+    }
+
+    private func finishStartAfterAck(_ conn: NWConnection) {
+        if profile.startupPolicy == .doubleStart {
+            sendQueue.async { [weak self] in
+                guard let self, !self.isClosed else { return }
+                Thread.sleep(forTimeInterval: 0.22)
+                guard !self.isClosed else { return }
+                do {
+                    try self.sendRawSync(NiuMirrorProtocol.startFrame, timeout: 2.0)
+                    self.log("已发送 05/07 启动指令（2/2，doubleStart 完成）")
+                } catch {
+                    if !self.isClosed {
+                        self.failAndClose("二次启动发送失败：\(error.localizedDescription)")
+                    }
+                    return
+                }
+                self.promoteToReady(conn)
+            }
+        } else {
+            promoteToReady(conn)
         }
     }
 
@@ -248,7 +330,10 @@ final class NiuMirrorLink: @unchecked Sendable {
         guard shouldEmit else { return }
         ackTimeoutWork?.cancel()
         ackTimeoutWork = nil
-        startHeartbeat(conn)
+        if profile.sendPeriodicHeartbeat {
+            startHeartbeat(conn)
+        }
+        updateStatus("已连接，等待画面首帧…")
         emitState(.ready)
     }
 
@@ -275,11 +360,14 @@ final class NiuMirrorLink: @unchecked Sendable {
     private func consumeReplies(_ chunk: Data, on conn: NWConnection) {
         var replies: [NiuMirrorProtocol.Reply] = []
         stateLock.withLock {
+            if !ackReceived && lastRawHexLogged.count < 160 {
+                let hex = chunk.prefix(32).map { String(format: "%02X", $0) }.joined(separator: " ")
+                lastRawHexLogged = lastRawHexLogged.isEmpty ? hex : "\(lastRawHexLogged) | \(hex)"
+            }
             rxBuffer.append(chunk)
             while rxBuffer.count >= 7 {
                 let bytes = [UInt8](rxBuffer)
                 guard let headerIdx = (0..<(bytes.count - 1)).first(where: { bytes[$0] == 0x5A && bytes[$0 + 1] == 0xA5 }) else {
-                    // 保留最后一个字节，防止跨包拆分 5A A5
                     rxBuffer = Data(bytes.suffix(1))
                     break
                 }
@@ -306,9 +394,17 @@ final class NiuMirrorLink: @unchecked Sendable {
         for reply in replies {
             switch reply {
             case .startAck(let status):
+                let firstAck = stateLock.withLock { () -> Bool in
+                    if ackReceived { return false }
+                    ackReceived = true
+                    return true
+                }
                 log("收到小牛启动确认 06/07（status=\(String(format: "0x%02X", status))）")
-                stateLock.withLock { ackReceived = true }
-                promoteToReady(conn)
+                if firstAck {
+                    ackTimeoutWork?.cancel()
+                    ackTimeoutWork = nil
+                    finishStartAfterAck(conn)
+                }
             case .stopAck(let status):
                 log("收到小牛结束确认 06/08（status=\(String(format: "0x%02X", status))）")
             case .heartbeat:
@@ -372,7 +468,10 @@ final class NiuMirrorLink: @unchecked Sendable {
         ackTimeoutWork = nil
         heartbeatTimer?.cancel()
         heartbeatTimer = nil
-        if shouldEmit { emitState(.closed) }
+        if shouldEmit {
+            updateStatus("已关闭")
+            emitState(.closed)
+        }
     }
 
     private func failAndClose(_ reason: String) {
@@ -389,10 +488,16 @@ final class NiuMirrorLink: @unchecked Sendable {
         heartbeatTimer = nil
         conn?.cancel()
         if conn != nil {
+            updateStatus("失败：\(reason)")
             emitFailed(reason)
         }
     }
     #endif
+
+    private func updateStatus(_ text: String) {
+        stateLock.withLock { currentStatus = text }
+        DispatchQueue.main.async { [weak self] in self?.onStatus?(text) }
+    }
 
     private func emitState(_ state: State) {
         DispatchQueue.main.async { [weak self] in self?.onState?(state) }
