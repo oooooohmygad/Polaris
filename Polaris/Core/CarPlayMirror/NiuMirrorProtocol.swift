@@ -319,6 +319,58 @@ public enum NiuMirrorProtocol {
         return packets
     }
 
+    /// 将包含 SPS/PPS + IDR 的 Annex-B 访问单元拆分为 `[SPS+PPS, IDR]`；
+    /// 供小牛 `.timestampCountdown` 方言（U3/NX2025/FX2025/Ultra）分开封装独立倒计数序号。
+    /// 若输入不同时包含 SPS(7)、PPS(8) 与 IDR(5)，原样返回 `[accessUnit]`。
+    public static func splitParameterSets(_ accessUnit: Data) -> [Data] {
+        let bytes = [UInt8](accessUnit)
+        guard startCodeLength(bytes, at: 0) != 0 else { return [accessUnit] }
+        var hasSPS = false
+        var hasPPS = false
+        var hasIDR = false
+        var config = Data()
+        var picture = Data()
+        var cursor = 0
+        while cursor < bytes.count {
+            let prefix = startCodeLength(bytes, at: cursor)
+            guard prefix > 0 else { return [accessUnit] }
+            let nalStart = cursor + prefix
+            guard nalStart < bytes.count else { return [accessUnit] }
+            var next = nalStart + 1
+            while next + 2 < bytes.count && startCodeLength(bytes, at: next) == 0 {
+                next += 1
+            }
+            if next + 2 >= bytes.count || startCodeLength(bytes, at: next) == 0 {
+                next = bytes.count
+            }
+            let nalType = bytes[nalStart] & 0x1F
+            if nalType == 7 { hasSPS = true }
+            if nalType == 8 { hasPPS = true }
+            if nalType == 5 { hasIDR = true }
+            if nalType == 7 || nalType == 8 {
+                config.append(contentsOf: bytes[cursor..<next])
+            } else {
+                picture.append(contentsOf: bytes[cursor..<next])
+            }
+            cursor = next
+        }
+        guard hasSPS, hasPPS, hasIDR, !config.isEmpty, !picture.isEmpty else {
+            return [accessUnit]
+        }
+        return [config, picture]
+    }
+
+    private static func startCodeLength(_ bytes: [UInt8], at index: Int) -> Int {
+        guard index + 2 < bytes.count else { return 0 }
+        if bytes[index] == 0 && bytes[index + 1] == 0 {
+            if bytes[index + 2] == 1 { return 3 }
+            if index + 3 < bytes.count && bytes[index + 2] == 0 && bytes[index + 3] == 1 {
+                return 4
+            }
+        }
+        return 0
+    }
+
     private static func appendBE16(_ value: UInt16, to data: inout Data) {
         data.append(UInt8((value >> 8) & 0xFF))
         data.append(UInt8(value & 0xFF))

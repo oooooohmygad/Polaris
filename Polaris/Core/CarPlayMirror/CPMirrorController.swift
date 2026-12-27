@@ -138,11 +138,20 @@ final class CPMirrorController: ObservableObject {
         Self.zeehoModels.first { $0.id == zeehoModelID }?.name ?? "自动适配"
     }
 
-    /// 选择仪表车型：立即写偏好并在链路存活时热切换
+    /// 选择仪表车型：立即写偏好并在链路存活时热切换；跨协议族（极核 ↔ 小牛）时重建对应链路。
     func setZeehoModel(_ id: String) {
+        let wasNiu = selectedNiuPreset != nil
         InstrumentTargetStore.shared.select(id)
         zeehoModelID = id
+        let isNiu = selectedNiuPreset != nil
         zeehoLink?.preferredProfile = Self.profile(for: id)
+        if let niuPreset = selectedNiuPreset {
+            zeehoSpecText = "\(niuPreset.name) \(niuPreset.width)×\(niuPreset.height) · TCP 11119"
+        }
+        if phase.isRunning, castToZeeho, wasNiu != isNiu {
+            appendLog("检测到投屏协议切换（\(wasNiu ? "小牛" : "极核") → \(isNiu ? "小牛" : "极核")），正在重建链路")
+            retryDashboardLink()
+        }
         // 反向同步：CarPlay 选了具体尺寸时，仪表尺寸设置也切到同一项，
         // 保证两侧菜单一致、显示同一目标。
         if let modelID = InstrumentTargetStore.instrumentModelID(forTarget: id) {
@@ -251,6 +260,10 @@ final class CPMirrorController: ObservableObject {
     /// 当前选中的小牛 TCP 11119 仪表预设（nil 表示走原极核 PXC 链路）
     private var selectedNiuPreset: NiuPresetProfile? {
         NiuMirrorProtocol.presetProfile(forTargetID: zeehoModelID)
+    }
+    /// 当前目标仪表探活端口（极核 10930 / 小牛 11119）
+    private var activeDashboardPort: UInt16 {
+        selectedNiuPreset != nil ? NiuMirrorProtocol.port : ProjectionResumePolicy.defaultDashboardPort
     }
     /// 仪表链路是否已启动（幂等标记：引导阶段与出画兜底都会触发启动，防双重拉起）。
     private var dashboardActive = false
@@ -446,9 +459,10 @@ final class CPMirrorController: ObservableObject {
             resumeProbing = true
             let token = startToken
             Task { @MainActor [weak self] in
+                let probePort = self?.activeDashboardPort ?? ProjectionResumePolicy.defaultDashboardPort
                 let probe = await ProjectionResumePolicy.probeTCPPortDetailed(
                     host: targetIP,
-                    port: ProjectionResumePolicy.defaultDashboardPort,
+                    port: probePort,
                     timeoutSec: 1.5
                 )
                 let reachable = probe.reachable
@@ -1241,16 +1255,17 @@ final class CPMirrorController: ObservableObject {
                 let targetIP = effectiveDashboardIP()
                 let silenceSec = Int(clock.silence ?? 0)
                 Task { @MainActor [weak self] in
+                    let probePort = self?.activeDashboardPort ?? ProjectionResumePolicy.defaultDashboardPort
                     let portReady = await ProjectionResumePolicy.probeTCPPort(
                         host: targetIP,
-                        port: ProjectionResumePolicy.defaultDashboardPort,
+                        port: probePort,
                         timeoutSec: 1.5
                     )
                     guard let self, self.startToken == token else { return }
                     self.healthProbing = false
                     guard self.phase.isRunning, self.castToZeeho, self.dashboardActive else { return }
                     if !portReady || !self.dashboardNetworkAlive() {
-                        self.appendLog("车机已静默 \(silenceSec) 秒且 \(targetIP):10930 无响应，判定车机已关机/重启，停止投屏并保持后台守候等待开机自动重连")
+                        self.appendLog("车机已静默 \(silenceSec) 秒且 \(targetIP):\(probePort) 无响应，判定车机已关机/重启，停止投屏并保持后台守候等待开机自动重连")
                         self.shouldAutoResumeAfterReconnect = true
                         self.lastAutoResumeDropUptime = ProcessInfo.processInfo.systemUptime
                         self.stop(
@@ -1682,7 +1697,6 @@ final class CPMirrorController: ObservableObject {
             switch state {
             case .ready:
                 self.zeehoStatus = "小牛已连接"
-                self.transcoder.setOutputSize(width: preset.width, height: preset.height)
                 self.zeehoSpecText = "\(preset.name) \(preset.width)×\(preset.height) · TCP 11119"
                 self.appendLog("小牛仪表就绪：\(preset.name) \(preset.width)×\(preset.height)（\(preset.framingMode.title)）")
                 self.startNiuFeeder(link: link, preset: preset)
@@ -2061,9 +2075,10 @@ final class CPMirrorController: ObservableObject {
                     if now - lastProbeAt >= 3.0 {
                         lastProbeAt = now
                         let targetIP = self.effectiveDashboardIP()
+                        let probePort = self.activeDashboardPort
                         let stillUp = await ProjectionResumePolicy.probeTCPPort(
                             host: targetIP,
-                            port: ProjectionResumePolicy.defaultDashboardPort,
+                            port: probePort,
                             timeoutSec: 1.5
                         )
                         guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
@@ -2074,7 +2089,7 @@ final class CPMirrorController: ObservableObject {
                             self.dashboardReconnects = 0
                             lastLoggedUnreachableTarget = ""
                             self.zeehoStatus = "车机已关机 · 开机后自动续投"
-                            self.appendLog("检测到车机关机（目标 \(targetIP):10930 无响应），下次开机将自动恢复投屏")
+                            self.appendLog("检测到车机关机（目标 \(targetIP):\(probePort) 无响应），下次开机将自动恢复投屏")
                         }
                     }
                     continue
@@ -2112,16 +2127,15 @@ final class CPMirrorController: ObservableObject {
                     }
                     lastProbeAt = now
                     let targetIP = self.effectiveDashboardIP()
+                    let probePort = self.activeDashboardPort
                     let portReady = await ProjectionResumePolicy.probeTCPPort(
                         host: targetIP,
-                        port: ProjectionResumePolicy.defaultDashboardPort,
+                        port: probePort,
                         timeoutSec: 1.5
                     )
                     guard !Task.isCancelled, self.startToken == token, self.phase.isRunning, !self.dashboardActive else { return }
                     if !portReady {
-                        // 10930 实测无响应 = 车机确已关机/重启：不再把本机 CarPlay 留在「运行中 / 投屏中」假象，
-                        // 立即优雅停掉 CarPlay 会话与转码器、收起灵动岛，但保留 CPKeepAlive 与进程级续投主管守候开机。
-                        self.appendLog("10930 探活无响应（目标 \(targetIP):10930），确认车机已关机，暂停投屏并由后台主管守候开机自动重连")
+                        self.appendLog("\(probePort) 探活无响应（目标 \(targetIP):\(probePort)），确认车机已关机，暂停投屏并由后台主管守候开机自动重连")
                         self.shouldAutoResumeAfterReconnect = true
                         self.lastAutoResumeDropUptime = baseDrop
                         self.stop(
