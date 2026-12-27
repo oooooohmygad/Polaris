@@ -43,7 +43,7 @@ def adapt_content(text):
         self.controller = controller
     }
 """)
-    text = replace_once(text, "    @StateObject private var controller = DashboardController()", "    @ObservedObject private var controller: DashboardController")
+    text = replace_once(text, "    @StateObject private var controller = DashboardController()", "    @ObservedObject private var controller: DashboardController\n    @AppStorage(PolarisInstrumentMenu.sharedKey) private var polarisSelectedTargetID = \"auto\"")
     text = replace_once(text, "        .animation(.easeInOut(duration: 0.2), value: controller.showWelcomeNotice)", """        .onDisappear {
             if !hostSessionActive() { controller.shutdownHostRuntime() }
         }
@@ -51,6 +51,18 @@ def adapt_content(text):
             if !hostSessionActive() { controller.shutdownHostRuntime() }
         }
         .animation(.easeInOut(duration: 0.2), value: controller.showWelcomeNotice)""")
+    text = replace_once(text,
+        '                    if controller.dashboardModel.brand != .zeeho {\n                        RowDivider()\n                        bleRow\n                    }',
+        '                    if controller.dashboardModel.brand != .zeeho && !PolarisInstrumentMenu.isNiuTarget(polarisSelectedTargetID) {\n                        RowDivider()\n                        bleRow\n                    }')
+    text = replace_once(text,
+        '        if controller.isStreamingToNinebot {\n            let liveTarget = controller.streamStats.targetIP.isEmpty ? controller.targetIP : controller.streamStats.targetIP\n            return "目标仪表：\\(liveTarget)"\n        }',
+        '        if controller.polarisNiuStreaming {\n            let status = controller.polarisNiuStatusText\n            return status.isEmpty ? "小牛 TCP 11119 投屏中" : status\n        }\n        if controller.isStreamingToNinebot {\n            let liveTarget = controller.streamStats.targetIP.isEmpty ? controller.targetIP : controller.streamStats.targetIP\n            return "目标仪表：\\(liveTarget)"\n        }\n        if let niu = PolarisInstrumentMenu.item(for: polarisSelectedTargetID), PolarisInstrumentMenu.isNiuTarget(niu.id) {\n            return "连上小牛仪表 Wi-Fi 后，直接点击下方按钮投屏（TCP 11119）"\n        }')
+    text = replace_once(text,
+        'OverlayBadge(text: controller.dashboardModel.shortBadge)',
+        'OverlayBadge(text: PolarisInstrumentMenu.isNiuTarget(polarisSelectedTargetID) ? "小牛 · 11119" : controller.dashboardModel.shortBadge)')
+    text = replace_once(text,
+        'Text(streaming ? "停止投屏" : "开始投屏到\\(controller.dashboardModel.shortActionTitle)")',
+        'Text(streaming ? "停止投屏" : "开始投屏到\\(PolarisInstrumentMenu.isNiuTarget(polarisSelectedTargetID) ? (PolarisInstrumentMenu.item(for: polarisSelectedTargetID)?.title ?? "小牛仪表") : controller.dashboardModel.shortActionTitle)")')
     text = replace_once(text, "                liveTelemetrySection\n", "                // No standalone telemetry panel in Polaris reference layout.\n")
     text = replace_once(text, "                    navigationRow\n", """                    navigationRow
                     RowDivider()
@@ -333,7 +345,11 @@ def adapt_controller(text):
     private var polarisSawPowerOnInSession = false
     private var polarisSawPowerOffDuringSession = false
     private var polarisLastPowerEdgeRestartAt: TimeInterval = 0
-""")
+    @Published var polarisNiuStreaming = false
+    @Published var polarisNiuStatusText = ""
+    private var polarisIsNiuSelected: Bool {
+        PolarisInstrumentMenu.selectedNiuItem != nil
+    }""")
     text = replace_once(text, "    deinit {\n        wifiMonitor.cancel()\n        wifiPollTimer?.invalidate()",
         "    deinit {\n        wifiMonitor.cancel()\n        wifiPollTimer?.invalidate()\n        polarisWatchdogTimer?.invalidate()\n        polarisExitVerifyTask?.cancel()")
     text = replace_once(text, "    init() {\n        UIDevice.current.isBatteryMonitoringEnabled = true", """    init(hostBattery: PolarisHostBatteryFeed, hostProjection: PolarisProjectionHooks, hostBLE: PolarisBLEHooks) {
@@ -352,10 +368,23 @@ def adapt_controller(text):
                 self.hostProjection.clearNativeResumeIntent()
             }
         }""")
-    text = replace_once(text, "    private let batteryResolver = BatteryTelemetryResolver()", "    private let batteryResolver = BatteryTelemetryResolver()\n    private let hostBattery: PolarisHostBatteryFeed")
-    text = replace_once(text, "        tileProcessor: DarkMapTileProcessor\n    ) {", "        tileProcessor: DarkMapTileProcessor,\n        hostBattery: PolarisHostBatteryFeed\n    ) {")
-    text = replace_once(text, "        self.tileProcessor = tileProcessor", "        self.tileProcessor = tileProcessor\n        self.hostBattery = hostBattery")
-    text = replace_once(text, "        tileProcessor: tileProcessor\n    )", "        tileProcessor: tileProcessor,\n        hostBattery: hostBattery\n    )")
+    text = replace_once(text, "    private let batteryResolver = BatteryTelemetryResolver()", "    private let batteryResolver = BatteryTelemetryResolver()\n    private let hostBattery: PolarisHostBatteryFeed\n    private let niuSubmitFrame: @Sendable (CVPixelBuffer) -> Void\n    private var niuStreaming = false")
+    text = replace_once(text, "    func resetFrameGate() {", "    func updateNiuStreaming(_ active: Bool) {\n        lock.withLock { niuStreaming = active }\n    }\n\n    func resetFrameGate() {")
+    text = replace_once(text, "        tileProcessor: DarkMapTileProcessor\n    ) {", "        tileProcessor: DarkMapTileProcessor,\n        hostBattery: PolarisHostBatteryFeed,\n        niuSubmitFrame: @escaping @Sendable (CVPixelBuffer) -> Void\n    ) {")
+    text = replace_once(text, "        self.tileProcessor = tileProcessor", "        self.tileProcessor = tileProcessor\n        self.hostBattery = hostBattery\n        self.niuSubmitFrame = niuSubmitFrame")
+    text = replace_once(text, "        tileProcessor: tileProcessor\n    )", "        tileProcessor: tileProcessor,\n        hostBattery: hostBattery,\n        niuSubmitFrame: hostProjection.niuSubmitFrame\n    )")
+    text = replace_once(text,
+        "        let (curThemeDesc, curModel, curDemo, curDemoNav, curDemoTire, curRangeMode, curPreferBLE, curCtrlCfg, curBmsCfg, curMaxScale, curStreaming, curAntiPreempt, curForeground, curTarget, curBat, curChg, curBatCfg, curXiaoha, curAmapKey, curDarkMap, curSimpleNav) = lock.withLock {",
+        "        var curNiuStreaming = false\n        let (curThemeDesc, curModel, curDemo, curDemoNav, curDemoTire, curRangeMode, curPreferBLE, curCtrlCfg, curBmsCfg, curMaxScale, curStreaming, curAntiPreempt, curForeground, curTarget, curBat, curChg, curBatCfg, curXiaoha, curAmapKey, curDarkMap, curSimpleNav) = lock.withLock {\n            curNiuStreaming = niuStreaming")
+    text = replace_once(text,
+        "        let streamerReady = curStreaming && streamer.acceptsVideoFrames",
+        "        let streamerReady = curStreaming && (curNiuStreaming || streamer.acceptsVideoFrames)")
+    text = replace_once(text,
+        "                streamer.noteRenderMs(renderer.lastRenderMs)\n                streamer.submitFrame(pb)",
+        "                if curNiuStreaming {\n                    niuSubmitFrame(pb)\n                } else {\n                    streamer.noteRenderMs(renderer.lastRenderMs)\n                    streamer.submitFrame(pb)\n                }")
+    text = replace_once(text,
+        "        let streamerReady = isStreamingToNinebot && streamer.acceptsVideoFrames",
+        "        let streamerReady = isStreamingToNinebot && (polarisNiuStreaming || streamer.acceptsVideoFrames)")
     # Both the live and gallery paths go through the existing arbiter and resolver.
     # Base BMS/meter takes precedence when present; no new BLE poller.
     before = """            let bmsConnected = bmsStateSnapshot.isConnected
@@ -472,6 +501,7 @@ def adapt_controller(text):
     }
 
     private var polarisUsesPXC10930: Bool {
+        if polarisIsNiuSelected || polarisNiuStreaming { return false }
         dashboardModel.brand != .ninebot
     }
 
@@ -1158,6 +1188,9 @@ def adapt_controller(text):
         polarisSawPowerOnInSession = (hostProjection.vehiclePowerState() == 1)
         polarisSawPowerOffDuringSession = false
 """)
+    text = replace_once(text,
+        "        guard !cleanedIP.isEmpty || dashboardModel.brand == .zeeho else {",
+        "        guard !cleanedIP.isEmpty || dashboardModel.brand == .zeeho || polarisIsNiuSelected else {")
     text = replace_once(text, "        userManuallyStoppedForWiFiKey = nil\n        stoppedByDashboardExitForWiFiKey = nil\n        confirmedPowerOffSinceDashboardExit = false", """        guard let release = hostProjection.acquire() else {
             appendLog("其他投屏会话尚未释放，请先停止 CarPlay 或诊断连接", category: "NINEBOT")
             return
@@ -1165,7 +1198,54 @@ def adapt_controller(text):
         releaseHostProjection = release
         userManuallyStoppedForWiFiKey = nil
         stoppedByDashboardExitForWiFiKey = nil
-        confirmedPowerOffSinceDashboardExit = false""")
+        confirmedPowerOffSinceDashboardExit = false
+        if let niuItem = PolarisInstrumentMenu.selectedNiuItem {
+            let niuIP: String = {
+                if !startSubnet.isEmpty {
+                    if polarisSubnetPrefix(cleanedIP) == startSubnet { return cleanedIP }
+                    return startSubnet + "1"
+                }
+                return cleanedIP.isEmpty ? "192.168.1.1" : cleanedIP
+            }()
+            cancelPendingAutoCastDelay()
+            polarisNiuStreaming = true
+            polarisNiuStatusText = "正在连接 \\(niuIP):11119…"
+            pipeline.resetFrameGate()
+            pipeline.updateNiuStreaming(true)
+            pipeline.update(streaming: true, targetIP: niuIP)
+            isStreamingToNinebot = true
+            pipeline.startTimer(fps: effectiveRenderFps)
+            sensorProvider.setBackgroundLocationEnabled(true)
+            syncIdleTimerDisabled()
+            if keepAliveEnabled { keepAlive.start() }
+            let started = hostProjection.niuStart(
+                niuItem.id,
+                niuIP,
+                targetFps,
+                { [weak self] msg in
+                    Task { @MainActor in self?.appendLog(msg, category: "NIU") }
+                },
+                { [weak self] status in
+                    Task { @MainActor in self?.polarisNiuStatusText = status }
+                }
+            )
+            if !started {
+                polarisNiuStreaming = false
+                pipeline.updateNiuStreaming(false)
+                pipeline.update(streaming: false)
+                isStreamingToNinebot = false
+                keepAlive.stop()
+                sensorProvider.setBackgroundLocationEnabled(false)
+                if let rel = releaseHostProjection {
+                    releaseHostProjection = nil
+                    rel()
+                }
+                return
+            }
+            UserDefaults.standard.set(true, forKey: "polaris.instrument.hasUsed")
+            syncBackgroundPowerState()
+            return
+        }""")
     text = replace_once(text, "        activeStreamStartGen = streamer.start(targetIP: cleanedIP, model: dashboardModel, fps: targetFps)\n        syncBackgroundPowerState()", """        let effectiveStartIP: String = {
             if polarisUsesPXC10930, !startSubnet.isEmpty {
                 if polarisSubnetPrefix(cleanedIP) == startSubnet { return cleanedIP }
@@ -1229,7 +1309,16 @@ def adapt_controller(text):
         }""")
     text = replace_once(text, "        streamer.stop()\n        keepAlive.stop()", """        // 关键：仅用户主动手动停止（recordManualStop == true）时才向极核车机发送 0x20590 control=0；
         // 看门狗停流/车机关机浅休眠/断网保护时绝不发 control=0，避免让车机关闭 10930 导致之后再也连不上。
-        if let release = releaseHostProjection {
+        if polarisNiuStreaming {
+            polarisNiuStreaming = false
+            polarisNiuStatusText = ""
+            pipeline.updateNiuStreaming(false)
+            hostProjection.niuStop()
+            if let release = releaseHostProjection {
+                releaseHostProjection = nil
+                release()
+            }
+        } else if let release = releaseHostProjection {
             releaseHostProjection = nil
             hostProjectionDraining = true
             streamer.polarisStopAllAndDrain(sendPeerStop: recordManualStop) { [weak self] in

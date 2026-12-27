@@ -28,8 +28,10 @@ public enum NiuFramingMode: String, CaseIterable, Codable, Sendable {
 public enum NiuStartupPolicy: String, Codable, Sendable {
     /// 等待仪表回 `06 07` 成功确认后再发首帧
     case strict
-    /// 先发 `05 09`，约 350ms 后发 `05 07`，允许直接开始发送首帧（如 NX 风速 Pro 2026 P2P 兼容）
+    /// 先发 `05 09`，约 350ms 后发 `05 07`，允许直接开始发送首帧
     case compatible
+    /// 实车验证的 NX 风速 Pro 2026 双启动握手：`05 09` → 350ms → `05 07` → 等待 `06 07` → 220ms → `05 07` → 推流
+    case doubleStart
 }
 
 public struct NiuPresetProfile: Equatable, Sendable {
@@ -44,6 +46,40 @@ public struct NiuPresetProfile: Equatable, Sendable {
     public let fragmentDelayMs: Int
     public let gateway: String
     public let verifiedNote: String
+    /// 若指定，则修补 SPS NAL 的 `level_idc` 字节（如 NX 风速 Pro 2026 实测使用 level 2.2 = 22）
+    public let patchSPSLevelIDC: UInt8?
+    /// 是否在推流期间每 2s 主动发送 `05 09` 心跳（NX 风速 Pro 2026 实测无需周期发心跳）
+    public let sendPeriodicHeartbeat: Bool
+
+    public init(
+        id: String,
+        name: String,
+        width: Int,
+        height: Int,
+        fps: Int,
+        framingMode: NiuFramingMode,
+        useCRC16: Bool,
+        startupPolicy: NiuStartupPolicy,
+        fragmentDelayMs: Int,
+        gateway: String,
+        verifiedNote: String,
+        patchSPSLevelIDC: UInt8? = nil,
+        sendPeriodicHeartbeat: Bool = true
+    ) {
+        self.id = id
+        self.name = name
+        self.width = width
+        self.height = height
+        self.fps = fps
+        self.framingMode = framingMode
+        self.useCRC16 = useCRC16
+        self.startupPolicy = startupPolicy
+        self.fragmentDelayMs = fragmentDelayMs
+        self.gateway = gateway
+        self.verifiedNote = verifiedNote
+        self.patchSPSLevelIDC = patchSPSLevelIDC
+        self.sendPeriodicHeartbeat = sendPeriodicHeartbeat
+    }
 }
 
 public enum NiuMirrorProtocol {
@@ -82,9 +118,11 @@ public enum NiuMirrorProtocol {
             id: "niuNXWindPro2026",
             name: "小牛 NX 风速 Pro 2026（5 寸）",
             width: 800, height: 480, fps: 60,
-            framingMode: .countdown, useCRC16: false, startupPolicy: .compatible,
+            framingMode: .countdown, useCRC16: false, startupPolicy: .doubleStart,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "兼容启动（05/09 → 05/07）与 00 00 校验"
+            verifiedNote: "双启动握手（05/09 → 05/07 → 等 06/07 → 05/07）、00 00 校验、SPS 2.2",
+            patchSPSLevelIDC: 22,
+            sendPeriodicHeartbeat: false
         ),
         NiuPresetProfile(
             id: "niuNXHyper2024",
@@ -358,6 +396,41 @@ public enum NiuMirrorProtocol {
             return [accessUnit]
         }
         return [config, picture]
+    }
+
+    /// 仅修改 SPS NAL（type 7）中的 `level_idc` 字节，保留原 3/4 字节 Annex-B 起始码与其余全部载荷。
+    public static func patchSPSLevel(_ accessUnit: Data, levelIDC: UInt8) -> Data {
+        guard accessUnit.count >= 5 else { return accessUnit }
+        var bytes = [UInt8](accessUnit)
+        var changed = false
+        var cursor = 0
+        while cursor + 4 < bytes.count {
+            let prefix = startCodeLength(bytes, at: cursor)
+            guard prefix > 0 else {
+                cursor += 1
+                continue
+            }
+            let nalStart = cursor + prefix
+            var next = nalStart + 1
+            while next + 2 < bytes.count && startCodeLength(bytes, at: next) == 0 {
+                next += 1
+            }
+            if next + 2 >= bytes.count || startCodeLength(bytes, at: next) == 0 {
+                next = bytes.count
+            }
+            if nalStart + 4 <= next, (bytes[nalStart] & 0x1F) == 7, bytes[nalStart + 3] != levelIDC {
+                bytes[nalStart + 3] = levelIDC
+                changed = true
+            }
+            cursor = next
+        }
+        return changed ? Data(bytes) : accessUnit
+    }
+
+    /// 独立 SPS/PPS 参数包不足 30 字节时补零（对齐 Carwithin_NIU `NiuPhoneHotspotStartSequence.parameterPacket`）。
+    public static func padParameterSet(_ data: Data, minimumBytes: Int = 30) -> Data {
+        guard !data.isEmpty, data.count < minimumBytes else { return data }
+        return data + Data(repeating: 0, count: minimumBytes - data.count)
     }
 
     private static func startCodeLength(_ bytes: [UInt8], at index: Int) -> Int {

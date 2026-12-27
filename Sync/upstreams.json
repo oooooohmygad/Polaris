@@ -325,15 +325,15 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.3.9",
-      "build": 40,
-      "tag": "v1.3.9",
-      "name": "Polaris v1.3.9",
-      "ipa": "Polaris-1.3.9.ipa",
+      "version": "1.4.0",
+      "build": 41,
+      "tag": "v1.4.0",
+      "name": "Polaris v1.4.0",
+      "ipa": "Polaris-1.4.0.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 40\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 41\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "修复仪表设置「仪表尺寸」菜单缺少小牛预设（与 CarPlay 车型选择 1:1 对齐并加防漂移单测）；修复小牛投屏无响应（Wi-Fi 绑定 NWConnection 替代无绑定 BSD socket、补齐 11119 预检与全链路探活、自动识别 192.168.1.1 网关、本地模式允许启动 CarPlay、timestampCountdown 分离 SPS/PPS 参数集）"
+        "打通「仪表」主页直连小牛 TCP 11119 投屏（新增 NiuH264Encoder，选中任意小牛预设时按钮/徽章/提示同步切换为小牛而非九号 5 寸）；对齐 NX 风速 Pro 2026 实测双启动握手（05/09 → 05/07 → 等 06/07 → 05/07）、SPS level 2.2 与 00 00 校验，并补齐参数集 30B 补零与原始回包 HEX 诊断"
       ]
     }
   },

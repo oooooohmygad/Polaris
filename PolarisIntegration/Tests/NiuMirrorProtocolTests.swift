@@ -10,6 +10,7 @@ struct NiuMirrorProtocolTests {
         testReplyParser()
         testPresetProfiles()
         testSplitParameterSets()
+        testPatchSPSLevelAndPadParameterSet()
         print("POLARIS NIU mirror protocol contracts passed")
     }
 
@@ -109,7 +110,7 @@ struct NiuMirrorProtocolTests {
         let nxt = NiuMirrorProtocol.presetProfile(forTargetID: "niuNXTHyper2024")!
         precondition(nxt.width == 800 && nxt.height == 260 && nxt.framingMode == .countdown && nxt.useCRC16)
         let nxWind = NiuMirrorProtocol.presetProfile(forTargetID: "niuNXWindPro2026")!
-        precondition(nxWind.width == 800 && nxWind.height == 480 && nxWind.startupPolicy == .compatible && !nxWind.useCRC16)
+        precondition(nxWind.width == 800 && nxWind.height == 480 && nxWind.startupPolicy == .doubleStart && !nxWind.useCRC16 && nxWind.patchSPSLevelIDC == 22 && !nxWind.sendPeriodicHeartbeat)
         let u3 = NiuMirrorProtocol.presetProfile(forTargetID: "niuU3Pro2026")!
         precondition(u3.width == 480 && u3.height == 192 && u3.framingMode == .timestampCountdown)
     }
@@ -128,5 +129,24 @@ struct NiuMirrorProtocolTests {
         let pFrame = Data([0x00, 0x00, 0x01, 0x41, 0x9A, 0x22])
         let intact = NiuMirrorProtocol.splitParameterSets(pFrame)
         precondition(intact.count == 1 && intact[0] == pFrame)
+    }
+
+    private static func testPatchSPSLevelAndPadParameterSet() {
+        let sps = Data([0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x1F, 0xAC])
+        let pps = Data([0x00, 0x00, 0x00, 0x01, 0x68, 0xEE, 0x3C, 0x80])
+        let patched = NiuMirrorProtocol.patchSPSLevel(sps + pps, levelIDC: 22)
+        let bytes = [UInt8](patched)
+        precondition(bytes[7] == 22, "SPS level_idc must be patched to 22 (2.2)")
+        precondition(bytes[8] == 0xAC, "Trailing SPS bytes must stay untouched")
+        precondition(Data(bytes.suffix(pps.count)) == pps)
+
+        let shortParam = Data(repeating: 0x01, count: 18)
+        let padded = NiuMirrorProtocol.padParameterSet(shortParam, minimumBytes: 30)
+        precondition(padded.count == 30)
+        precondition(padded.prefix(18) == shortParam)
+        precondition(padded.suffix(12) == Data(repeating: 0, count: 12))
+
+        let longParam = Data(repeating: 0x02, count: 40)
+        precondition(NiuMirrorProtocol.padParameterSet(longParam, minimumBytes: 30) == longParam)
     }
 }
