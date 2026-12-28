@@ -18,6 +18,7 @@ final class NiuH264Encoder: @unchecked Sendable {
     private let bitrate: Int
     private let useBaseline: Bool
     private let onFrame: @Sendable (Data, Bool) -> Void
+    private let onLog: (@Sendable (String) -> Void)?
 
     private let lock = NSLock()
     private var session: VTCompressionSession?
@@ -26,6 +27,9 @@ final class NiuH264Encoder: @unchecked Sendable {
     private var frameIndex: Int64 = 0
     private var forceNextKeyframe = true
     private var lastKeyframeUptime: TimeInterval = -.infinity
+    private var lastRebuildUptime: TimeInterval = -.infinity
+    private var lastErrorLogUptime: TimeInterval = -.infinity
+    private var rebuilding = false
     private var invalidated = false
 
     init(
@@ -34,6 +38,7 @@ final class NiuH264Encoder: @unchecked Sendable {
         fps: Int = 30,
         bitrate: Int = 3_000_000,
         useBaseline: Bool = false,
+        onLog: (@Sendable (String) -> Void)? = nil,
         onFrame: @escaping @Sendable (Data, Bool) -> Void
     ) {
         self.width = max(16, (width + 1) & ~1)
@@ -41,6 +46,7 @@ final class NiuH264Encoder: @unchecked Sendable {
         self.fps = max(10, min(60, fps))
         self.bitrate = max(500_000, min(8_000_000, bitrate))
         self.useBaseline = useBaseline
+        self.onLog = onLog
         self.onFrame = onFrame
         setupSessions()
     }
@@ -55,8 +61,14 @@ final class NiuH264Encoder: @unchecked Sendable {
 
     func encode(_ input: CVPixelBuffer) {
         lock.lock()
-        guard !invalidated, let session else {
+        guard !invalidated else {
             lock.unlock()
+            return
+        }
+        guard let session else {
+            let shouldRebuild = !rebuilding && (ProcessInfo.processInfo.systemUptime - lastRebuildUptime >= 0.5)
+            lock.unlock()
+            if shouldRebuild { rebuildEncoder(reason: "会话为空") }
             return
         }
         let targetBuffer: CVPixelBuffer
@@ -65,7 +77,11 @@ final class NiuH264Encoder: @unchecked Sendable {
         } else if let scaled = scale(input) {
             targetBuffer = scaled
         } else {
+            let now = ProcessInfo.processInfo.systemUptime
+            let shouldLog = now - lastErrorLogUptime >= 3.0
+            if shouldLog { lastErrorLogUptime = now }
             lock.unlock()
+            if shouldLog { onLog?("小牛编码缩放失败，等待下一帧重试") }
             return
         }
 
@@ -82,7 +98,7 @@ final class NiuH264Encoder: @unchecked Sendable {
             : nil
         lock.unlock()
 
-        VTCompressionSessionEncodeFrame(
+        let rc = VTCompressionSessionEncodeFrame(
             session,
             imageBuffer: targetBuffer,
             presentationTimeStamp: pts,
@@ -91,6 +107,57 @@ final class NiuH264Encoder: @unchecked Sendable {
             sourceFrameRefcon: nil,
             infoFlagsOut: nil
         )
+        if rc != noErr {
+            handleEncodeError(status: rc, phase: "EncodeFrame")
+        }
+    }
+
+    private func handleEncodeError(status: OSStatus, phase: String) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let (shouldLog, shouldRebuild) = lock.withLock { () -> (Bool, Bool) in
+            guard !invalidated else { return (false, false) }
+            let log = now - lastErrorLogUptime >= 2.0
+            if log { lastErrorLogUptime = now }
+            let rebuild = !rebuilding && (now - lastRebuildUptime >= 0.5)
+            return (log, rebuild)
+        }
+        if shouldLog {
+            onLog?("小牛 H.264 编码异常（\(phase) status=\(status)），正在自动重建编码器并补发关键帧")
+        }
+        if shouldRebuild {
+            rebuildEncoder(reason: "\(phase) status=\(status)")
+        }
+    }
+
+    private func rebuildEncoder(reason: String) {
+        let oldSession = lock.withLock { () -> VTCompressionSession? in
+            guard !invalidated, !rebuilding else { return nil }
+            rebuilding = true
+            lastRebuildUptime = ProcessInfo.processInfo.systemUptime
+            let stale = session
+            session = nil
+            return stale
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            if let oldSession {
+                VTCompressionSessionInvalidate(oldSession)
+            }
+            guard let self else { return }
+            let stillActive = self.lock.withLock { !self.invalidated }
+            guard stillActive else { return }
+            let created = self.createCompressionSession()
+            self.lock.withLock {
+                if !self.invalidated {
+                    self.session = created
+                    self.forceNextKeyframe = true
+                    self.lastKeyframeUptime = -.infinity
+                }
+                self.rebuilding = false
+            }
+            if created != nil {
+                self.onLog?("小牛 H.264 编码器已自动重建（原因：\(reason)）")
+            }
+        }
     }
 
     func invalidate() {
@@ -117,46 +184,7 @@ final class NiuH264Encoder: @unchecked Sendable {
     }
 
     private func setupSessions() {
-        var created: VTCompressionSession?
-        let callback: VTCompressionOutputCallback = { outputRefcon, _, status, _, sampleBuffer in
-            guard status == noErr,
-                  let outputRefcon,
-                  let sampleBuffer,
-                  CMSampleBufferDataIsReady(sampleBuffer) else { return }
-            let encoder = Unmanaged<NiuH264Encoder>.fromOpaque(outputRefcon).takeUnretainedValue()
-            encoder.handleEncodedSample(sampleBuffer)
-        }
-
-        let status = VTCompressionSessionCreate(
-            allocator: kCFAllocatorDefault,
-            width: Int32(width),
-            height: Int32(height),
-            codecType: kCMVideoCodecType_H264,
-            encoderSpecification: nil,
-            imageBufferAttributes: nil,
-            compressedDataAllocator: nil,
-            outputCallback: callback,
-            refcon: Unmanaged.passUnretained(self).toOpaque(),
-            compressionSessionOut: &created
-        )
-        guard status == noErr, let created else { return }
-
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
-        VTSessionSetProperty(
-            created,
-            key: kVTCompressionPropertyKey_ProfileLevel,
-            value: useBaseline ? kVTProfileLevel_H264_Baseline_AutoLevel : kVTProfileLevel_H264_High_AutoLevel
-        )
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: fps as CFNumber)
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_AverageBitRate, value: bitrate as CFNumber)
-        let byteLimit = max(1, bitrate * 3 / 2 / 8)
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_DataRateLimits, value: [byteLimit, 1] as CFArray)
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxFrameDelayCount, value: 0 as CFNumber)
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: (fps * 2) as CFNumber)
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, value: 2.0 as CFNumber)
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, value: kCFBooleanTrue)
-        VTCompressionSessionPrepareToEncodeFrames(created)
+        let created = createCompressionSession()
 
         var transfer: VTPixelTransferSession?
         VTPixelTransferSessionCreate(allocator: kCFAllocatorDefault, pixelTransferSessionOut: &transfer)
@@ -182,6 +210,56 @@ final class NiuH264Encoder: @unchecked Sendable {
             transferSession = transfer
             pool = createdPool
         }
+    }
+
+    private func createCompressionSession() -> VTCompressionSession? {
+        var created: VTCompressionSession?
+        let callback: VTCompressionOutputCallback = { outputRefcon, _, status, _, sampleBuffer in
+            guard let outputRefcon else { return }
+            let encoder = Unmanaged<NiuH264Encoder>.fromOpaque(outputRefcon).takeUnretainedValue()
+            guard status == noErr,
+                  let sampleBuffer,
+                  CMSampleBufferDataIsReady(sampleBuffer) else {
+                encoder.handleEncodeError(status: status, phase: "Callback")
+                return
+            }
+            encoder.handleEncodedSample(sampleBuffer)
+        }
+
+        let status = VTCompressionSessionCreate(
+            allocator: kCFAllocatorDefault,
+            width: Int32(width),
+            height: Int32(height),
+            codecType: kCMVideoCodecType_H264,
+            encoderSpecification: nil,
+            imageBufferAttributes: nil,
+            compressedDataAllocator: nil,
+            outputCallback: callback,
+            refcon: Unmanaged.passUnretained(self).toOpaque(),
+            compressionSessionOut: &created
+        )
+        guard status == noErr, let created else {
+            onLog?("小牛 H.264 编码会话创建失败（status=\(status)）")
+            return nil
+        }
+
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
+        VTSessionSetProperty(
+            created,
+            key: kVTCompressionPropertyKey_ProfileLevel,
+            value: useBaseline ? kVTProfileLevel_H264_Baseline_AutoLevel : kVTProfileLevel_H264_High_AutoLevel
+        )
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: fps as CFNumber)
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_AverageBitRate, value: bitrate as CFNumber)
+        let byteLimit = max(1, bitrate * 3 / 2 / 8)
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_DataRateLimits, value: [byteLimit, 1] as CFArray)
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxFrameDelayCount, value: 0 as CFNumber)
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: (fps * 2) as CFNumber)
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, value: 2.0 as CFNumber)
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, value: kCFBooleanTrue)
+        VTCompressionSessionPrepareToEncodeFrames(created)
+        return created
     }
 
     private func scale(_ input: CVPixelBuffer) -> CVPixelBuffer? {

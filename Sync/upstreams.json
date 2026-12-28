@@ -325,15 +325,17 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.4.0",
-      "build": 41,
-      "tag": "v1.4.0",
-      "name": "Polaris v1.4.0",
-      "ipa": "Polaris-1.4.0.ipa",
+      "version": "1.4.1",
+      "build": 42,
+      "tag": "v1.4.1",
+      "name": "Polaris v1.4.1",
+      "ipa": "Polaris-1.4.1.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 41\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 42\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "打通「仪表」主页直连小牛 TCP 11119 投屏（新增 NiuH264Encoder，选中任意小牛预设时按钮/徽章/提示同步切换为小牛而非九号 5 寸）；对齐 NX 风速 Pro 2026 实测双启动握手（05/09 → 05/07 → 等 06/07 → 05/07）、SPS level 2.2 与 00 00 校验，并补齐参数集 30B 补零与原始回包 HEX 诊断"
+        "修复小牛 NX 风速 Pro / ABS 2026 切后台约 10 秒断流：NiuH264Encoder 捕获编码错误并自动重建、新增空闲 3s 自动补发 05/09 保活心跳、补齐断开/拒绝连接 [NIU] 日志、看门狗跳过小牛会话",
+        "修复设置页「仪表尺寸」标题被右侧超长小牛车型胶囊挤压成竖排截断的问题",
+        "修复小牛投屏时 Tab 3 主页仍显示「未投屏」与全零九号统计的问题，并同步修正诊断报告头"
       ]
     }
   },

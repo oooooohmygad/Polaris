@@ -52,11 +52,14 @@ final class NiuMirrorLink: @unchecked Sendable {
     private var startedStreaming = false
     private var ackReceived = false
     private var framesSent = 0
+    private var heartbeatsReceived = 0
     private var lastRawHexLogged = ""
     private var currentStatus = "未启动"
     private var heartbeatTimer: DispatchSourceTimer?
     private var ackTimeoutWork: DispatchWorkItem?
+    private var connectTimeoutWork: DispatchWorkItem?
     private var lastReplyUptime: TimeInterval = 0
+    private var lastVideoWriteUptime: TimeInterval = 0
 
     var isClosed: Bool {
         stateLock.withLock { closed }
@@ -96,9 +99,12 @@ final class NiuMirrorLink: @unchecked Sendable {
             startedStreaming = false
             ackReceived = false
             framesSent = 0
+            heartbeatsReceived = 0
             lastRawHexLogged = ""
             rxBuffer.removeAll(keepingCapacity: true)
-            lastReplyUptime = ProcessInfo.processInfo.systemUptime
+            let now = ProcessInfo.processInfo.systemUptime
+            lastReplyUptime = now
+            lastVideoWriteUptime = now
         }
         let policyLabel: String = {
             switch profile.startupPolicy {
@@ -132,11 +138,18 @@ final class NiuMirrorLink: @unchecked Sendable {
             guard isCurrent else { return }
             switch state {
             case .ready:
+                self.connectTimeoutWork?.cancel()
+                self.connectTimeoutWork = nil
                 self.handleConnected(conn)
             case .waiting(let error):
                 self.updateStatus("等待 Wi-Fi：\(error.localizedDescription)")
                 self.log("小牛 TCP 等待网络就绪：\(error.localizedDescription)")
+                if case .posix(let code) = error, code == .ECONNREFUSED {
+                    self.scheduleRefusedTimeout(conn)
+                }
             case .failed(let error):
+                self.connectTimeoutWork?.cancel()
+                self.connectTimeoutWork = nil
                 self.failAndClose("TCP 连接失败：\(error.localizedDescription)")
             case .cancelled:
                 self.closeSilently()
@@ -203,6 +216,7 @@ final class NiuMirrorLink: @unchecked Sendable {
                 }
                 let sentCount = stateLock.withLock { () -> Int in
                     framesSent += 1
+                    lastVideoWriteUptime = ProcessInfo.processInfo.systemUptime
                     return framesSent
                 }
                 if first || sentCount == 1 {
@@ -216,7 +230,7 @@ final class NiuMirrorLink: @unchecked Sendable {
                         log("小牛仪表首帧已写入（\(accessUnit.count) B，\(packets.count) 分片，\(units.count) 段，\(profile.framingMode.title)）")
                         emitState(.streaming)
                     }
-                } else if sentCount % 60 == 0 {
+                } else if sentCount == 15 || sentCount % 30 == 0 {
                     updateStatus("小牛投屏中（已发 \(sentCount) 帧）")
                 }
             } catch {
@@ -237,12 +251,17 @@ final class NiuMirrorLink: @unchecked Sendable {
             connection = nil
             return current
         }
+        connectTimeoutWork?.cancel()
+        connectTimeoutWork = nil
         ackTimeoutWork?.cancel()
         ackTimeoutWork = nil
         heartbeatTimer?.cancel()
         heartbeatTimer = nil
         guard let conn else { return }
         if sendPeerStop {
+            let sent = stateLock.withLock { framesSent }
+            let hbRx = stateLock.withLock { heartbeatsReceived }
+            log("主动停止小牛投屏，已发 05/08 结束指令（累计写入 \(sent) 帧，收到心跳 \(hbRx) 次）")
             sendQueue.async {
                 conn.send(content: NiuMirrorProtocol.stopFrame, completion: .contentProcessed { _ in
                     conn.cancel()
@@ -330,11 +349,24 @@ final class NiuMirrorLink: @unchecked Sendable {
         guard shouldEmit else { return }
         ackTimeoutWork?.cancel()
         ackTimeoutWork = nil
-        if profile.sendPeriodicHeartbeat {
-            startHeartbeat(conn)
-        }
+        // 即使预设关闭了推流期主动心跳（如 NX 风速 Pro），也启用「视频空闲保活」：
+        // 前台正常出帧时不发 05/09；若切后台等原因导致 >3s 无视频帧写入，自动补发 05/09 防止仪表超时断线。
+        startHeartbeat(conn, idleOnly: !profile.sendPeriodicHeartbeat)
         updateStatus("已连接，等待画面首帧…")
         emitState(.ready)
+    }
+
+    private func scheduleRefusedTimeout(_ conn: NWConnection) {
+        let alreadyScheduled = stateLock.withLock { connectTimeoutWork != nil }
+        guard !alreadyScheduled else { return }
+        let work = DispatchWorkItem { [weak self, weak conn] in
+            guard let self, conn != nil, !self.isClosed else { return }
+            let isCurrent = self.stateLock.withLock { self.connection === conn }
+            guard isCurrent else { return }
+            self.failAndClose("仪表 TCP 11119 拒绝连接（可能正在重置，请稍候 3 秒重试）")
+        }
+        stateLock.withLock { connectTimeoutWork = work }
+        queue.asyncAfter(deadline: .now() + 3.0, execute: work)
     }
 
     private func startReceiving(_ conn: NWConnection) {
@@ -408,23 +440,39 @@ final class NiuMirrorLink: @unchecked Sendable {
             case .stopAck(let status):
                 log("收到小牛结束确认 06/08（status=\(String(format: "0x%02X", status))）")
             case .heartbeat:
-                break
+                let count = stateLock.withLock { () -> Int in
+                    heartbeatsReceived += 1
+                    return heartbeatsReceived
+                }
+                if count == 1 || count % 15 == 0 {
+                    log("收到小牛仪表心跳 06/09（累计 \(count) 次）")
+                }
             case .other(let cmd, let payload):
                 log("收到小牛回包 cmd=\(String(format: "0x%04X", cmd)) len=\(payload.count)")
             }
         }
     }
 
-    private func startHeartbeat(_ conn: NWConnection) {
+    private func startHeartbeat(_ conn: NWConnection, idleOnly: Bool = false) {
+        heartbeatTimer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 2.0, repeating: 2.0)
         timer.setEventHandler { [weak self, weak conn] in
-            guard let self, let conn, !self.isClosed else { return }
-            let elapsed = ProcessInfo.processInfo.systemUptime - self.stateLock.withLock { self.lastReplyUptime }
-            if elapsed > 30.0 {
+            guard let self, conn != nil, !self.isClosed else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            let (replyElapsed, writeElapsed) = self.stateLock.withLock {
+                (now - self.lastReplyUptime, now - self.lastVideoWriteUptime)
+            }
+            if !idleOnly && replyElapsed > 30.0 {
                 self.log("小牛仪表心跳超时（>30s 无有效回包）")
                 self.failAndClose("心跳超时")
                 return
+            }
+            if idleOnly && writeElapsed < 3.0 {
+                return
+            }
+            if idleOnly {
+                self.log("小牛视频已空闲 \(String(format: "%.1f", writeElapsed))s，补发 05/09 保活心跳防仪表断线")
             }
             self.sendQueue.async {
                 guard !self.isClosed else { return }
@@ -432,7 +480,7 @@ final class NiuMirrorLink: @unchecked Sendable {
                     try self.sendRawSync(NiuMirrorProtocol.handshakeFrame, timeout: 1.5)
                 } catch {
                     if !self.isClosed {
-                        self.failAndClose("心跳发送失败")
+                        self.failAndClose("心跳发送失败：\(error.localizedDescription)")
                     }
                 }
             }
@@ -482,12 +530,17 @@ final class NiuMirrorLink: @unchecked Sendable {
             connection = nil
             return current
         }
+        connectTimeoutWork?.cancel()
+        connectTimeoutWork = nil
         ackTimeoutWork?.cancel()
         ackTimeoutWork = nil
         heartbeatTimer?.cancel()
         heartbeatTimer = nil
         conn?.cancel()
         if conn != nil {
+            let sent = stateLock.withLock { framesSent }
+            let hbRx = stateLock.withLock { heartbeatsReceived }
+            log("小牛链路断开：\(reason)（已写入 \(sent) 帧，收到心跳 \(hbRx) 次）")
             updateStatus("失败：\(reason)")
             emitFailed(reason)
         }

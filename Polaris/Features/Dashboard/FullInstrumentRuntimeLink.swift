@@ -53,6 +53,7 @@ final class PolarisNiuDashboardOutput: @unchecked Sendable {
             fps: effectiveFPS,
             bitrate: bitrate,
             useBaseline: preset.patchSPSLevelIDC != nil,
+            onLog: { msg in onLog(msg) },
             onFrame: { [weak newLink] annexB, isKeyframe in
                 guard let newLink, newLink.isReady else { return }
                 newLink.sendVideoFrame(annexB, first: isKeyframe && newLink.statusText.contains("等待"))
