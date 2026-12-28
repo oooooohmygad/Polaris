@@ -55,8 +55,14 @@ def adapt_content(text):
         '                    if controller.dashboardModel.brand != .zeeho {\n                        RowDivider()\n                        bleRow\n                    }',
         '                    if controller.dashboardModel.brand != .zeeho && !PolarisInstrumentMenu.isNiuTarget(polarisSelectedTargetID) {\n                        RowDivider()\n                        bleRow\n                    }')
     text = replace_once(text,
+        '    private var streamStatusColor: Color {\n        if controller.isStreamingToNinebot {\n            if controller.streamStats.unsupportedDashboardDetected { return DS.red }\n            if controller.streamStats.portConflictDetected { return DS.amber }\n            return controller.streamStats.isConnected ? DS.green : DS.amber\n        }\n        return DS.textTertiary\n    }\n\n    private var streamStatusTitle: String {\n        controller.isStreamingToNinebot ? controller.streamStats.statusText : "未投屏"\n    }',
+        '    private var streamStatusColor: Color {\n        if controller.polarisNiuStreaming {\n            if controller.polarisNiuStatusText.hasPrefix("失败：") { return DS.red }\n            return controller.polarisNiuStatusText.contains("投屏中") ? DS.green : DS.amber\n        }\n        if controller.isStreamingToNinebot {\n            if controller.streamStats.unsupportedDashboardDetected { return DS.red }\n            if controller.streamStats.portConflictDetected { return DS.amber }\n            return controller.streamStats.isConnected ? DS.green : DS.amber\n        }\n        if PolarisInstrumentMenu.isNiuTarget(polarisSelectedTargetID),\n           controller.polarisNiuStatusText.hasPrefix("失败：") {\n            return DS.red\n        }\n        return DS.textTertiary\n    }\n\n    private var streamStatusTitle: String {\n        if controller.polarisNiuStreaming {\n            return controller.polarisNiuStatusText.isEmpty ? "小牛连接中…" : controller.polarisNiuStatusText\n        }\n        if controller.isStreamingToNinebot {\n            return controller.streamStats.statusText\n        }\n        if PolarisInstrumentMenu.isNiuTarget(polarisSelectedTargetID),\n           controller.polarisNiuStatusText.hasPrefix("失败：") {\n            return "投屏已断开"\n        }\n        return "未投屏"\n    }')
+    text = replace_once(text,
+        '            if controller.isStreamingToNinebot {\n                streamStatsPills',
+        '            if controller.polarisNiuStreaming {\n                HStack(spacing: 6) {\n                    PillLabel(text: "小牛 TCP 11119", color: DS.accentText)\n                    PillLabel(text: "\\(controller.targetFps) FPS", color: DS.textSecondary, monospaced: true)\n                }\n                .padding(.horizontal, 6)\n                .padding(.top, 6)\n                .padding(.bottom, 4)\n            } else if controller.isStreamingToNinebot {\n                streamStatsPills')
+    text = replace_once(text,
         '        if controller.isStreamingToNinebot {\n            let liveTarget = controller.streamStats.targetIP.isEmpty ? controller.targetIP : controller.streamStats.targetIP\n            return "目标仪表：\\(liveTarget)"\n        }',
-        '        if controller.polarisNiuStreaming {\n            let status = controller.polarisNiuStatusText\n            return status.isEmpty ? "小牛 TCP 11119 投屏中" : status\n        }\n        if controller.isStreamingToNinebot {\n            let liveTarget = controller.streamStats.targetIP.isEmpty ? controller.targetIP : controller.streamStats.targetIP\n            return "目标仪表：\\(liveTarget)"\n        }\n        if let niu = PolarisInstrumentMenu.item(for: polarisSelectedTargetID), PolarisInstrumentMenu.isNiuTarget(niu.id) {\n            if controller.polarisNiuStatusText.hasPrefix("失败：") {\n                return controller.polarisNiuStatusText\n            }\n            return "连上小牛仪表 Wi-Fi 后，直接点击下方按钮投屏（TCP 11119）"\n        }')
+        '        if controller.polarisNiuStreaming {\n            return "目标仪表：\\(controller.targetIP) · TCP 11119"\n        }\n        if controller.isStreamingToNinebot {\n            let liveTarget = controller.streamStats.targetIP.isEmpty ? controller.targetIP : controller.streamStats.targetIP\n            return "目标仪表：\\(liveTarget)"\n        }\n        if let niu = PolarisInstrumentMenu.item(for: polarisSelectedTargetID), PolarisInstrumentMenu.isNiuTarget(niu.id) {\n            if controller.polarisNiuStatusText.hasPrefix("失败：") {\n                return controller.polarisNiuStatusText\n            }\n            return "连上小牛仪表 Wi-Fi 后，直接点击下方按钮投屏（TCP 11119）"\n        }')
     text = replace_once(text,
         'OverlayBadge(text: controller.dashboardModel.shortBadge)',
         'OverlayBadge(text: PolarisInstrumentMenu.isNiuTarget(polarisSelectedTargetID) ? "小牛 · 11119" : controller.dashboardModel.shortBadge)')
@@ -226,6 +232,8 @@ struct PolarisNativeDiagnosticLogs: View {
                                 icon: "display",
                                 tint: DS.accent
                             )
+                            .layoutPriority(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             Spacer(minLength: 8)
                             HStack(spacing: 5) {
                                 Text(
@@ -237,6 +245,8 @@ struct PolarisNativeDiagnosticLogs: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(DS.accentText)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                                .truncationMode(.tail)
                                 Image(systemName: "chevron.up.chevron.down")
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(DS.accentText.opacity(0.75))
@@ -244,7 +254,7 @@ struct PolarisNativeDiagnosticLogs: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(DS.surfaceHigh, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .fixedSize(horizontal: true, vertical: false)
+                            .layoutPriority(0)
                         }
                         .padding(.vertical, 2)
                         .contentShape(Rectangle())
@@ -716,6 +726,7 @@ def adapt_controller(text):
     /// 3) 若连续 10 分钟仍等不到必要条件恢复，则彻底自动关闭投屏并释放保活。
     func polarisCheckStreamLiveness(now: TimeInterval) {
         guard !hostRuntimeClosed else { return }
+        if polarisNiuStreaming { return }
         polarisRestorePersistedResumeIfNeeded()
         let wifiIP = LocalNetworkAddress.wifiIPv4() ?? ""
 
@@ -1220,7 +1231,10 @@ def adapt_controller(text):
             pipeline.startTimer(fps: effectiveRenderFps)
             sensorProvider.setBackgroundLocationEnabled(true)
             syncIdleTimerDisabled()
-            if keepAliveEnabled { keepAlive.start() }
+            if keepAliveEnabled {
+                keepAlive.start()
+                appendLog("后台静音保活：\\(keepAlive.isRunning ? "已开启" : "开启失败")", category: "SYS")
+            }
             let started = hostProjection.niuStart(
                 niuItem.id,
                 niuIP,
@@ -1236,6 +1250,7 @@ def adapt_controller(text):
                         guard let self, self.polarisNiuStreaming else { return }
                         self.polarisNiuStreaming = false
                         self.polarisNiuStatusText = "失败：\\(reason)"
+                        self.appendLog("小牛投屏已断开：\\(reason)", category: "NIU")
                         self.pipeline.updateNiuStreaming(false)
                         self.pipeline.update(streaming: false)
                         self.isStreamingToNinebot = false
@@ -1425,6 +1440,13 @@ def adapt_controller(text):
     }""")
     text = replace_once(text, '            ("应用版本", "NinebotDash \\(appVersionLabel)"),',
         '            ("应用版本", "Polaris \\(appVersionLabel)"),')
+    text = replace_once(text,
+        '            (isZeeho ? "极核目标 IP" : "九号目标 IP", "\\(targetIP) (\\(targetPortLabel))"),\n'
+        '            ("仪表型号", "\\(dashboardModel.displayName) (\\(dashboardModel.width)×\\(dashboardModel.height) · \\(dashboardModel.codec.rawValue))"),\n'
+        '            ("推流状态", "\\(stats.statusText) | 运行=\\(stats.isRunning) | 心跳=\\(stats.isConnected)"),',
+        '            ((polarisIsNiuSelected || polarisNiuStreaming) ? "小牛目标 IP" : (isZeeho ? "极核目标 IP" : "九号目标 IP"), (polarisIsNiuSelected || polarisNiuStreaming) ? "\\(targetIP) (TCP 11119)" : "\\(targetIP) (\\(targetPortLabel))"),\n'
+        '            ("仪表型号", (polarisIsNiuSelected || polarisNiuStreaming) ? "\\(PolarisInstrumentMenu.selectedNiuItem?.title ?? "小牛仪表") (\\(PolarisInstrumentMenu.selectedNiuItem?.subtitle ?? "TCP 11119"))" : "\\(dashboardModel.displayName) (\\(dashboardModel.width)×\\(dashboardModel.height) · \\(dashboardModel.codec.rawValue))"),\n'
+        '            ("推流状态", (polarisIsNiuSelected || polarisNiuStreaming) ? "\\(polarisNiuStatusText.isEmpty ? "未启动" : polarisNiuStatusText) | 运行=\\(polarisNiuStreaming) | 协议=TCP 11119" : "\\(stats.statusText) | 运行=\\(stats.isRunning) | 心跳=\\(stats.isConnected)"),')
     text = replace_once(text, '            ("HTTP 预览", isPreviewServerRunning ? "http://\\(localIP):\\(activeHttpPort)" : "已关闭")\n        ]',
         '            ("HTTP 预览", isPreviewServerRunning ? "http://\\(localIP):\\(activeHttpPort)" : "已关闭")\n        ] + hostProjection.hostDiagnosticMetadata()')
     text = replace_once(text,
