@@ -12,6 +12,7 @@ struct NiuMirrorProtocolTests {
         testSplitParameterSets()
         testPatchSPSLevelAndPadParameterSet()
         testEffectiveSPSLevelBitrateAndIPResolution()
+        testStripAUDAndContainsNAL()
         print("POLARIS NIU mirror protocol contracts passed")
     }
 
@@ -111,7 +112,7 @@ struct NiuMirrorProtocolTests {
         let nxt = NiuMirrorProtocol.presetProfile(forTargetID: "niuNXTHyper2024")!
         precondition(nxt.width == 800 && nxt.height == 260 && nxt.fps == 30 && nxt.framingMode == .countdown && nxt.useCRC16 && nxt.sendPeriodicHeartbeat)
         let nxWind = NiuMirrorProtocol.presetProfile(forTargetID: "niuNXWindPro2026")!
-        precondition(nxWind.width == 800 && nxWind.height == 480 && nxWind.fps == 25 && nxWind.startupPolicy == .doubleStart && !nxWind.useCRC16 && nxWind.patchSPSLevelIDC == 22 && !nxWind.sendPeriodicHeartbeat)
+        precondition(nxWind.width == 800 && nxWind.height == 480 && nxWind.fps == 15 && nxWind.startupPolicy == .doubleStart && !nxWind.useCRC16 && nxWind.patchSPSLevelIDC == 22 && !nxWind.sendPeriodicHeartbeat)
         let nx25 = NiuMirrorProtocol.presetProfile(forTargetID: "niuNXPro2025")!
         precondition(nx25.width == 800 && nx25.height == 336 && !nx25.sendPeriodicHeartbeat)
         let u3 = NiuMirrorProtocol.presetProfile(forTargetID: "niuU3Pro2026")!
@@ -179,5 +180,20 @@ struct NiuMirrorProtocolTests {
         precondition(hotspotManual.ip == "172.20.10.4" && !hotspotManual.needsManualIP)
         let lanManual = NiuMirrorProtocol.resolveTargetIP(configured: "192.168.31.88", localIP: "192.168.31.5")
         precondition(lanManual.ip == "192.168.31.88" && !lanManual.needsManualIP)
+    }
+
+    private static func testStripAUDAndContainsNAL() {
+        let aud = Data([0x00, 0x00, 0x00, 0x01, 0x09, 0xF0])
+        let sps = Data([0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x1E])
+        let pps = Data([0x00, 0x00, 0x00, 0x01, 0x68, 0xEE, 0x3C, 0x80])
+        let idr = Data([0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84])
+        let merged = aud + sps + pps + idr
+        precondition(NiuMirrorProtocol.containsNAL(type: 9, in: merged))
+        let stripped = NiuMirrorProtocol.stripAUD(merged)
+        precondition(stripped == sps + pps + idr)
+        precondition(!NiuMirrorProtocol.containsNAL(type: 9, in: stripped))
+        precondition(NiuMirrorProtocol.containsNAL(type: 7, in: stripped))
+        precondition(NiuMirrorProtocol.containsNAL(type: 8, in: stripped))
+        precondition(NiuMirrorProtocol.containsNAL(type: 5, in: stripped))
     }
 }

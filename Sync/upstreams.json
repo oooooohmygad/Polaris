@@ -325,17 +325,16 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.4.1",
-      "build": 42,
-      "tag": "v1.4.1",
-      "name": "Polaris v1.4.1",
-      "ipa": "Polaris-1.4.1.ipa",
+      "version": "1.4.2",
+      "build": 43,
+      "tag": "v1.4.2",
+      "name": "Polaris v1.4.2",
+      "ipa": "Polaris-1.4.2.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 42\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 43\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "修复小牛 NX 风速 Pro / ABS 2026 切后台约 10 秒断流：NiuH264Encoder 捕获编码错误并自动重建、新增空闲 3s 自动补发 05/09 保活心跳、补齐断开/拒绝连接 [NIU] 日志、看门狗跳过小牛会话",
-        "修复设置页「仪表尺寸」标题被右侧超长小牛车型胶囊挤压成竖排截断的问题",
-        "修复小牛投屏时 Tab 3 主页仍显示「未投屏」与全零九号统计的问题，并同步修正诊断报告头"
+        "修复小牛投屏花屏：NiuH264Encoder 改为严格串行单帧同步编码并捕获 frameDropped 立即补发 IDR、新增代次隔离、NV12 像素池、关闭 OpenGOP、GOP 缩短至 1 秒、剔除 AUD (NAL 9)",
+        "Tab 3 与 CarPlay 小牛输出统一对齐官方 High@2.2（无 B 帧 / 无 AUD / 默认 15fps），NiuMirrorLink 新增 waitingForIDR 完整关键帧门控"
       ]
     }
   },

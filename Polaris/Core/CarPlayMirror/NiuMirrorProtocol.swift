@@ -122,10 +122,10 @@ public enum NiuMirrorProtocol {
         NiuPresetProfile(
             id: "niuNXWindPro2026",
             name: "小牛 NX 风速 Pro / ABS 2026（5 寸）",
-            width: 800, height: 480, fps: 25,
+            width: 800, height: 480, fps: 15,
             framingMode: .countdown, useCRC16: false, startupPolicy: .doubleStart,
             fragmentDelayMs: 1, gateway: "192.168.1.1",
-            verifiedNote: "双启动握手（05/09 → 05/07 → 等 06/07 → 05/07）、00 00 校验、25fps@SPS 2.2",
+            verifiedNote: "双启动握手、00 00 校验、15fps High@2.2 无 B 帧/无 AUD/GOP 1s（对齐 10 分钟零花屏实测）",
             patchSPSLevelIDC: 22,
             sendPeriodicHeartbeat: false
         ),
@@ -487,6 +487,55 @@ public enum NiuMirrorProtocol {
             cursor = next
         }
         return changed ? Data(bytes) : accessUnit
+    }
+
+    /// 检测 Annex-B 访问单元中是否包含指定 NAL 类型（5=IDR, 7=SPS, 8=PPS, 9=AUD）。
+    public static func containsNAL(type targetType: UInt8, in accessUnit: Data) -> Bool {
+        let bytes = [UInt8](accessUnit)
+        var cursor = 0
+        while cursor + 3 < bytes.count {
+            let prefix = startCodeLength(bytes, at: cursor)
+            guard prefix > 0 else {
+                cursor += 1
+                continue
+            }
+            let nalStart = cursor + prefix
+            if nalStart < bytes.count && (bytes[nalStart] & 0x1F) == targetType {
+                return true
+            }
+            cursor = nalStart + 1
+        }
+        return false
+    }
+
+    /// 剥离 Annex-B 中的 AUD（NAL type 9，小牛 5 寸仪表解码器严格要求无 AUD）。
+    public static func stripAUD(_ accessUnit: Data) -> Data {
+        let bytes = [UInt8](accessUnit)
+        guard startCodeLength(bytes, at: 0) != 0 else { return accessUnit }
+        var hasAUD = false
+        var output = Data()
+        output.reserveCapacity(bytes.count)
+        var cursor = 0
+        while cursor < bytes.count {
+            let prefix = startCodeLength(bytes, at: cursor)
+            guard prefix > 0 else { return accessUnit }
+            let nalStart = cursor + prefix
+            guard nalStart < bytes.count else { break }
+            var next = nalStart + 1
+            while next + 2 < bytes.count && startCodeLength(bytes, at: next) == 0 {
+                next += 1
+            }
+            if next + 2 >= bytes.count || startCodeLength(bytes, at: next) == 0 {
+                next = bytes.count
+            }
+            if (bytes[nalStart] & 0x1F) == 9 {
+                hasAUD = true
+            } else {
+                output.append(contentsOf: bytes[cursor..<next])
+            }
+            cursor = next
+        }
+        return hasAUD ? output : accessUnit
     }
 
     /// 独立 SPS/PPS 参数包不足 30 字节时补零（对齐 Carwithin_NIU `NiuPhoneHotspotStartSequence.parameterPacket`）。
