@@ -52,7 +52,8 @@ final class PolarisNiuDashboardOutput: @unchecked Sendable {
             height: preset.height,
             fps: effectiveFPS,
             bitrate: bitrate,
-            useBaseline: preset.patchSPSLevelIDC != nil,
+            // 官方小牛 5 寸仪表实测码流为 H.264 High@2.2（无 B 帧、无 AUD、GOP 1s）
+            useBaseline: false,
             onLog: { msg in onLog(msg) },
             onFrame: { [weak newLink] annexB, isKeyframe in
                 guard let newLink, newLink.isReady else { return }

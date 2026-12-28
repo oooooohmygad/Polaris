@@ -50,6 +50,7 @@ final class NiuMirrorLink: @unchecked Sendable {
     private var closed = false
     private var readyEmitted = false
     private var startedStreaming = false
+    private var waitingForIDR = true
     private var ackReceived = false
     private var framesSent = 0
     private var heartbeatsReceived = 0
@@ -97,6 +98,7 @@ final class NiuMirrorLink: @unchecked Sendable {
             closed = false
             readyEmitted = false
             startedStreaming = false
+            waitingForIDR = true
             ackReceived = false
             framesSent = 0
             heartbeatsReceived = 0
@@ -167,11 +169,22 @@ final class NiuMirrorLink: @unchecked Sendable {
         guard !isClosed, !rawAccessUnit.isEmpty else { return }
         guard isReady else { return }
 
+        // 剥离 AUD（NAL 9），并确保首帧及任何恢复帧必须为含 SPS(7)+PPS(8)+IDR(5) 的完整关键帧，
+        // 绝不把失去参考链的 P 帧送入仪表解码器（花屏主因）。
+        let sanitized = NiuMirrorProtocol.stripAUD(rawAccessUnit)
+        let isFullIDR = NiuMirrorProtocol.containsNAL(type: 7, in: sanitized)
+            && NiuMirrorProtocol.containsNAL(type: 8, in: sanitized)
+            && NiuMirrorProtocol.containsNAL(type: 5, in: sanitized)
+        let mustWaitIDR = stateLock.withLock { waitingForIDR }
+        if mustWaitIDR && !isFullIDR {
+            return
+        }
+
         let accessUnit: Data = {
             if let level = effectiveSPSLevel {
-                return NiuMirrorProtocol.patchSPSLevel(rawAccessUnit, levelIDC: level)
+                return NiuMirrorProtocol.patchSPSLevel(sanitized, levelIDC: level)
             }
-            return rawAccessUnit
+            return sanitized
         }()
 
         let units: [Data] = {
@@ -216,6 +229,7 @@ final class NiuMirrorLink: @unchecked Sendable {
                 }
                 let sentCount = stateLock.withLock { () -> Int in
                     framesSent += 1
+                    waitingForIDR = false
                     lastVideoWriteUptime = ProcessInfo.processInfo.systemUptime
                     return framesSent
                 }

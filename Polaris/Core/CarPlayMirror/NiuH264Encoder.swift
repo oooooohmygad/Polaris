@@ -6,11 +6,13 @@ import VideoToolbox
 
 /// 面向小牛 TCP 11119 的低延迟 H.264 Annex-B 编码器（供 Tab 3 原生仪表主题直推使用）。
 ///
-/// 配置对齐实测要求：
-/// - 无 B 帧（`AllowFrameReordering = false`）
-/// - 实时编码（`RealTime = true`）
-/// - GOP = 2s，IDR 关键帧自动前置 SPS/PPS
-/// - 自动用 `VTPixelTransferSession` 缩放到目标仪表分辨率（如 800×480 / 800×260 / 800×336 / 480×192）
+/// 对齐小牛 NX 风速 Pro 5 寸仪表 10 分钟零花屏实测硬约束：
+/// - 严格串行单帧同步编码（`encode` → `CompleteFrames` → 输出），杜绝乱序、积压与旧会话串帧
+/// - `RealTime = true`、无 B 帧（`AllowFrameReordering = false`）、关闭 OpenGOP、无 AUD（NAL 9）
+/// - 默认 H.264 **High** Profile（对齐官方流 High@2.2），GOP = **1 秒**（IDR 前置 SPS/PPS）
+/// - 捕获 `infoFlags.contains(.frameDropped)`、编码失败、缩放失败或跳过帧后置 `waitingForIDR = true`：
+///   **丢掉任意 P 帧后立即强制下一帧为 IDR，绝不继续向仪表发送断裂参考链的 P 帧（花屏主因）**
+/// - 使用 `kVTScalingMode_Letterbox` 等比缩放至目标分辨率 + `420YpCbCr8BiPlanarVideoRange` (NV12)
 final class NiuH264Encoder: @unchecked Sendable {
     private let width: Int
     private let height: Int
@@ -20,23 +22,38 @@ final class NiuH264Encoder: @unchecked Sendable {
     private let onFrame: @Sendable (Data, Bool) -> Void
     private let onLog: (@Sendable (String) -> Void)?
 
-    private let lock = NSLock()
+    private let encodeQueue = DispatchQueue(label: "polaris.niu.h264.encode", qos: .userInitiated)
+    private let stateLock = NSLock()
     private var session: VTCompressionSession?
     private var transferSession: VTPixelTransferSession?
     private var pool: CVPixelBufferPool?
+    private var latestInput: CVPixelBuffer?
+    private var encodeScheduled = false
     private var frameIndex: Int64 = 0
     private var forceNextKeyframe = true
     private var lastKeyframeUptime: TimeInterval = -.infinity
     private var lastRebuildUptime: TimeInterval = -.infinity
     private var lastErrorLogUptime: TimeInterval = -.infinity
-    private var rebuilding = false
+    private var lastDropLogUptime: TimeInterval = -.infinity
+    private var droppedSinceLog = 0
     private var invalidated = false
+    private var pendingResult: Result<Data, EncodeError>?
+    private var pendingIsKeyframe = false
+    private var currentGeneration: UInt64 = 0
+    private let callbackGenerationLock = NSLock()
+    private var callbackActiveGeneration: UInt64 = 0
+
+    private enum EncodeError: Error {
+        case status(OSStatus, String)
+        case frameDropped
+        case missingSampleBuffer
+    }
 
     init(
         width: Int,
         height: Int,
-        fps: Int = 30,
-        bitrate: Int = 3_000_000,
+        fps: Int = 15,
+        bitrate: Int = 921_600,
         useBaseline: Bool = false,
         onLog: (@Sendable (String) -> Void)? = nil,
         onFrame: @escaping @Sendable (Data, Bool) -> Void
@@ -44,11 +61,13 @@ final class NiuH264Encoder: @unchecked Sendable {
         self.width = max(16, (width + 1) & ~1)
         self.height = max(16, (height + 1) & ~1)
         self.fps = max(10, min(60, fps))
-        self.bitrate = max(500_000, min(8_000_000, bitrate))
+        self.bitrate = max(500_000, min(6_000_000, bitrate))
         self.useBaseline = useBaseline
         self.onLog = onLog
         self.onFrame = onFrame
-        setupSessions()
+        encodeQueue.sync {
+            self.setupSessionsLocked()
+        }
     }
 
     deinit {
@@ -56,47 +75,121 @@ final class NiuH264Encoder: @unchecked Sendable {
     }
 
     func requestKeyframe() {
-        lock.withLock { forceNextKeyframe = true }
+        stateLock.withLock {
+            forceNextKeyframe = true
+            lastKeyframeUptime = -.infinity
+        }
     }
 
+    /// 非阻塞提交最新帧：只保留最新一帧，避免渲染快于发送时堆积旧帧引发背压花屏。
     func encode(_ input: CVPixelBuffer) {
-        lock.lock()
-        guard !invalidated else {
-            lock.unlock()
-            return
+        let shouldSchedule: Bool = stateLock.withLock {
+            guard !invalidated else { return false }
+            latestInput = input
+            if encodeScheduled { return false }
+            encodeScheduled = true
+            return true
         }
-        guard let session else {
-            let shouldRebuild = !rebuilding && (ProcessInfo.processInfo.systemUptime - lastRebuildUptime >= 0.5)
-            lock.unlock()
-            if shouldRebuild { rebuildEncoder(reason: "会话为空") }
-            return
+        guard shouldSchedule else { return }
+
+        encodeQueue.async { [weak self] in
+            guard let self else { return }
+            while true {
+                let next: CVPixelBuffer? = self.stateLock.withLock {
+                    guard !self.invalidated, let buf = self.latestInput else {
+                        self.encodeScheduled = false
+                        self.latestInput = nil
+                        return nil
+                    }
+                    self.latestInput = nil
+                    return buf
+                }
+                guard let next else { break }
+                autoreleasepool {
+                    self.encodeOneSync(next)
+                }
+            }
         }
+    }
+
+    func invalidate() {
+        let already = stateLock.withLock { () -> Bool in
+            if invalidated { return true }
+            invalidated = true
+            latestInput = nil
+            return false
+        }
+        guard !already else { return }
+        encodeQueue.sync {
+            self.callbackGenerationLock.withLock { self.callbackActiveGeneration &+= 1 }
+            if let s = self.session {
+                VTCompressionSessionInvalidate(s)
+                self.session = nil
+            }
+            if let t = self.transferSession {
+                VTPixelTransferSessionInvalidate(t)
+                self.transferSession = nil
+            }
+            self.pool = nil
+        }
+    }
+
+    // MARK: - 串行单帧同步编码
+
+    private func encodeOneSync(_ input: CVPixelBuffer) {
+        guard !stateLock.withLock({ invalidated }) else { return }
+
+        if session == nil {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - lastRebuildUptime >= 0.5 else {
+                markRecoveryKeyframe()
+                return
+            }
+            lastRebuildUptime = now
+            let created = createCompressionSession()
+            session = created
+            if created != nil {
+                markRecoveryKeyframe()
+                onLog?("小牛 H.264 编码器已重建并将在下一帧补发 IDR")
+            } else {
+                return
+            }
+        }
+        guard let session else { return }
+
         let targetBuffer: CVPixelBuffer
         if CVPixelBufferGetWidth(input) == width && CVPixelBufferGetHeight(input) == height {
             targetBuffer = input
         } else if let scaled = scale(input) {
             targetBuffer = scaled
         } else {
-            let now = ProcessInfo.processInfo.systemUptime
-            let shouldLog = now - lastErrorLogUptime >= 3.0
-            if shouldLog { lastErrorLogUptime = now }
-            lock.unlock()
-            if shouldLog { onLog?("小牛编码缩放失败，等待下一帧重试") }
+            markRecoveryKeyframe()
+            logErrorThrottled("小牛编码缩放失败，下一帧强制 IDR 恢复")
             return
         }
 
         let now = ProcessInfo.processInfo.systemUptime
-        let shouldForce = forceNextKeyframe || (now - lastKeyframeUptime >= 2.0)
-        if shouldForce {
-            forceNextKeyframe = false
-            lastKeyframeUptime = now
+        let shouldForce: Bool = stateLock.withLock {
+            let force = forceNextKeyframe || (now - lastKeyframeUptime >= 1.0)
+            if force {
+                forceNextKeyframe = false
+                lastKeyframeUptime = now
+            }
+            return force
         }
+
         let pts = CMTime(value: frameIndex, timescale: CMTimeScale(fps))
         frameIndex += 1
         let frameProps: CFDictionary? = shouldForce
             ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary
             : nil
-        lock.unlock()
+
+        callbackGenerationLock.withLock {
+            currentGeneration &+= 1
+            callbackActiveGeneration = currentGeneration
+            pendingResult = nil
+            pendingIsKeyframe = false
+        }
 
         let rc = VTCompressionSessionEncodeFrame(
             session,
@@ -104,87 +197,91 @@ final class NiuH264Encoder: @unchecked Sendable {
             presentationTimeStamp: pts,
             duration: CMTime(value: 1, timescale: CMTimeScale(fps)),
             frameProperties: frameProps,
-            sourceFrameRefcon: nil,
+            sourceFrameRefcon: UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: currentGeneration)),
             infoFlagsOut: nil
         )
-        if rc != noErr {
-            handleEncodeError(status: rc, phase: "EncodeFrame")
-        }
-    }
-
-    private func handleEncodeError(status: OSStatus, phase: String) {
-        let now = ProcessInfo.processInfo.systemUptime
-        let (shouldLog, shouldRebuild) = lock.withLock { () -> (Bool, Bool) in
-            guard !invalidated else { return (false, false) }
-            let log = now - lastErrorLogUptime >= 2.0
-            if log { lastErrorLogUptime = now }
-            let rebuild = !rebuilding && (now - lastRebuildUptime >= 0.5)
-            return (log, rebuild)
-        }
-        if shouldLog {
-            onLog?("小牛 H.264 编码异常（\(phase) status=\(status)），正在自动重建编码器并补发关键帧")
-        }
-        if shouldRebuild {
-            rebuildEncoder(reason: "\(phase) status=\(status)")
-        }
-    }
-
-    private func rebuildEncoder(reason: String) {
-        let oldSession = lock.withLock { () -> VTCompressionSession? in
-            guard !invalidated, !rebuilding else { return nil }
-            rebuilding = true
-            lastRebuildUptime = ProcessInfo.processInfo.systemUptime
-            let stale = session
-            session = nil
-            return stale
-        }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            if let oldSession {
-                VTCompressionSessionInvalidate(oldSession)
-            }
-            guard let self else { return }
-            let stillActive = self.lock.withLock { !self.invalidated }
-            guard stillActive else { return }
-            let created = self.createCompressionSession()
-            self.lock.withLock {
-                if !self.invalidated {
-                    self.session = created
-                    self.forceNextKeyframe = true
-                    self.lastKeyframeUptime = -.infinity
-                }
-                self.rebuilding = false
-            }
-            if created != nil {
-                self.onLog?("小牛 H.264 编码器已自动重建（原因：\(reason)）")
-            }
-        }
-    }
-
-    func invalidate() {
-        lock.lock()
-        guard !invalidated else {
-            lock.unlock()
+        guard rc == noErr else {
+            handleEncodeFailure(reason: "EncodeFrame status=\(rc)", recreateSession: true)
             return
         }
-        invalidated = true
-        let s = session
-        let t = transferSession
-        session = nil
-        transferSession = nil
-        pool = nil
-        lock.unlock()
 
-        if let s {
-            VTCompressionSessionCompleteFrames(s, untilPresentationTimeStamp: .invalid)
-            VTCompressionSessionInvalidate(s)
+        VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: pts)
+
+        let (result, isKey) = callbackGenerationLock.withLock { () -> (Result<Data, EncodeError>?, Bool) in
+            let r = pendingResult
+            let k = pendingIsKeyframe
+            pendingResult = nil
+            pendingIsKeyframe = false
+            return (r, k)
         }
-        if let t {
-            VTPixelTransferSessionInvalidate(t)
+
+        switch result {
+        case .success(let annexB):
+            if isKey {
+                stateLock.withLock { lastKeyframeUptime = now }
+            }
+            if !stateLock.withLock({ invalidated }) {
+                onFrame(annexB, isKey)
+            }
+        case .failure(.frameDropped), .none:
+            // 参考链已断：下一帧必须强制 IDR，绝不发送失去参考的 P 帧
+            markRecoveryKeyframe()
+            logDropThrottled()
+        case .failure(.status(let status, let phase)):
+            handleEncodeFailure(reason: "\(phase) status=\(status)", recreateSession: true)
+        case .failure(.missingSampleBuffer):
+            markRecoveryKeyframe()
+            logErrorThrottled("小牛 H.264 编码回调缺少有效数据，下一帧补发 IDR")
         }
     }
 
-    private func setupSessions() {
-        let created = createCompressionSession()
+    private func handleEncodeFailure(reason: String, recreateSession: Bool) {
+        markRecoveryKeyframe()
+        logErrorThrottled("小牛 H.264 编码异常（\(reason)），正在重建编码器并补发 IDR")
+        guard recreateSession else { return }
+        callbackGenerationLock.withLock { callbackActiveGeneration &+= 1 }
+        if let old = session {
+            VTCompressionSessionInvalidate(old)
+            session = nil
+        }
+        lastRebuildUptime = ProcessInfo.processInfo.systemUptime
+        if !stateLock.withLock({ invalidated }) {
+            let recreated = createCompressionSession()
+            session = recreated
+            if recreated != nil {
+                onLog?("小牛 H.264 编码器已重建完成（\(reason)）")
+            }
+        }
+    }
+
+    private func markRecoveryKeyframe() {
+        stateLock.withLock {
+            forceNextKeyframe = true
+            lastKeyframeUptime = -.infinity
+        }
+    }
+
+    private func logErrorThrottled(_ message: String) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastErrorLogUptime >= 2.0 else { return }
+        lastErrorLogUptime = now
+        onLog?(message)
+    }
+
+    private func logDropThrottled() {
+        droppedSinceLog += 1
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastDropLogUptime >= 5.0 else { return }
+        let count = droppedSinceLog
+        droppedSinceLog = 0
+        lastDropLogUptime = now
+        onLog?("小牛 H.264 编码器主动丢帧 \(count) 次，已自动强制补发 IDR 防花屏")
+    }
+
+    // MARK: - 会话与缩放池
+
+    private func setupSessionsLocked() {
+        session = createCompressionSession()
 
         var transfer: VTPixelTransferSession?
         VTPixelTransferSessionCreate(allocator: kCFAllocatorDefault, pixelTransferSessionOut: &transfer)
@@ -195,44 +292,42 @@ final class NiuH264Encoder: @unchecked Sendable {
                 value: kVTScalingMode_Letterbox
             )
         }
+        transferSession = transfer
 
         var createdPool: CVPixelBufferPool?
         let poolAttrs: [String: Any] = [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            // 对齐官方 yuv420p (NV12)，降低带宽与硬件色彩转换开销
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
             kCVPixelBufferWidthKey as String: width,
             kCVPixelBufferHeightKey as String: height,
             kCVPixelBufferIOSurfacePropertiesKey as String: [:],
         ]
         CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, poolAttrs as CFDictionary, &createdPool)
-
-        lock.withLock {
-            session = created
-            transferSession = transfer
-            pool = createdPool
-        }
+        pool = createdPool
     }
 
     private func createCompressionSession() -> VTCompressionSession? {
         var created: VTCompressionSession?
-        let callback: VTCompressionOutputCallback = { outputRefcon, _, status, _, sampleBuffer in
+        let callback: VTCompressionOutputCallback = { outputRefcon, sourceFrameRefcon, status, infoFlags, sampleBuffer in
             guard let outputRefcon else { return }
             let encoder = Unmanaged<NiuH264Encoder>.fromOpaque(outputRefcon).takeUnretainedValue()
-            guard status == noErr,
-                  let sampleBuffer,
-                  CMSampleBufferDataIsReady(sampleBuffer) else {
-                encoder.handleEncodeError(status: status, phase: "Callback")
-                return
-            }
-            encoder.handleEncodedSample(sampleBuffer)
+            let frameGen = UInt64(UInt(bitPattern: sourceFrameRefcon))
+            encoder.handleEncodedCallback(generation: frameGen, status: status, infoFlags: infoFlags, sampleBuffer: sampleBuffer)
         }
 
+        let imageAttrs: [CFString: Any] = [
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferWidthKey: width,
+            kCVPixelBufferHeightKey: height,
+            kCVPixelBufferIOSurfacePropertiesKey: [:],
+        ]
         let status = VTCompressionSessionCreate(
             allocator: kCFAllocatorDefault,
             width: Int32(width),
             height: Int32(height),
             codecType: kCMVideoCodecType_H264,
             encoderSpecification: nil,
-            imageBufferAttributes: nil,
+            imageBufferAttributes: imageAttrs as CFDictionary,
             compressedDataAllocator: nil,
             outputCallback: callback,
             refcon: Unmanaged.passUnretained(self).toOpaque(),
@@ -245,6 +340,8 @@ final class NiuH264Encoder: @unchecked Sendable {
 
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
+        // 尽量关闭 OpenGOP，避免跨 GOP 参考导致花屏
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_AllowOpenGOP, value: kCFBooleanFalse)
         VTSessionSetProperty(
             created,
             key: kVTCompressionPropertyKey_ProfileLevel,
@@ -255,10 +352,16 @@ final class NiuH264Encoder: @unchecked Sendable {
         let byteLimit = max(1, bitrate * 3 / 2 / 8)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_DataRateLimits, value: [byteLimit, 1] as CFArray)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxFrameDelayCount, value: 0 as CFNumber)
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: (fps * 2) as CFNumber)
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, value: 2.0 as CFNumber)
+        // 1 秒一个 IDR，确保丢包或抖动后最长 1 秒内必然完全恢复
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: fps as CFNumber)
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, value: 1.0 as CFNumber)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, value: kCFBooleanTrue)
-        VTCompressionSessionPrepareToEncodeFrames(created)
+        let prepStatus = VTCompressionSessionPrepareToEncodeFrames(created)
+        guard prepStatus == noErr else {
+            VTCompressionSessionInvalidate(created)
+            onLog?("小牛 H.264 编码会话预热失败（status=\(prepStatus)）")
+            return nil
+        }
         return created
     }
 
@@ -271,14 +374,48 @@ final class NiuH264Encoder: @unchecked Sendable {
         return rc == noErr ? out : nil
     }
 
-    private func handleEncodedSample(_ sampleBuffer: CMSampleBuffer) {
+    private func handleEncodedCallback(
+        generation: UInt64,
+        status: OSStatus,
+        infoFlags: VTEncodeInfoFlags,
+        sampleBuffer: CMSampleBuffer?
+    ) {
+        let isCurrent = callbackGenerationLock.withLock { generation == callbackActiveGeneration }
+        guard isCurrent else { return }
+
+        guard status == noErr else {
+            callbackGenerationLock.withLock { pendingResult = .failure(.status(status, "Callback")) }
+            return
+        }
+        if infoFlags.contains(.frameDropped) || sampleBuffer == nil {
+            callbackGenerationLock.withLock { pendingResult = .failure(.frameDropped) }
+            return
+        }
+        guard let sampleBuffer, CMSampleBufferDataIsReady(sampleBuffer) else {
+            callbackGenerationLock.withLock { pendingResult = .failure(.missingSampleBuffer) }
+            return
+        }
+
         let isKeyframe: Bool = {
             guard let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[CFString: Any]],
-                  let first = attachments.first else { return true }
+                  let first = attachments.first else { return false }
             let notSync = (first[kCMSampleAttachmentKey_NotSync] as? Bool) ?? false
             return !notSync
         }()
 
+        guard let annexB = Self.buildAnnexB(from: sampleBuffer, isKeyframe: isKeyframe), !annexB.isEmpty else {
+            callbackGenerationLock.withLock { pendingResult = .failure(.missingSampleBuffer) }
+            return
+        }
+        let cleaned = NiuMirrorProtocol.stripAUD(annexB)
+        let verifiedKeyframe = isKeyframe && NiuMirrorProtocol.containsNAL(type: 5, in: cleaned)
+        callbackGenerationLock.withLock {
+            pendingIsKeyframe = verifiedKeyframe
+            pendingResult = .success(cleaned)
+        }
+    }
+
+    private static func buildAnnexB(from sampleBuffer: CMSampleBuffer, isKeyframe: Bool) -> Data? {
         var output = Data()
         let startCode = Data([0x00, 0x00, 0x00, 0x01])
 
@@ -303,12 +440,12 @@ final class NiuH264Encoder: @unchecked Sendable {
             }
         }
 
-        guard let block = CMSampleBufferGetDataBuffer(sampleBuffer) else { return }
+        guard let block = CMSampleBufferGetDataBuffer(sampleBuffer) else { return nil }
         var totalLength = 0
         var dataPtr: UnsafeMutablePointer<Int8>?
         guard CMBlockBufferGetDataPointer(
             block, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &totalLength, dataPointerOut: &dataPtr
-        ) == kCMBlockBufferNoErr, let dataPtr, totalLength > 4 else { return }
+        ) == kCMBlockBufferNoErr, let dataPtr, totalLength > 4 else { return nil }
 
         var offset = 0
         while offset + 4 <= totalLength {
@@ -318,13 +455,16 @@ final class NiuH264Encoder: @unchecked Sendable {
             offset += 4
             guard nalLength > 0, offset + nalLength <= totalLength else { break }
             let raw = UnsafeRawPointer(dataPtr.advanced(by: offset)).assumingMemoryBound(to: UInt8.self)
+            // 剔除 AUD (NAL type 9)
+            if (raw[0] & 0x1F) == 9 {
+                offset += nalLength
+                continue
+            }
             output.append(startCode)
             output.append(raw, count: nalLength)
             offset += nalLength
         }
-
-        guard !output.isEmpty else { return }
-        onFrame(output, isKeyframe)
+        return output
     }
 }
 #endif

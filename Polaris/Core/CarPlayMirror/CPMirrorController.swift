@@ -1819,7 +1819,7 @@ final class CPMirrorController: ObservableObject {
                 height: niuPreset.height,
                 fps: Double(niuPreset.fps),
                 bitrate: niuBitrate,
-                useBaseline: niuPreset.patchSPSLevelIDC != nil
+                useBaseline: false
             )
             zeehoSpecText = "\(niuPreset.name) \(niuPreset.width)×\(niuPreset.height) @\(niuPreset.fps)fps · TCP 11119"
             appendLog("开始小牛仪表投屏（\(resolvedIP):\(NiuMirrorProtocol.port)，本机 \(localIP)）")
