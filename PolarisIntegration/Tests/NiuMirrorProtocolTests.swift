@@ -163,10 +163,10 @@ struct NiuMirrorProtocolTests {
         precondition(NiuMirrorProtocol.effectiveSPSLevelIDC(width: 800, height: 480, fps: 60, preferredLevel: 22) == 30)
         precondition(NiuMirrorProtocol.effectiveSPSLevelIDC(width: 800, height: 260, fps: 30, preferredLevel: nil) == nil)
 
-        // 0.16 bpp bitrate clamped 0.8-6.0 Mbps
-        let nxBitrate = NiuMirrorProtocol.recommendedBitrate(width: 800, height: 480, fps: 25)
-        precondition(nxBitrate == 1_536_000)
-        precondition(NiuMirrorProtocol.recommendedBitrate(width: 480, height: 192, fps: 10) == 800_000)
+        // 0.40 bpp bitrate clamped 1.0-6.0 Mbps
+        let nxBitrate = NiuMirrorProtocol.recommendedBitrate(width: 800, height: 480, fps: 15)
+        precondition(nxBitrate == 2_304_000)
+        precondition(NiuMirrorProtocol.recommendedBitrate(width: 480, height: 192, fps: 10) == 1_000_000)
         precondition(NiuMirrorProtocol.recommendedBitrate(width: 1920, height: 1080, fps: 60) == 6_000_000)
 
         // Dashboard AP vs phone hotspot vs manual LAN IP
@@ -184,16 +184,21 @@ struct NiuMirrorProtocolTests {
 
     private static func testStripAUDAndContainsNAL() {
         let aud = Data([0x00, 0x00, 0x00, 0x01, 0x09, 0xF0])
+        let sei = Data([0x00, 0x00, 0x00, 0x01, 0x06, 0x05, 0x01, 0x80])
         let sps = Data([0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x1E])
         let pps = Data([0x00, 0x00, 0x00, 0x01, 0x68, 0xEE, 0x3C, 0x80])
         let idr = Data([0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84])
-        let merged = aud + sps + pps + idr
+        let merged = aud + sei + sps + pps + idr
         precondition(NiuMirrorProtocol.containsNAL(type: 9, in: merged))
-        let stripped = NiuMirrorProtocol.stripAUD(merged)
-        precondition(stripped == sps + pps + idr)
-        precondition(!NiuMirrorProtocol.containsNAL(type: 9, in: stripped))
-        precondition(NiuMirrorProtocol.containsNAL(type: 7, in: stripped))
-        precondition(NiuMirrorProtocol.containsNAL(type: 8, in: stripped))
-        precondition(NiuMirrorProtocol.containsNAL(type: 5, in: stripped))
+        precondition(NiuMirrorProtocol.containsNAL(type: 6, in: merged))
+        let strippedAUD = NiuMirrorProtocol.stripAUD(merged)
+        precondition(strippedAUD == sei + sps + pps + idr)
+        let strippedBoth = NiuMirrorProtocol.stripAUDAndSEI(merged)
+        precondition(strippedBoth == sps + pps + idr)
+        precondition(!NiuMirrorProtocol.containsNAL(type: 9, in: strippedBoth))
+        precondition(!NiuMirrorProtocol.containsNAL(type: 6, in: strippedBoth))
+        precondition(NiuMirrorProtocol.containsNAL(type: 7, in: strippedBoth))
+        precondition(NiuMirrorProtocol.containsNAL(type: 8, in: strippedBoth))
+        precondition(NiuMirrorProtocol.containsNAL(type: 5, in: strippedBoth))
     }
 }
