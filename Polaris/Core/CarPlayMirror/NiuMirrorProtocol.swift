@@ -204,10 +204,10 @@ public enum NiuMirrorProtocol {
         return preferredLevel
     }
 
-    /// 按 0.16 bit/pixel（对齐实车基准）估算小牛目标码率，限幅 0.8–6 Mbps。
+    /// 按 0.40 bit/pixel（对齐小牛 NX 风速 Pro 1.5.31 实车去马赛克基准）估算目标码率，限幅 1.0–6.0 Mbps。
     public static func recommendedBitrate(width: Int, height: Int, fps: Int) -> Int {
-        let bits = Double(max(16, width) * max(16, height) * max(10, fps)) * 0.16
-        return max(800_000, min(6_000_000, Int(bits.rounded())))
+        let bits = Double(max(16, width) * max(16, height) * max(10, fps)) * 0.40
+        return max(1_000_000, min(6_000_000, Int(bits.rounded())))
     }
 
     /// 解析小牛目标 IPv4：
@@ -510,9 +510,18 @@ public enum NiuMirrorProtocol {
 
     /// 剥离 Annex-B 中的 AUD（NAL type 9，小牛 5 寸仪表解码器严格要求无 AUD）。
     public static func stripAUD(_ accessUnit: Data) -> Data {
+        stripNALTypes([9], in: accessUnit)
+    }
+
+    /// 剥离 Annex-B 中的 AUD（9）与厂商 SEI（6），保持与官方抓包一致的纯净 SPS/PPS/IDR/P 码流。
+    public static func stripAUDAndSEI(_ accessUnit: Data) -> Data {
+        stripNALTypes([6, 9], in: accessUnit)
+    }
+
+    private static func stripNALTypes(_ excluded: Set<UInt8>, in accessUnit: Data) -> Data {
         let bytes = [UInt8](accessUnit)
         guard startCodeLength(bytes, at: 0) != 0 else { return accessUnit }
-        var hasAUD = false
+        var removedAny = false
         var output = Data()
         output.reserveCapacity(bytes.count)
         var cursor = 0
@@ -528,14 +537,14 @@ public enum NiuMirrorProtocol {
             if next + 2 >= bytes.count || startCodeLength(bytes, at: next) == 0 {
                 next = bytes.count
             }
-            if (bytes[nalStart] & 0x1F) == 9 {
-                hasAUD = true
+            if excluded.contains(bytes[nalStart] & 0x1F) {
+                removedAny = true
             } else {
                 output.append(contentsOf: bytes[cursor..<next])
             }
             cursor = next
         }
-        return hasAUD ? output : accessUnit
+        return removedAny ? output : accessUnit
     }
 
     /// 独立 SPS/PPS 参数包不足 30 字节时补零（对齐 Carwithin_NIU `NiuPhoneHotspotStartSequence.parameterPacket`）。

@@ -6,33 +6,40 @@ import VideoToolbox
 
 /// 面向小牛 TCP 11119 的低延迟 H.264 Annex-B 编码器（供 Tab 3 原生仪表主题直推使用）。
 ///
-/// 对齐小牛 NX 风速 Pro 5 寸仪表 10 分钟零花屏实测硬约束：
+/// 对齐小牛 NX 风速 Pro 5 寸仪表实车去花屏方案（CarWithin-NIU 1.5.31）：
+/// - **同步拷贝/缩放输入 `CVPixelBuffer`**：绝不跨线程借用 NinebotDash 正在复用的渲染缓冲池
 /// - 严格串行单帧同步编码（`encode` → `CompleteFrames` → 输出），杜绝乱序、积压与旧会话串帧
-/// - `RealTime = true`、无 B 帧（`AllowFrameReordering = false`）、关闭 OpenGOP、无 AUD（NAL 9）
-/// - 默认 H.264 **High** Profile（对齐官方流 High@2.2），GOP = **1 秒**（IDR 前置 SPS/PPS）
-/// - 捕获 `infoFlags.contains(.frameDropped)`、编码失败、缩放失败或跳过帧后置 `waitingForIDR = true`：
-///   **丢掉任意 P 帧后立即强制下一帧为 IDR，绝不继续向仪表发送断裂参考链的 P 帧（花屏主因）**
-/// - 使用 `kVTScalingMode_Letterbox` 等比缩放至目标分辨率 + `420YpCbCr8BiPlanarVideoRange` (NV12)
+/// - `RealTime = true`、无 B 帧、关闭 OpenGOP、**质量优先**、剥离 **AUD (9) + SEI (6)**
+/// - H.264 **High** Profile（对齐官方流 High@2.2），GOP = **1 秒**（IDR 前置 SPS/PPS）
+/// - **定时内部刷新（每 3 秒暂停 0.45 秒 → 重建编码器 → 补发新 IDR）**：
+///   让仪表端 H.264 解码队列排空并重置参考链（实车验证不重连 TCP 即可立即消除花屏/马赛克）
+/// - 捕获 `infoFlags.contains(.frameDropped)`、编码失败、缩放失败后立即强制下一帧为 IDR
 final class NiuH264Encoder: @unchecked Sendable {
     private let width: Int
     private let height: Int
     private let fps: Int
     private let bitrate: Int
     private let useBaseline: Bool
+    private let autoRefreshIntervalSec: TimeInterval
+    private let autoRefreshPauseSec: TimeInterval
     private let onFrame: @Sendable (Data, Bool) -> Void
     private let onLog: (@Sendable (String) -> Void)?
 
     private let encodeQueue = DispatchQueue(label: "polaris.niu.h264.encode", qos: .userInitiated)
     private let stateLock = NSLock()
+    private let transferLock = NSLock()
     private var session: VTCompressionSession?
     private var transferSession: VTPixelTransferSession?
     private var pool: CVPixelBufferPool?
-    private var latestInput: CVPixelBuffer?
+    private var latestScaled: CVPixelBuffer?
     private var encodeScheduled = false
     private var frameIndex: Int64 = 0
     private var forceNextKeyframe = true
     private var lastKeyframeUptime: TimeInterval = -.infinity
     private var lastRebuildUptime: TimeInterval = -.infinity
+    private var lastAutoRefreshUptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    private var refreshPausedUntilUptime: TimeInterval = 0
+    private var autoRefreshCount = 0
     private var lastErrorLogUptime: TimeInterval = -.infinity
     private var lastDropLogUptime: TimeInterval = -.infinity
     private var droppedSinceLog = 0
@@ -53,16 +60,20 @@ final class NiuH264Encoder: @unchecked Sendable {
         width: Int,
         height: Int,
         fps: Int = 15,
-        bitrate: Int = 921_600,
+        bitrate: Int = 2_304_000,
         useBaseline: Bool = false,
+        autoRefreshIntervalSec: TimeInterval = 3.0,
+        autoRefreshPauseSec: TimeInterval = 0.45,
         onLog: (@Sendable (String) -> Void)? = nil,
         onFrame: @escaping @Sendable (Data, Bool) -> Void
     ) {
         self.width = max(16, (width + 1) & ~1)
         self.height = max(16, (height + 1) & ~1)
         self.fps = max(10, min(60, fps))
-        self.bitrate = max(500_000, min(6_000_000, bitrate))
+        self.bitrate = max(1_000_000, min(6_000_000, bitrate))
         self.useBaseline = useBaseline
+        self.autoRefreshIntervalSec = autoRefreshIntervalSec
+        self.autoRefreshPauseSec = autoRefreshPauseSec
         self.onLog = onLog
         self.onFrame = onFrame
         encodeQueue.sync {
@@ -78,14 +89,51 @@ final class NiuH264Encoder: @unchecked Sendable {
         stateLock.withLock {
             forceNextKeyframe = true
             lastKeyframeUptime = -.infinity
+            lastAutoRefreshUptime = ProcessInfo.processInfo.systemUptime
         }
     }
 
-    /// 非阻塞提交最新帧：只保留最新一帧，避免渲染快于发送时堆积旧帧引发背压花屏。
+    /// 同步拷贝/等比缩放到独立 NV12 缓冲池后异步串行编码，彻底消除渲染池复用导致的画面撕裂与花屏。
     func encode(_ input: CVPixelBuffer) {
+        guard !stateLock.withLock({ invalidated }) else { return }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        // 定时内部刷新：短暂暂停推帧让仪表解码队列排空，随后重建编码器并发送全新 IDR。
+        if autoRefreshIntervalSec > 0 {
+            let pauseEnd = stateLock.withLock { refreshPausedUntilUptime }
+            if now < pauseEnd {
+                return
+            }
+            let shouldRefresh = stateLock.withLock {
+                now - lastAutoRefreshUptime >= autoRefreshIntervalSec
+            }
+            if shouldRefresh {
+                stateLock.withLock {
+                    lastAutoRefreshUptime = now
+                    refreshPausedUntilUptime = now + autoRefreshPauseSec
+                    latestScaled = nil
+                    autoRefreshCount += 1
+                    let count = autoRefreshCount
+                    if count == 1 || count % 10 == 0 {
+                        onLog?("小牛投屏定时内部刷新 #\(count)（停顿 \(Int((autoRefreshPauseSec * 1000).rounded()))ms 排空仪表解码队列并重建 IDR）")
+                    }
+                }
+                encodeQueue.async { [weak self] in
+                    self?.rebuildSessionForRefresh()
+                }
+                return
+            }
+        }
+
+        guard let ownedCopy = copyAndScaleSync(input) else {
+            markRecoveryKeyframe()
+            logErrorThrottled("小牛编码拷贝/缩放失败，下一帧强制 IDR 恢复")
+            return
+        }
+
         let shouldSchedule: Bool = stateLock.withLock {
             guard !invalidated else { return false }
-            latestInput = input
+            latestScaled = ownedCopy
             if encodeScheduled { return false }
             encodeScheduled = true
             return true
@@ -96,15 +144,18 @@ final class NiuH264Encoder: @unchecked Sendable {
             guard let self else { return }
             while true {
                 let next: CVPixelBuffer? = self.stateLock.withLock {
-                    guard !self.invalidated, let buf = self.latestInput else {
+                    guard !self.invalidated, let buf = self.latestScaled else {
                         self.encodeScheduled = false
-                        self.latestInput = nil
+                        self.latestScaled = nil
                         return nil
                     }
-                    self.latestInput = nil
+                    self.latestScaled = nil
                     return buf
                 }
                 guard let next else { break }
+                if ProcessInfo.processInfo.systemUptime < self.stateLock.withLock({ self.refreshPausedUntilUptime }) {
+                    continue
+                }
                 autoreleasepool {
                     self.encodeOneSync(next)
                 }
@@ -116,7 +167,7 @@ final class NiuH264Encoder: @unchecked Sendable {
         let already = stateLock.withLock { () -> Bool in
             if invalidated { return true }
             invalidated = true
-            latestInput = nil
+            latestScaled = nil
             return false
         }
         guard !already else { return }
@@ -126,17 +177,31 @@ final class NiuH264Encoder: @unchecked Sendable {
                 VTCompressionSessionInvalidate(s)
                 self.session = nil
             }
-            if let t = self.transferSession {
-                VTPixelTransferSessionInvalidate(t)
-                self.transferSession = nil
+            self.transferLock.withLock {
+                if let t = self.transferSession {
+                    VTPixelTransferSessionInvalidate(t)
+                    self.transferSession = nil
+                }
+                self.pool = nil
             }
-            self.pool = nil
         }
     }
 
     // MARK: - 串行单帧同步编码
 
-    private func encodeOneSync(_ input: CVPixelBuffer) {
+    private func rebuildSessionForRefresh() {
+        guard !stateLock.withLock({ invalidated }) else { return }
+        callbackGenerationLock.withLock { callbackActiveGeneration &+= 1 }
+        if let old = session {
+            VTCompressionSessionInvalidate(old)
+            session = nil
+        }
+        lastRebuildUptime = ProcessInfo.processInfo.systemUptime
+        session = createCompressionSession()
+        markRecoveryKeyframe()
+    }
+
+    private func encodeOneSync(_ targetBuffer: CVPixelBuffer) {
         guard !stateLock.withLock({ invalidated }) else { return }
 
         if session == nil {
@@ -156,17 +221,6 @@ final class NiuH264Encoder: @unchecked Sendable {
             }
         }
         guard let session else { return }
-
-        let targetBuffer: CVPixelBuffer
-        if CVPixelBufferGetWidth(input) == width && CVPixelBufferGetHeight(input) == height {
-            targetBuffer = input
-        } else if let scaled = scale(input) {
-            targetBuffer = scaled
-        } else {
-            markRecoveryKeyframe()
-            logErrorThrottled("小牛编码缩放失败，下一帧强制 IDR 恢复")
-            return
-        }
 
         let now = ProcessInfo.processInfo.systemUptime
         let shouldForce: Bool = stateLock.withLock {
@@ -278,7 +332,7 @@ final class NiuH264Encoder: @unchecked Sendable {
         onLog?("小牛 H.264 编码器主动丢帧 \(count) 次，已自动强制补发 IDR 防花屏")
     }
 
-    // MARK: - 会话与缩放池
+    // MARK: - 会话与同步缩放拷贝池
 
     private func setupSessionsLocked() {
         session = createCompressionSession()
@@ -292,7 +346,6 @@ final class NiuH264Encoder: @unchecked Sendable {
                 value: kVTScalingMode_Letterbox
             )
         }
-        transferSession = transfer
 
         var createdPool: CVPixelBufferPool?
         let poolAttrs: [String: Any] = [
@@ -303,7 +356,11 @@ final class NiuH264Encoder: @unchecked Sendable {
             kCVPixelBufferIOSurfacePropertiesKey as String: [:],
         ]
         CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, poolAttrs as CFDictionary, &createdPool)
-        pool = createdPool
+
+        transferLock.withLock {
+            transferSession = transfer
+            pool = createdPool
+        }
     }
 
     private func createCompressionSession() -> VTCompressionSession? {
@@ -340,7 +397,6 @@ final class NiuH264Encoder: @unchecked Sendable {
 
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
-        // 尽量关闭 OpenGOP，避免跨 GOP 参考导致花屏
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_AllowOpenGOP, value: kCFBooleanFalse)
         VTSessionSetProperty(
             created,
@@ -352,10 +408,11 @@ final class NiuH264Encoder: @unchecked Sendable {
         let byteLimit = max(1, bitrate * 3 / 2 / 8)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_DataRateLimits, value: [byteLimit, 1] as CFArray)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxFrameDelayCount, value: 0 as CFNumber)
-        // 1 秒一个 IDR，确保丢包或抖动后最长 1 秒内必然完全恢复
+        // 1 秒一个 IDR
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: fps as CFNumber)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, value: 1.0 as CFNumber)
-        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, value: kCFBooleanTrue)
+        // 质量优先：减少高对比文字与六边形背景量化块伪影
+        VTSessionSetProperty(created, key: kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, value: kCFBooleanFalse)
         let prepStatus = VTCompressionSessionPrepareToEncodeFrames(created)
         guard prepStatus == noErr else {
             VTCompressionSessionInvalidate(created)
@@ -365,7 +422,9 @@ final class NiuH264Encoder: @unchecked Sendable {
         return created
     }
 
-    private func scale(_ input: CVPixelBuffer) -> CVPixelBuffer? {
+    private func copyAndScaleSync(_ input: CVPixelBuffer) -> CVPixelBuffer? {
+        transferLock.lock()
+        defer { transferLock.unlock() }
         guard let transferSession, let pool else { return nil }
         var dst: CVPixelBuffer?
         guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &dst) == kCVReturnSuccess,
@@ -407,7 +466,7 @@ final class NiuH264Encoder: @unchecked Sendable {
             callbackGenerationLock.withLock { pendingResult = .failure(.missingSampleBuffer) }
             return
         }
-        let cleaned = NiuMirrorProtocol.stripAUD(annexB)
+        let cleaned = NiuMirrorProtocol.stripAUDAndSEI(annexB)
         let verifiedKeyframe = isKeyframe && NiuMirrorProtocol.containsNAL(type: 5, in: cleaned)
         callbackGenerationLock.withLock {
             pendingIsKeyframe = verifiedKeyframe
@@ -455,8 +514,9 @@ final class NiuH264Encoder: @unchecked Sendable {
             offset += 4
             guard nalLength > 0, offset + nalLength <= totalLength else { break }
             let raw = UnsafeRawPointer(dataPtr.advanced(by: offset)).assumingMemoryBound(to: UInt8.self)
-            // 剔除 AUD (NAL type 9)
-            if (raw[0] & 0x1F) == 9 {
+            let nalType = raw[0] & 0x1F
+            // 剔除 AUD (9) 与厂商 SEI (6)，保持与官方抓包一致的纯净 SPS/PPS/IDR/P 码流
+            if nalType == 6 || nalType == 9 {
                 offset += nalLength
                 continue
             }

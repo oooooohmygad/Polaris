@@ -325,16 +325,16 @@
       "status": "main fast-forward promotion completed at 28dd61f55e27; six independent candidate checks passed; historic refs remain exposed"
     },
     "release_candidate": {
-      "version": "1.4.2",
-      "build": 43,
-      "tag": "v1.4.2",
-      "name": "Polaris v1.4.2",
-      "ipa": "Polaris-1.4.2.ipa",
+      "version": "1.4.3",
+      "build": 44,
+      "tag": "v1.4.3",
+      "name": "Polaris v1.4.3",
+      "ipa": "Polaris-1.4.3.ipa",
       "state": "candidate",
-      "build_metadata": "<!-- Polaris build metadata\nbuild: 43\nSHA256: <64 hex>\nsize: <bytes>\n-->",
+      "build_metadata": "<!-- Polaris build metadata\nbuild: 44\nSHA256: <64 hex>\nsize: <bytes>\n-->",
       "changes": [
-        "修复小牛投屏花屏：NiuH264Encoder 改为严格串行单帧同步编码并捕获 frameDropped 立即补发 IDR、新增代次隔离、NV12 像素池、关闭 OpenGOP、GOP 缩短至 1 秒、剔除 AUD (NAL 9)",
-        "Tab 3 与 CarPlay 小牛输出统一对齐官方 High@2.2（无 B 帧 / 无 AUD / 默认 15fps），NiuMirrorLink 新增 waitingForIDR 完整关键帧门控"
+        "修复小牛 NX 风速 Pro 投屏动态马赛克/花屏：码率从 0.16 bpp 提至 0.40 bpp（800×480@15fps 为 2.3 Mbps，上限 6 Mbps）并切为质量优先；新增每 3s 停顿 0.45s 重建编码器补发新 IDR 的定时内部刷新（排空仪表解码队列）",
+        "同步拷贝/缩放输入 CVPixelBuffer 至独立 NV12 池消除渲染池复用竞态；剥离厂商 SEI (NAL 6) 与 AUD (NAL 9)；每 10s 记录累计帧数、单帧峰值字节与心跳数"
       ]
     }
   },

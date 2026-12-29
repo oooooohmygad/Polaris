@@ -53,6 +53,8 @@ final class NiuMirrorLink: @unchecked Sendable {
     private var waitingForIDR = true
     private var ackReceived = false
     private var framesSent = 0
+    private var maxFrameBytesSeen = 0
+    private var lastStatsLogUptime: TimeInterval = 0
     private var heartbeatsReceived = 0
     private var lastRawHexLogged = ""
     private var currentStatus = "未启动"
@@ -101,12 +103,14 @@ final class NiuMirrorLink: @unchecked Sendable {
             waitingForIDR = true
             ackReceived = false
             framesSent = 0
+            maxFrameBytesSeen = 0
             heartbeatsReceived = 0
             lastRawHexLogged = ""
             rxBuffer.removeAll(keepingCapacity: true)
             let now = ProcessInfo.processInfo.systemUptime
             lastReplyUptime = now
             lastVideoWriteUptime = now
+            lastStatsLogUptime = now
         }
         let policyLabel: String = {
             switch profile.startupPolicy {
@@ -169,9 +173,9 @@ final class NiuMirrorLink: @unchecked Sendable {
         guard !isClosed, !rawAccessUnit.isEmpty else { return }
         guard isReady else { return }
 
-        // 剥离 AUD（NAL 9），并确保首帧及任何恢复帧必须为含 SPS(7)+PPS(8)+IDR(5) 的完整关键帧，
+        // 剥离 AUD（9）与厂商 SEI（6），并确保首帧及任何恢复帧必须为含 SPS(7)+PPS(8)+IDR(5) 的完整关键帧，
         // 绝不把失去参考链的 P 帧送入仪表解码器（花屏主因）。
-        let sanitized = NiuMirrorProtocol.stripAUD(rawAccessUnit)
+        let sanitized = NiuMirrorProtocol.stripAUDAndSEI(rawAccessUnit)
         let isFullIDR = NiuMirrorProtocol.containsNAL(type: 7, in: sanitized)
             && NiuMirrorProtocol.containsNAL(type: 8, in: sanitized)
             && NiuMirrorProtocol.containsNAL(type: 5, in: sanitized)
@@ -227,11 +231,19 @@ final class NiuMirrorLink: @unchecked Sendable {
                         Thread.sleep(forTimeInterval: delaySec)
                     }
                 }
-                let sentCount = stateLock.withLock { () -> Int in
+                let (sentCount, shouldLogStats, peakBytes, hbRx) = stateLock.withLock { () -> (Int, Bool, Int, Int) in
                     framesSent += 1
                     waitingForIDR = false
-                    lastVideoWriteUptime = ProcessInfo.processInfo.systemUptime
-                    return framesSent
+                    let now = ProcessInfo.processInfo.systemUptime
+                    lastVideoWriteUptime = now
+                    if accessUnit.count > maxFrameBytesSeen { maxFrameBytesSeen = accessUnit.count }
+                    let logDue = now - lastStatsLogUptime >= 10.0
+                    let peak = maxFrameBytesSeen
+                    if logDue {
+                        lastStatsLogUptime = now
+                        maxFrameBytesSeen = 0
+                    }
+                    return (framesSent, logDue, peak, heartbeatsReceived)
                 }
                 if first || sentCount == 1 {
                     let notify = stateLock.withLock { () -> Bool in
@@ -244,8 +256,13 @@ final class NiuMirrorLink: @unchecked Sendable {
                         log("小牛仪表首帧已写入（\(accessUnit.count) B，\(packets.count) 分片，\(units.count) 段，\(profile.framingMode.title)）")
                         emitState(.streaming)
                     }
-                } else if sentCount == 15 || sentCount % 30 == 0 {
-                    updateStatus("小牛投屏中（已发 \(sentCount) 帧）")
+                } else {
+                    if sentCount == 15 || sentCount % 30 == 0 {
+                        updateStatus("小牛投屏中（已发 \(sentCount) 帧）")
+                    }
+                    if shouldLogStats {
+                        log("小牛推流统计：累计 \(sentCount) 帧，近 10s 单帧峰值 \(peakBytes) B，收到心跳 \(hbRx) 次")
+                    }
                 }
             } catch {
                 if !isClosed {
